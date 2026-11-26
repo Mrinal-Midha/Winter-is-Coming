@@ -82,7 +82,10 @@ headline), A vs C and C vs C0, on diagnosable scenarios (exact component + mecha
 - the **exact McNemar p-value**, computed from just those two "only" counts. If C really were no better
   than B, each disagreement would be a coin flip; the p-value says how surprising the observed split is.
 
-A failure (API error or broken output) counts as wrong for that method.
+A failure (API error, a 503 or timeout after retries, broken or unverifiable output, a crash) counts as
+wrong for that method and stays in n. An incident is left out of a comparison only if one method was never
+run on it at all, and the report lists every such incident with the reason. The full reading rules are in
+docs/RESULTS_READING_RULE.md, which is fixed before any final result and hashed into the freeze manifest.
 
 **Wording rule (fixed in the report):** if the test does not show a difference (p is 0.05 or more), the
 report says *"superiority was not established on this small benchmark"*. It never says "equivalent" or

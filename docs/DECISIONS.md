@@ -310,3 +310,13 @@ E12. **All method comparisons are paired.** Every method answers the same incide
 E13. **Fixed wording rule.** A difference is stated only when the exact McNemar test gives p < 0.05, with the winner named and p given. Otherwise the report says "superiority was not established on this small benchmark". It never says "equivalent" or "no difference"; a test enforces this.
 E14. **Ambiguous and insufficient figures are exploratory.** They are shown as raw counts (k/n) with no percentage and no interval, and are labelled exploratory. This applies to the per-class table, the abstention table and correct_abstain. The paired headline tests use diagnosable scenarios only.
 
+## 2026-11-27: results reading rule in the harness (eval chat, branch dev-eval)
+
+E15. **The report follows docs/RESULTS_READING_RULE.md** (committed on main as ae02818; it reaches dev-eval only with the final merge and is not copied here).
+    - Each paired comparison shows the 2x2 table, b (only the other method right), c (only C right), n, the paired difference (c - b)/n, and the exact two-sided McNemar p (p = 1 when b + c = 0).
+    - The fixed sentence "superiority was not established on this small benchmark" is used verbatim, and "as good as" is now banned alongside "equivalent" and "no difference".
+    - Dev sections are labelled as development figures. The headline is the test split of the logged final run.
+    - The end-to-end cost table adds C over B (C's extra cost over B), next to C over C0.
+    - A "Secondary observations, B vs C" list states which method did better on integrity violations, correct abstention (raw counts) and cost, latency and calls, whichever it is, as observations on this benchmark (rule sections 4 and 5).
+E16. **Exclusion rule.** An incident leaves a pair only when one of the two methods has no result at all (never attempted). Each excluded incident is listed in the summary with its scenario id and the reason. Any attempted method that failed counts as wrong and stays in n. That covers an API error, a 503 or timeout after retries, a parse failure, an invalid or unverifiable output, or a crash. The runner writes a result for every attempt, so these always have a row. Tests cover each of these failures on real runner records.
+E17. **Freeze.** eval/manifest.json gets `results_reading_rule_sha256`. `python -m eval.freeze` refuses while the doc is missing, so main must be merged before the freeze. `--final` refuses if the doc is missing, if its hash is absent from the manifest, or if it has changed.

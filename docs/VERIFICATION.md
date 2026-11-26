@@ -78,6 +78,10 @@ cannot influence you.
 - [ ] `eval/final_runs.log` has a `"started"` and a `"completed"` line for the final run; no `"completed"`
       line before the tag date.
 - [ ] `git tag --list eval-freeze` exists and `git show eval-freeze:eval/manifest.json` equals `eval/manifest.json`.
+- [ ] `eval/manifest.json` holds `results_reading_rule_sha256`, and it equals the SHA-256 of
+      `docs/RESULTS_READING_RULE.md`; every paired comparison in `results/summary.md` follows that rule
+      (2x2 table, b, c, exact McNemar p, the fixed sentence when no difference is established, excluded
+      incidents listed with a reason).
 - [ ] `python -m eval.freeze --check` prints `OK` (current files still match the manifest), or every listed
       difference is explained by work dated after the final run.
 - [ ] The `summary_sha256` on the `"completed"` line equals the SHA-256 of the `results/summary.md` being

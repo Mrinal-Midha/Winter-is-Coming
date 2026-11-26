@@ -241,27 +241,41 @@ def counts(k: int, n: int) -> str:
 
 def paired_comparison(rows: list[dict], split: str, other: str, base: str = "C",
                       cls: str = "diagnosable") -> dict | None:
-    """Paired comparison on the incidents both methods were scored on (headline: exact component + mechanism
-    match on diagnosable scenarios). Failures count as wrong. diff = (only-base - only-other) / n."""
-    sel = lambda m: {r["incident_id"]: bool(r["correct"]) for r in rows
+    """Paired comparison (docs/RESULTS_READING_RULE.md section 1): exact component + mechanism match on the
+    diagnosable scenarios. Every ATTEMPTED result is in n; a failure (API error, 503 or timeout after retries,
+    parse failure, invalid or unverifiable output, crash) counts as wrong and stays in n. An incident is left out
+    only if one of the two methods was never attempted on it (no result at all); each exclusion is listed.
+    b = only-other right, c = only-base right; diff = (c - b) / n; exact two-sided McNemar on (b, c)."""
+    sel = lambda m: {r["incident_id"]: r for r in rows
                      if r["split"] == split and r["method"] == m and r["class"] == cls}
-    a, b = sel(other), sel(base)
-    ids = sorted(set(a) & set(b))
+    a, bb = sel(other), sel(base)
+    ids = sorted(set(a) & set(bb))
+    excluded = ([{"scenario_id": a[i]["scenario_id"], "incident_id": i,
+                  "reason": f"{base} was never attempted (no result); {other} was"} for i in sorted(set(a) - set(bb))] +
+                [{"scenario_id": bb[i]["scenario_id"], "incident_id": i,
+                  "reason": f"{other} was never attempted (no result); {base} was"} for i in sorted(set(bb) - set(a))])
     if not ids:
-        return None
-    both = sum(a[i] and b[i] for i in ids)
-    neither = sum(not a[i] and not b[i] for i in ids)
-    only_other = sum(a[i] and not b[i] for i in ids)
-    only_base = sum(b[i] and not a[i] for i in ids)
+        return None if not excluded else {"other": other, "base": base, "n": 0, "excluded": excluded}
+    ok_a = {i: bool(a[i]["correct"]) for i in ids}
+    ok_b = {i: bool(bb[i]["correct"]) for i in ids}
+    both = sum(ok_a[i] and ok_b[i] for i in ids)
+    neither = sum(not ok_a[i] and not ok_b[i] for i in ids)
+    only_other = sum(ok_a[i] and not ok_b[i] for i in ids)
+    only_base = sum(ok_b[i] and not ok_a[i] for i in ids)
+    failed = {m: sum(1 for i in ids if d[i]["status"] != "ok") for m, d in ((other, a), (base, bb))}
     n = len(ids)
     return {"other": other, "base": base, "n": n, "other_correct": both + only_other, "base_correct": both + only_base,
             "both_correct": both, "both_wrong": neither, "only_other": only_other, "only_base": only_base,
+            "b": only_other, "c": only_base,
             "diff": (only_base - only_other) / n, "p": mcnemar_exact(only_base, only_other),
-            "unpaired_other": len(set(a) - set(b)), "unpaired_base": len(set(b) - set(a))}
+            "failures_counted_wrong": failed, "excluded": excluded}
 
 
 def paired_verdict(c: dict) -> str:
-    """Fixed wording: a difference is claimed only when the exact McNemar test establishes it."""
+    """Fixed wording (RESULTS_READING_RULE section 3): a difference is claimed only when the exact McNemar test
+    establishes it, and an unfavourable result (the other method wins) is stated just as plainly (section 4)."""
+    if not c.get("n"):
+        return "no paired scenarios"
     if c["p"] < ALPHA and c["only_base"] != c["only_other"]:
         win, lose = (c["base"], c["other"]) if c["only_base"] > c["only_other"] else (c["other"], c["base"])
         return (f"{win} was more accurate than {lose} on these {c['n']} paired scenarios "
@@ -270,15 +284,17 @@ def paired_verdict(c: dict) -> str:
 
 
 def render_paired(rows: list[dict], split: str) -> list[str]:
-    L = ["### Paired comparisons (headline: exact component + mechanism match, diagnosable scenarios)", "",
-         "All methods ran on the same incidents, so every comparison is paired, incident by incident. Failures "
-         "count as wrong. Paired difference = (only-C-right minus only-other-right) / n. The p-value is the "
-         "two-sided exact McNemar test on the discordant counts. Differences between methods are judged ONLY "
-         "here, never by comparing two methods' separate intervals.", "",
+    head = ("headline (docs/RESULTS_READING_RULE.md)" if split == "test"
+            else "development figures; the headline is the test split of the logged final run")
+    L = [f"### Paired comparisons: exact component + mechanism match, diagnosable scenarios ({head})", "",
+         "All methods ran on the same incidents, so every comparison is paired, incident by incident. Every "
+         "attempted result is in n: a failure (API error, 503 or timeout after retries, parse failure, invalid or "
+         "unverifiable output) counts as wrong. An incident is left out of a pair only if one method was never "
+         "attempted on it, and every such incident is listed below with the reason. b = only the other method "
+         "right, c = only C right; paired difference = (c - b) / n; p = two-sided exact McNemar on b and c "
+         "(p = 1 when b + c = 0). Differences between methods are judged ONLY here, never by comparing intervals.", "",
          f"Wording rule: unless the paired test establishes a difference (p < {ALPHA}), the result is reported as "
-         f"\"{NOT_ESTABLISHED}\".", "",
-         "| Comparison | Other correct | C correct | Both correct | Both wrong | Only other right | Only C right | "
-         "Paired difference | Exact McNemar p | Conclusion |", "|---|---|---|---|---|---|---|---|---|---|"]
+         f"\"{NOT_ESTABLISHED}\".", ""]
     any_row = False
     for other, base in PAIRED_COMPARISONS:
         c = paired_comparison(rows, split, other, base)
@@ -286,14 +302,53 @@ def render_paired(rows: list[dict], split: str) -> list[str]:
             continue
         any_row = True
         name = f"{other} vs {base}" + (" (headline)" if other == "B" else "")
-        L.append(f"| {name} | {c['other_correct']}/{c['n']} | {c['base_correct']}/{c['n']} | {c['both_correct']} | "
-                 f"{c['both_wrong']} | {c['only_other']} | {c['only_base']} | {100 * c['diff']:+.1f} points | "
-                 f"{c['p']:.3f} | {paired_verdict(c)} |")
-        if c["unpaired_other"] or c["unpaired_base"]:
-            L.append(f"| (unpaired, left out) | {c['unpaired_other']} {other}-only | {c['unpaired_base']} {base}-only "
-                     f"| | | | | | | |")
+        L += [f"#### {name}", ""]
+        if c["n"]:
+            L += [f"{other} correct: {c['other_correct']}/{c['n']}. {base} correct: {c['base_correct']}/{c['n']}. "
+                  f"Failures counted as wrong (in n): {other} {c['failures_counted_wrong'][other]}, "
+                  f"{base} {c['failures_counted_wrong'][base]}.", "",
+                  f"| | {base} right | {base} wrong |", "|---|---|---|",
+                  f"| **{other} right** | both right: {c['both_correct']} | only {other}: {c['only_other']} |",
+                  f"| **{other} wrong** | only {base}: {c['only_base']} | both wrong: {c['both_wrong']} |", "",
+                  f"b (only {other}) = {c['b']}, c (only {base}) = {c['c']}, n = {c['n']}. "
+                  f"Paired difference ({base} minus {other}) = (c - b) / n = {100 * c['diff']:+.1f} points. "
+                  f"Exact McNemar p = {c['p']:.3f}.", "",
+                  f"Conclusion: {paired_verdict(c)}.", ""]
+        L += ["Excluded incidents (never attempted by one of the two methods): " +
+              ("none." if not c["excluded"] else ""), ""]
+        L += [f"- {x['scenario_id']} ({x['incident_id']}): {x['reason']}" for x in c["excluded"]]
+        if c["excluded"]:
+            L.append("")
     if not any_row:
-        L.append("| (no paired results) | | | | | | | | | |")
+        L += ["No paired results.", ""]
+    return L
+
+
+def secondary_observations(per: dict) -> list[str]:
+    """RESULTS_READING_RULE sections 2, 4 and 5: secondary figures for B vs C, stated plainly whichever method
+    comes out ahead, as observations on this benchmark (never proven general superiority)."""
+    if "B" not in per or "C" not in per:
+        return []
+    b, c = per["B"], per["C"]
+    L = ["### Secondary observations, B vs C (observed on this benchmark; not proven general superiority)", ""]
+
+    def cmp(label, vb, vc, lower_is_better, fmt):
+        if vb == vc:
+            return f"- {label}: B {fmt(vb)}, C {fmt(vc)} (the same)."
+        better = ("B" if vb < vc else "C") if lower_is_better else ("B" if vb > vc else "C")
+        return f"- {label}: B {fmt(vb)}, C {fmt(vc)}. {better} was better on this figure."
+    rate = lambda k, n: (k / n) if n else 0.0
+    rb, rc = rate(b["outputs_with_violation"], b["outputs_citing"]), rate(c["outputs_with_violation"], c["outputs_citing"])
+    vb, vc = f"{b['outputs_with_violation']}/{b['outputs_citing']}", f"{c['outputs_with_violation']}/{c['outputs_citing']}"
+    L.append(f"- Outputs with a non-resolving citation (integrity violations): B {vb}, C {vc}" +
+             (" (the same rate)." if rb == rc else f". {'B' if rb < rc else 'C'} had the lower rate on this figure."))
+    L.append(cmp("Correct abstention on ambiguous + insufficient (exploratory, raw counts)",
+                 b["correct_abstain"], c["correct_abstain"], False, lambda v: f"{v}/{b['n_nondiag']}"))
+    for key, label in (("calls", "Calls"), ("input_tokens", "Input tokens"), ("output_tokens", "Output tokens"),
+                       ("latency_s", "Latency (s)"), ("cost_usd", "Cost (USD)")):
+        L.append(cmp(f"{label}, end to end", b["cost"][key], c["cost"][key], True,
+                     (lambda v: f"{v:.4f}") if key == "cost_usd" else (lambda v: f"{v:.1f}") if key == "latency_s"
+                     else (lambda v: f"{int(v)}")))
     L.append("")
     return L
 
@@ -462,7 +517,8 @@ E2E_METHODS = ("A", "B", "C0", "C")
 
 
 def render_end_to_end(per: dict) -> list[str]:
-    """Per-method end-to-end totals (A, B, C0, C) next to the incremental overhead of C over C0."""
+    """Per-method end-to-end totals (A, B, C0, C) next to the incremental cost of C over B (RESULTS_READING_RULE
+    section 2) and of C over C0 (what verification added)."""
     ms = [m for m in E2E_METHODS if m in per]
     if not ms:
         return []
@@ -479,6 +535,10 @@ def render_end_to_end(per: dict) -> list[str]:
                 f"{per_inc} | {c['cost_usd']:.4f} | {c.get('spacing_wait_s', 0):.1f} |")
     for m in ms:
         L.append(row(m, per[m]["n_total"], per[m]["cost"]))
+    if "C" in per and "B" in per:
+        c, cb = per["C"]["cost"], per["B"]["cost"]
+        L.append(row("**C over B (incremental: C's extra cost over B)**", per["C"]["n_total"],
+                     {k: round(c.get(k, 0) - cb.get(k, 0), 6) for k in c}))
     if "C" in per and "C0" in per:
         c, c0 = per["C"]["cost"], per["C0"]["cost"]
         diff = {k: round(c.get(k, 0) - c0.get(k, 0), 6) for k in c}
@@ -505,7 +565,8 @@ def render_summary(agg: dict, rows: list[dict], meta: dict, ve: dict | None = No
               "no accuracy figures. Nothing in this repository supports any accuracy claim until this table is "
               "filled from actual runs.", ""]
     for split, per in agg.items():
-        title = {"test": "held-out scenarios (test split, final run)", "dev": "dev split"}.get(split, split)
+        title = {"test": "held-out scenarios (test split, final run): the headline",
+                 "dev": "dev split (development figures, not the headline)"}.get(split, split)
         L += [f"## {title}", ""]
         n_cls = {c: per[next(iter(per))][c]["n"] for c in CLASSES} if per else {}
         L += [f"Scenarios: " + ", ".join(f"{c} n={n_cls.get(c, 0)}" for c in CLASSES), ""]
@@ -572,6 +633,7 @@ def render_summary(agg: dict, rows: list[dict], meta: dict, ve: dict | None = No
             L.append(f"| {m} | " + " | ".join(
                 (f"{d['patterns'][p][0]}/{d['patterns'][p][1]}" if p in d["patterns"] else "-") for p in pats) + " |")
         L += render_end_to_end(per)
+        L += secondary_observations(per)
         L += ["", "### Cost (all calls, including C's repair calls and every HTTP retry)", "",
               "| Method | Calls | Input tokens | Output tokens | Latency (s) | Cost (USD, price config) | "
               "HTTP retries | HTTP 429s | Calls per incident |", "|---|---|---|---|---|---|---|---|---|"]

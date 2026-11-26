@@ -6,7 +6,7 @@
   python -m eval.freeze --reserve ...      # a new freeze for a later final run on scenarios/reserve/ only
                                            # (tag `eval-freeze-reserve`); old test scenarios become dev data
 
-The manifest holds: SHA-256 of docs/SCORING_SPEC.md and of the scorer code, the harness and pipeline code
+The manifest holds: SHA-256 of docs/SCORING_SPEC.md, of docs/RESULTS_READING_RULE.md and of the scorer code, the harness and pipeline code
 hashes, model, temperature, thinking level, prompt hashes (C and A/B), topology hash, the pipeline's
 analysis parameters (ranking/abstention thresholds), token and call caps, the SHA-256 of every scenario file
 and every benchmark telemetry file (plus tree hashes), and the git commit.
@@ -27,6 +27,7 @@ from .common import (REPO, SCORING_SPEC, TOPOLOGY_FILE, EvalConfig, git, git_com
 
 MANIFEST = REPO / "eval" / "manifest.json"
 FINAL_LOG = REPO / "eval" / "final_runs.log"
+RESULTS_READING_RULE = "docs/RESULTS_READING_RULE.md"   # arrives with the final merge from main; never copied here
 TAG = "eval-freeze"
 TAG_RESERVE = "eval-freeze-reserve"
 
@@ -55,6 +56,8 @@ def build_manifest(cfg: EvalConfig, reserve: bool = False, repo: Path = REPO) ->
         "final_set": "reserve" if reserve else "test",
         "git_commit": git_commit(),
         "scoring_spec_sha256": sha256_file(repo / SCORING_SPEC.relative_to(REPO)),
+        "results_reading_rule_sha256": (sha256_file(repo / RESULTS_READING_RULE)
+                                        if (repo / RESULTS_READING_RULE).is_file() else None),
         "scorer_code": _hash_glob(repo, "eval/scoring/*.py"),
         "harness_code": {**_hash_glob(repo, "eval/*.py"), **_hash_glob(repo, "eval/baselines/*.py")},
         "pipeline_code": _hash_glob(repo, "pipeline/*.py"),
@@ -146,6 +149,10 @@ def final_guard(cfg: EvalConfig, methods=None, reserve: bool = False, repo: Path
         problems.append(f"manifest is for final_set={manifest.get('final_set')!r}, this run is {want!r}")
     if not manifest.get("benchmark_telemetry"):
         problems.append("manifest lists no benchmark telemetry")
+    if not manifest.get("results_reading_rule_sha256"):
+        problems.append(f"manifest has no SHA-256 of {RESULTS_READING_RULE}")
+    if not (Path(repo) / RESULTS_READING_RULE).is_file():
+        problems.append(f"{RESULTS_READING_RULE} is missing")
     problems += compare(manifest, build_manifest(cfg, reserve, repo))
     tag = TAG_RESERVE if reserve else TAG
     tagged = git("show", f"{tag}:eval/manifest.json", cwd=repo)
@@ -189,6 +196,9 @@ def main(argv=None) -> int:
         return 2
     if not m["model"]:
         print("REFUSED: GEMINI_MODEL is not set.")
+        return 2
+    if not m["results_reading_rule_sha256"]:
+        print(f"REFUSED: {RESULTS_READING_RULE} is missing; merge main (where it is committed) before the freeze.")
         return 2
     write_json(MANIFEST, m)
     print(f"wrote {MANIFEST.relative_to(REPO)} ({len(m['scenarios'])} scenario files, "

@@ -6,6 +6,9 @@ import re
 
 import pytest
 
+from eval_helpers import CASCADE, run
+from pipeline.mock_client import MockClient
+
 from test_eval_scorer import AMB_SC, DIAG_SC, IDX, INS_SC, abstain, diag, result
 import test_scoring_rules as ref
 
@@ -56,11 +59,13 @@ def test_a_difference_is_claimed_only_when_the_paired_test_establishes_it():
     assert c["p"] == 1.0 and paired_verdict(c) == NOT_ESTABLISHED       # identical results: still not "equivalent"
 
 
-def test_unpaired_incidents_are_left_out_and_reported():
-    rows = rows_for({"B": "rr", "C": "rrr"})
+def test_never_attempted_incidents_are_the_only_exclusions_and_are_listed_with_the_reason():
+    rows = rows_for({"B": "rr", "C": "rrr"})                    # B has no result at all for inc-002
     c = paired_comparison(rows, "dev", "B")
-    assert c["n"] == 2 and c["unpaired_base"] == 1
-    assert "(unpaired, left out)" in "\n".join(render_paired(rows, "dev"))
+    assert c["n"] == 2 and c["excluded"] == [{"scenario_id": "S90", "incident_id": "inc-002",
+                                              "reason": "B was never attempted (no result); C was"}]
+    text = "\n".join(render_paired(rows, "dev"))
+    assert "- S90 (inc-002): B was never attempted (no result); C was" in text
 
 
 def test_only_diagnosable_scenarios_enter_the_headline_test():
@@ -68,15 +73,22 @@ def test_only_diagnosable_scenarios_enter_the_headline_test():
     assert paired_comparison(rows, "dev", "B")["n"] == 2
 
 
-def test_all_three_comparisons_are_rendered_with_every_count():
+def test_each_comparison_has_the_2x2_table_b_c_and_p():
     rows = rows_for({"A": "wwrw", "B": "rwrw", "C0": "rwwr", "C": "rrrw"})
     text = "\n".join(render_paired(rows, "dev"))
-    for name in ("| B vs C (headline) |", "| A vs C |", "| C0 vs C |"):
+    for name in ("#### B vs C (headline)", "#### A vs C", "#### C0 vs C"):
         assert name in text
-    for col in ("Other correct", "C correct", "Both correct", "Both wrong", "Only other right", "Only C right",
-                "Paired difference", "Exact McNemar p"):
-        assert col in text
-    assert f'"{NOT_ESTABLISHED}"' in text                                   # the wording rule is stated
+    assert "| | C right | C wrong |" in text
+    assert "| **B right** | both right: 2 | only B: 0 |" in text
+    assert "| **B wrong** | only C: 1 | both wrong: 1 |" in text
+    assert "b (only B) = 0, c (only C) = 1, n = 4." in text and "(c - b) / n = +25.0 points" in text
+    assert "Exact McNemar p = 1.000." in text
+    assert f"Conclusion: {NOT_ESTABLISHED}." in text and f'"{NOT_ESTABLISHED}"' in text
+
+
+def test_p_is_one_when_there_are_no_discordant_pairs():
+    c = paired_comparison(rows_for({"B": "rwrw", "C": "rwrw"}), "dev", "B")
+    assert (c["b"], c["c"], c["p"]) == (0, 0, 1.0)
 
 
 def _summary(rows):
@@ -86,7 +98,7 @@ def _summary(rows):
 def test_report_never_says_equivalent_or_no_difference():
     for pattern in ({"B": "rrrr", "C": "rrrr"}, {"B": "rwrw", "C": "rrrw"}, {"B": "w" * 10, "C": "r" * 10}):
         text = _summary(rows_for(pattern)).lower()
-        assert "equivalent" not in text and "no difference" not in text
+        assert "equivalent" not in text and "no difference" not in text and "as good as" not in text
 
 
 def test_single_method_intervals_are_labelled_and_never_used_to_compare():
@@ -112,3 +124,82 @@ def test_ambiguous_and_insufficient_are_raw_counts_labelled_exploratory():
     cov = text[text.index("### Coverage"):text.index("### Evidence integrity")]
     assert "correct_abstain (ambiguous+insufficient; exploratory, raw counts)" in cov
     assert re.search(r"\| B \| [^|]+ \| [^|]+ \| 2/2 \|", cov)
+
+
+# ---------------------------------------------------------------- exclusion rule on real runner records
+
+FAILURE_CASES = {
+    "503 after retries": ("B", lambda: MockClient(["503"])),
+    "parse failure": ("B", lambda: MockClient(["invalid_json"])),
+    "unverifiable output (no valid output after repair)": ("C", lambda: MockClient(["invalid_json", "invalid_json"])),
+}
+
+
+def _runner_rows(tmp_path, failing: str, client) -> list[dict]:
+    from eval.common import REPO
+    from eval.scoring.evidence import eid_index
+    from eval.scoring.scorer import score_all
+    from eval.scoring.truth import load_scenarios
+    other = "C" if failing == "B" else "B"
+    recs = [run(CASCADE, [failing], tmp_path / "fail", client=client)[failing],
+            run(CASCADE, [other], tmp_path / "ok", client=MockClient(["ok"]))[other]]
+    return recs, score_all(recs, load_scenarios(), lambda r: eid_index(REPO / r["run_path"]))
+
+
+def _assert_counted_wrong_not_excluded(recs, rows, failing):
+    assert recs[0]["status"] != "ok"
+    c = paired_comparison(rows, "fixture", "B")
+    assert c["n"] == 1 and c["excluded"] == []                 # attempted -> never excluded
+    assert c["failures_counted_wrong"][failing] == 1
+    assert (c["other_correct"] if failing == "B" else c["base_correct"]) == 0   # wrong, and still in n
+    text = "\n".join(render_paired(rows, "fixture"))
+    assert "Excluded incidents (never attempted by one of the two methods): none." in text
+
+
+@pytest.mark.parametrize("case", list(FAILURE_CASES))
+def test_a_method_that_failed_counts_as_wrong_and_stays_in_n(case, tmp_path):
+    failing, client = FAILURE_CASES[case]
+    recs, rows = _runner_rows(tmp_path, failing, client())
+    _assert_counted_wrong_not_excluded(recs, rows, failing)
+
+
+def test_timeout_after_retries_with_the_real_client_counts_as_wrong(tmp_path):
+    import httpx
+    from eval_helpers import cfg, real_client
+
+    def timeout(request):
+        raise httpx.ReadTimeout("simulated timeout", request=request)
+    c = cfg("gemini", tmp=tmp_path)
+    client = real_client(c, httpx.MockTransport(timeout))
+    rec = run(CASCADE, ["B"], tmp_path / "fail", client=client, c=c)["B"]
+    assert rec["status"] == "api_failure" and rec["failure"]["kind"] == "retries_exhausted"
+    assert rec["usage"]["http_retries"] == c.settings.max_http_retries
+    other = run(CASCADE, ["C"], tmp_path / "ok", client=MockClient(["ok"]))["C"]
+    from eval.common import REPO
+    from eval.scoring.evidence import eid_index
+    from eval.scoring.scorer import score_all
+    from eval.scoring.truth import load_scenarios
+    rows = score_all([rec, other], load_scenarios(), lambda r: eid_index(REPO / r["run_path"]))
+    _assert_counted_wrong_not_excluded([rec, other], rows, "B")
+
+
+def test_a_crashed_method_counts_as_wrong_and_stays_in_n(tmp_path, monkeypatch):
+    import eval.baselines.registry as reg
+    monkeypatch.setitem(reg.METHODS, "B", lambda *a: (_ for _ in ()).throw(RuntimeError("boom")))
+    recs, rows = _runner_rows(tmp_path, "B", MockClient())
+    _assert_counted_wrong_not_excluded(recs, rows, "B")
+
+
+# ---------------------------------------------------------------- secondary figures and incremental cost
+
+def test_incremental_cost_of_c_over_b_and_unfavourable_secondary_results_are_stated():
+    from eval.report import render_end_to_end, secondary_observations
+    rows = rows_for({"B": "rr", "C": "rr"})
+    for r in rows:                                           # C costs more than B
+        r["calls"], r["cost_usd"] = (2, 0.02) if r["method"] == "C" else (1, 0.01)
+    per = aggregate(rows)["dev"]
+    e2e = "\n".join(render_end_to_end(per))
+    assert "| **C over B (incremental: C's extra cost over B)** | 2 | 2 |" in e2e
+    sec = "\n".join(secondary_observations(per))
+    assert "- Calls, end to end: B 2, C 4. B was better on this figure." in sec
+    assert "not proven general superiority" in sec
