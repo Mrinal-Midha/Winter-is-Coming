@@ -15,6 +15,7 @@ Test-split scenarios are never run without --final. Results produced with the mo
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 import time
 from pathlib import Path
@@ -77,6 +78,8 @@ def run_incident(ref: RunRef, methods, cfg: EvalConfig, bucket_dir: Path, prompt
                 rec["pipeline"] = {k: out.extra.get(k) for k in ("verifier", "bundle_stats", "prompt", "llm_calls",
                                                                   "schema_errors", "budget_cap_hit")}
             write_json(result_path(bucket_dir, m, inc.incident_id), rec)
+            if m == "C":
+                save_repair(bucket_dir, rec, prompt_log_dir)
             f = out.failure or {}
             log_attempt(m, out.status if out.status == "ok" else f"{out.status}:{f.get('kind')}",
                         config=cfg.public(), log_path=attempts_log, incident_id=inc.incident_id,
@@ -88,6 +91,42 @@ def run_incident(ref: RunRef, methods, cfg: EvalConfig, bucket_dir: Path, prompt
                 keep[m] = out
             records.append(rec)
     return records
+
+
+def repairs_dir(bucket_dir: Path) -> Path:
+    """results/repairs/<bucket>/ : tracked, next to the result buckets (never under .pipeline/)."""
+    return Path(bucket_dir).parent / "repairs" / Path(bucket_dir).name
+
+
+def save_repair(bucket_dir: Path, rec: dict, prompt_log_dir: Path | None) -> Path | None:
+    """For a C incident that made a repair call, keep the whole verification story:
+    original (pre-verification) output, the verifier's rejection, the repair call, and the final output.
+    Everything comes from the record pipeline.investigate.investigate() returns, plus the stored prompt log."""
+    p = rec.get("pipeline") or {}
+    calls = p.get("llm_calls") or []
+    if not any(c.get("kind") == "repair" for c in calls):
+        return None
+    d = repairs_dir(bucket_dir) / rec["incident_id"]
+    usage_keys = ("kind", "ok", "model", "input_tokens", "output_tokens", "thoughts_tokens", "latency_s",
+                  "http_attempts", "finish_reason", "cached", "spacing_wait_s", "error")
+    meta = {k: rec.get(k) for k in ("client", "method", "incident_id", "run_id", "scenario_id", "split", "status",
+                                     "commit", "timestamp")}
+    first = calls[0]
+    write_json(d / "1_original_output.json", {**meta, "call_index": 1,
+               "call": {k: first.get(k) for k in usage_keys if k in first},
+               "response_text": first.get("response_text")})
+    v = p.get("verifier") or {}
+    write_json(d / "2_verifier_rejection.json", {**meta, "first_pass_violations": v.get("first_pass"),
+               "violations_after_repair": v.get("final"), "dropped_after_repair": v.get("dropped"),
+               "repaired": v.get("repaired"), "gates_fired": v.get("gates_fired"), "penalties": v.get("penalties")})
+    for i, c in enumerate(calls[1:], start=2):
+        prompt = None
+        if prompt_log_dir and (Path(prompt_log_dir) / rec["incident_id"] / f"C-{i}.json").is_file():
+            prompt = json.loads((Path(prompt_log_dir) / rec["incident_id"] / f"C-{i}.json").read_text(encoding="utf-8"))
+        write_json(d / f"3_repair_call_{i}.json", {**meta, "call_index": i, "prompt_log_record": prompt,
+                   "call": {k: c.get(k) for k in usage_keys if k in c}, "response_text": c.get("response_text")})
+    write_json(d / "4_final_output.json", {**meta, "diagnosis": rec.get("diagnosis"), "failure": rec.get("failure")})
+    return d
 
 
 def select_runs(mode: str, source: str = "benchmark", scenarios: list[str] | None = None,

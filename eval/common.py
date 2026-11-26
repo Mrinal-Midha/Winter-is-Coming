@@ -29,7 +29,7 @@ TELEMETRY_FILES = ("logs.jsonl", "metrics.jsonl", "spans.jsonl")
 
 LLM_METHODS = ("A", "B", "C", "C0")
 ALL_METHODS = ("A", "B", "C", "C0", "R", "ABSTAIN")
-DEFAULT_METHODS = ("A", "B", "C", "R", "ABSTAIN")
+DEFAULT_METHODS = ("A", "B", "C", "C0", "R", "ABSTAIN")   # C0 (ablation) runs in every standard and final run
 
 
 def _env(name: str, default):

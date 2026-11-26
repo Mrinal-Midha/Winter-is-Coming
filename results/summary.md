@@ -7,6 +7,12 @@
 
 **No results to report.** No benchmark scenario has been run with the real client yet, so there are no accuracy figures. Nothing in this repository supports any accuracy claim until this table is filled from actual runs.
 
+## Verifier effect (C vs C0)
+
+C0 gets C's evidence bundle in one call with no verifier, no repair and no abstention gates. 'Verification' below means everything C does after its first model call: the verifier, at most one repair call, and the deterministic abstention gates. Repaired incidents are saved in full under `results/repairs/<bucket>/<incident_id>/` (original output, verifier rejection, repair call, final output).
+
+No C or C0 results yet, so there are no figures.
+
 ## Each baseline's specific limitation
 
 - **A**: Sees raw logs only: no metrics, no spans, no topology. It cannot see a latency rise or a resource saturating, and it cannot tell callers from dependencies, so it tends to blame the loudest logger.

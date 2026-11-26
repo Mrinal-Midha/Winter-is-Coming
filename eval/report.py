@@ -201,7 +201,167 @@ def supports_sample(results: list[dict], path: Path, k: int = SUPPORTS_SAMPLE_SI
     return len(sample)
 
 
-def render_summary(agg: dict, rows: list[dict], meta: dict) -> str:
+def newcombe_diff(k1: int, n1: int, k2: int, n2: int) -> tuple[float, float, float]:
+    """p1 - p2 with Newcombe's hybrid-score 95% interval (method 10; treats the samples as independent)."""
+    if not n1 or not n2:
+        return (float("nan"),) * 3
+    p1, p2 = k1 / n1, k2 / n2
+    l1, u1 = wilson(k1, n1)
+    l2, u2 = wilson(k2, n2)
+    d = p1 - p2
+    return d, d - math.sqrt((p1 - l1) ** 2 + (u2 - p2) ** 2), d + math.sqrt((u1 - p1) ** 2 + (p2 - l2) ** 2)
+
+
+def _parse(text):
+    try:
+        out = json.loads(text) if isinstance(text, str) else None
+    except json.JSONDecodeError:
+        return None
+    return out if isinstance(out, dict) else None
+
+
+def _answer(d: dict | None):
+    if not isinstance(d, dict):
+        return None
+    if d.get("abstain") is True:
+        return ("abstain",)
+    return (d.get("root_cause_component"), d.get("mechanism"))
+
+
+VERIFIED_METHODS = ("A", "B", "C", "C0", "R")
+
+
+def verifier_effect(results: list[dict], rows: list[dict], index_for) -> dict:
+    """Per split: what verification (C's verifier, repair call and abstention gates, i.e. everything after the
+    first model call) changes. Uses only the stored investigate() record (llm_calls, verifier) and the outputs."""
+    from .scoring.evidence import cited_eids
+    out = {}
+    for split in sorted({r["split"] for r in rows}):
+        rs = [r for r in results if r["split"] == split]
+        sec = {"citations": {}, "c": {}, "cost": {}, "accuracy": {}}
+        for m in VERIFIED_METHODS:
+            mr = [r for r in rs if r["method"] == m]
+            if not mr:
+                continue
+            b_out = b_viol = a_out = a_viol = 0
+            b_cited = b_unres = a_cited = a_unres = 0
+            for r in mr:
+                idx = index_for(r)
+                if m == "C":
+                    calls = (r.get("pipeline") or {}).get("llm_calls") or []
+                    before = _parse(calls[0].get("response_text")) if calls and calls[0].get("ok") else None
+                else:
+                    before = r.get("diagnosis")          # no verifier: the output is used as returned
+                after = r.get("diagnosis")
+                for which, d in (("b", before), ("a", after)):
+                    ce = cited_eids(d)
+                    if not ce:
+                        continue
+                    unres = [e for e in ce if e not in idx]
+                    if which == "b":
+                        b_out += 1; b_viol += bool(unres); b_cited += len(ce); b_unres += len(unres)
+                    else:
+                        a_out += 1; a_viol += bool(unres); a_cited += len(ce); a_unres += len(unres)
+            sec["citations"][m] = {"before": (b_viol, b_out), "after": (a_viol, a_out),
+                                   "eids_before": (b_unres, b_cited), "eids_after": (a_unres, a_cited),
+                                   "has_verifier": m == "C"}
+        c = [r for r in rs if r["method"] == "C"]
+        if c:
+            repair_calls = changed = comparable = with_repair = with_gate = 0
+            for r in c:
+                p = r.get("pipeline") or {}
+                calls = p.get("llm_calls") or []
+                repair_calls += sum(1 for x in calls if x.get("kind") == "repair")
+                first = _parse(calls[0].get("response_text")) if calls and calls[0].get("ok") else None
+                if first is None or r.get("status") != "ok":
+                    continue
+                comparable += 1
+                if _answer(first) != _answer(r.get("diagnosis")):
+                    changed += 1
+                    with_repair += any(x.get("kind") == "repair" for x in calls)
+                    with_gate += bool((p.get("verifier") or {}).get("gates_fired"))
+            sec["c"] = {"n": len(c), "repair_calls": repair_calls,
+                        "incidents_repaired": sum(1 for r in c if any(x.get("kind") == "repair" for x in
+                                                                      ((r.get("pipeline") or {}).get("llm_calls") or []))),
+                        "changed": changed, "comparable": comparable, "changed_with_repair": with_repair,
+                        "changed_with_gate": with_gate}
+            c0 = {r["incident_id"]: r for r in rs if r["method"] == "C0"}
+            pairs = [(r, c0[r["incident_id"]]) for r in c if r["incident_id"] in c0]
+            keys = ("calls", "input_tokens", "output_tokens", "latency_s", "cost_usd")
+            sec["cost"] = {"n_pairs": len(pairs),
+                           "C": {k: round(sum((x.get("usage") or {}).get(k, 0) or 0 for x, _ in pairs), 6) for k in keys},
+                           "C0": {k: round(sum((y.get("usage") or {}).get(k, 0) or 0 for _, y in pairs), 6) for k in keys}}
+            rc = [x for r in c for x in ((r.get("pipeline") or {}).get("llm_calls") or []) if x.get("kind") == "repair"]
+            sec["cost"]["repair_calls_only"] = {"calls": len(rc),
+                                                "input_tokens": sum(x.get("input_tokens", 0) or 0 for x in rc),
+                                                "output_tokens": sum(x.get("output_tokens", 0) or 0 for x in rc),
+                                                "latency_s": round(sum(x.get("latency_s", 0) or 0 for x in rc), 3)}
+        for cls in ("diagnosable", "all classes"):
+            sel = lambda m: [x for x in rows if x["split"] == split and x["method"] == m
+                             and (cls == "all classes" or x["class"] == cls)]
+            rc_, r0 = sel("C"), sel("C0")
+            if not rc_ or not r0:
+                continue
+            k1, n1, k2, n2 = sum(x["correct"] for x in rc_), len(rc_), sum(x["correct"] for x in r0), len(r0)
+            c_by = {x["incident_id"]: x["correct"] for x in rc_}
+            both = [(c_by[x["incident_id"]], x["correct"]) for x in r0 if x["incident_id"] in c_by]
+            sec["accuracy"][cls] = {"C": (k1, n1), "C0": (k2, n2), "diff": newcombe_diff(k1, n1, k2, n2),
+                                    "c_only": sum(a and not b for a, b in both),
+                                    "c0_only": sum(b and not a for a, b in both), "pairs": len(both)}
+        out[split] = sec
+    return out
+
+
+def render_verifier_effect(ve: dict) -> list[str]:
+    L = ["## Verifier effect (C vs C0)", "",
+         "C0 gets C's evidence bundle in one call with no verifier, no repair and no abstention gates. "
+         "'Verification' below means everything C does after its first model call: the verifier, at most one "
+         "repair call, and the deterministic abstention gates. Repaired incidents are saved in full under "
+         "`results/repairs/<bucket>/<incident_id>/` (original output, verifier rejection, repair call, final output).", ""]
+    if not ve:
+        L += ["No C or C0 results yet, so there are no figures.", ""]
+    for split, sec in ve.items():
+        L += [f"### {split}", "", "Citation violations (an output citing at least one eid that does not resolve):", "",
+              "| Method | Before verification | After verification | Unresolved eids before | Unresolved eids after |",
+              "|---|---|---|---|---|"]
+        for m, x in sec["citations"].items():
+            note = "" if x["has_verifier"] else " (no verifier: same output)"
+            L.append(f"| {m}{note} | {pct(*x['before'])} | {pct(*x['after'])} | {pct(*x['eids_before'])} | "
+                     f"{pct(*x['eids_after'])} |")
+        c = sec.get("c") or {}
+        if c:
+            L += ["", f"- Repair calls made by C: {c['repair_calls']} (incidents repaired: {pct(c['incidents_repaired'], c['n'])}).",
+                  f"- C incidents where the final answer (abstain, or component + mechanism) differs from the first model "
+                  f"output: {pct(c['changed'], c['comparable'])} (n = C incidents with a parseable first output and no "
+                  f"failure); of these, {c['changed_with_repair']} had a repair call and {c['changed_with_gate']} had an "
+                  f"abstention gate fire."]
+        cost = sec.get("cost") or {}
+        if cost.get("n_pairs"):
+            L += ["", f"Extra cost of verification on the {cost['n_pairs']} incidents both C and C0 ran:", "",
+                  "| | Calls | Input tokens | Output tokens | Latency (s) | Cost (USD) |", "|---|---|---|---|---|---|"]
+            for name in ("C", "C0"):
+                v = cost[name]
+                L.append(f"| {name} | {v['calls']} | {v['input_tokens']} | {v['output_tokens']} | {v['latency_s']:.1f} | {v['cost_usd']:.4f} |")
+            dv = {k: cost["C"][k] - cost["C0"][k] for k in cost["C"]}
+            L.append(f"| C minus C0 | {dv['calls']} | {dv['input_tokens']} | {dv['output_tokens']} | {dv['latency_s']:.1f} | {dv['cost_usd']:.4f} |")
+            rc = cost["repair_calls_only"]
+            L += ["", f"Repair calls alone: {rc['calls']} calls, {rc['input_tokens']} input / {rc['output_tokens']} output "
+                      f"tokens, {rc['latency_s']:.1f} s."]
+        if sec["accuracy"]:
+            L += ["", "Accuracy, C vs C0 (correct under SCORING_SPEC section 2):", "",
+                  "| Scenarios | C | C0 | C minus C0 (95% CI, Newcombe) | Only C right / only C0 right |", "|---|---|---|---|---|"]
+            for cls, a in sec["accuracy"].items():
+                d, lo, hi = a["diff"]
+                ds = "n/a" if d != d else f"{100 * d:+.1f} points [{100 * lo:+.1f} to {100 * hi:+.1f}]"
+                L.append(f"| {cls} | {pct(*a['C'])} | {pct(*a['C0'])} | {ds} | {a['c_only']} / {a['c0_only']} "
+                         f"(of {a['pairs']} paired) |")
+            L += ["", "The interval treats C and C0 as independent samples; they ran on the same incidents, so the "
+                      "discordant counts in the last column are the paired evidence."]
+        L.append("")
+    return L
+
+
+def render_summary(agg: dict, rows: list[dict], meta: dict, ve: dict | None = None) -> str:
     L = [f"# Evaluation summary ({meta['label']})", ""]
     L += [f"- Results: `{meta['bucket']}` ({len(rows)} scored results). Model: `{meta['model']}`. "
           f"Client: real Gemini only (mock and fixture results are refused).",
@@ -288,6 +448,7 @@ def render_summary(agg: dict, rows: list[dict], meta: dict) -> str:
         L += ["### Truncated incidents (reported separately)", ""]
         tr = {m: d["truncated"] for m, d in per.items() if d["truncated"]}
         L += ([f"- {m}: {', '.join(v)}" for m, v in tr.items()] if tr else ["- none"]) + [""]
+    L += render_verifier_effect(ve or {})
     L += ["## Each baseline's specific limitation", ""]
     L += [f"- **{m}**: {LIMITATIONS[m]}" for m in ("A", "B", "C0", "R", "ABSTAIN", "C")]
     L += ["", "## Reading these numbers", "",
@@ -326,7 +487,8 @@ def build_report(final: bool = False, reserve: bool = False, results_dir: Path =
             "call_cap": ", ".join(sorted({str(c.get("call_cap_C")) for c in cfgs})) or "n/a",
             "token_cap": ", ".join(sorted({str(c.get("token_cap_A_B")) for c in cfgs})) or "n/a",
             "supports_n": n_sample}
-    text = render_summary(agg, rows, meta)
+    ve = verifier_effect(results, rows, lambda r: eid_index(REPO / r["run_path"]))
+    text = render_summary(agg, rows, meta, ve)
     path = out_dir / "summary.md"
     path.write_text(text, encoding="utf-8")
     return path
