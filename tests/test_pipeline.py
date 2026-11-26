@@ -440,3 +440,21 @@ def test_investigator_reads_only_the_staged_folder_topology_and_config(tmp_path,
     assert not bad, bad
     assert any(p.endswith("logs.jsonl") for p in opened)      # the spy really saw the reads
     assert rec["run_id"] == "inc-3f9a" and rec["diagnosis"]["root_cause_component"] == "payments"
+
+
+def test_retry_resends_the_identical_request_body(tmp_path):
+    """Regression: a retry once sent the previous error text instead of the request."""
+    seen = []
+
+    def handler(req):
+        seen.append(req.content)
+        if len(seen) == 1:
+            return httpx.Response(503, json={"error": {"message": "busy"}})
+        if len(seen) == 2:
+            raise httpx.ConnectTimeout("slow")
+        return httpx.Response(200, json=_ok_response())
+    c = GeminiClient(settings(tmp_path, api_key="k"), transport=httpx.MockTransport(handler), sleep=lambda _: None)
+    r = c.generate("sys", [{"role": "user", "parts": [{"text": "hi"}]}], None)
+    assert len(seen) == 3 and seen[0] == seen[1] == seen[2]
+    assert json.loads(seen[2])["contents"][0]["parts"][0]["text"] == "hi"
+    assert r.retry_log[0]["body"] and "busy" in r.retry_log[0]["body"]

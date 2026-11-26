@@ -147,17 +147,17 @@ class GeminiClient:
             try:
                 resp = self._http.post(url, headers=headers, json=body)
             except (httpx.TimeoutException, httpx.TransportError) as e:
-                status, msg, delay_hint, body = None, f"{type(e).__name__}: {e}"[:500], None, None
+                status, msg, delay_hint, err_body = None, f"{type(e).__name__}: {e}"[:500], None, None
             else:
                 if resp.status_code == 200:
                     break
                 status, msg, delay_hint = resp.status_code, _error_message(resp), _retry_delay(resp)
-                body = resp.text[:8000]
+                err_body = resp.text[:8000]     # never reuse `body`: that is the request
                 if status not in RETRYABLE:
-                    retry_log.append({"attempt": attempts, "status": status, "message": msg, "body": body,
+                    retry_log.append({"attempt": attempts, "status": status, "message": msg, "body": err_body,
                                       "elapsed_s": round(time.monotonic() - t0, 3), "wait_s": 0})
                     raise LLMError("http", msg, status, attempts, retry_log)
-            entry = {"attempt": attempts, "status": status, "message": msg, "body": body,
+            entry = {"attempt": attempts, "status": status, "message": msg, "body": err_body,
                      "elapsed_s": round(time.monotonic() - t0, 3)}
             if attempts > self.s.max_http_retries:
                 retry_log.append({**entry, "wait_s": 0})
