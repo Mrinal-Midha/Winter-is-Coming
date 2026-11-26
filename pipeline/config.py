@@ -75,7 +75,7 @@ class Settings:
     max_http_retries: int = 4           # bounded retries on 429 / 5xx / timeouts (per call)
     backoff_base_s: float = 2.0
     backoff_max_s: float = 60.0
-    request_timeout_s: float = 180.0
+    request_timeout_s: float = 300.0     # per HTTP attempt; slow thinking models need minutes
     temperature: float = 0.0
     # Gemini thinkingConfig.thinkingLevel (e.g. "minimal", "low", "medium", "high", as the model supports).
     # Empty = not sent, so the model's own default applies. Part of the cache key.
@@ -96,6 +96,7 @@ class Settings:
             max_calls=int(_env("PIPELINE_MAX_CALLS", 4)),
             max_http_retries=int(_env("PIPELINE_MAX_HTTP_RETRIES", 4)),
             temperature=float(_env("PIPELINE_TEMPERATURE", 0.0)),
+            request_timeout_s=float(_env("PIPELINE_REQUEST_TIMEOUT_S", 300.0)),
             thinking_level=str(_env("GEMINI_THINKING_LEVEL", "")).strip(),
             use_cache=str(_env("PIPELINE_USE_CACHE", "1")) not in ("0", "false", "False"),
             topology_path=Path(_env("TOPOLOGY_PATH", str(TOPOLOGY_FILE))),
@@ -108,7 +109,8 @@ class Settings:
         """Everything except the key (safe to log / store in a manifest)."""
         return {"model": self.model, "price_input_per_1m": self.price_input_per_1m,
                 "price_output_per_1m": self.price_output_per_1m, "max_calls": self.max_calls,
-                "max_http_retries": self.max_http_retries, "temperature": self.temperature,
+                "max_http_retries": self.max_http_retries,
+                "request_timeout_s": self.request_timeout_s, "temperature": self.temperature,
                 "thinking_level": self.thinking_level or "(model default)",
                 "max_output_tokens": self.max_output_tokens, "topology_path": str(self.topology_path),
                 "params": self.params, "params_sha256": params_hash(self.params)}
