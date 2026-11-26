@@ -233,3 +233,20 @@ Docs and tests only. Nothing under pipeline/, eval/ or env/ changed. env/.env.ex
     `test_benchmark_run_emits_cpu_and_memory_per_service` checks that every service with any telemetry in a benchmark run emits both metrics. A service whose telemetry is entirely missing (P8) is exempt, and fixtures are exempt. There is a self-test.
     The saturation-before-onset ordering is not machine-checked, because "saturation" depends on the resource and the scenario. The scenario author records it in distinguishing_evidence with eids, which must resolve, and the independent reviewer verifies it.
 66. **Still open:** `docs/VERIFICATION.md` does not exist yet, and wt-pipeline still needs `git merge main`.
+
+## 2026-11-26: split composition (integrator, on main)
+
+67. **Split-composition rule** (new CONVENTIONS bullet after Anti-gaming).
+    - The dev split holds at least 1 insufficient and at least 1 ambiguous scenario, besides diagnosable ones.
+    - The test split holds its own insufficient and ambiguous scenarios, at least 2 of each.
+    - No scenario is in both splits.
+    - About 22 in total, at least 70% diagnosable.
+
+    **Reason:** without dev abstention cases, abstention thresholds could only be tuned on test data (forbidden) or not at all.
+
+    **Clarification added:** P8 (insufficient) and P10 (ambiguous) are held-out test patterns, and the validator requires them to have `split: test`. So dev insufficient and ambiguous scenarios must be built on dev patterns P1–P4 (e.g. a P2 cascade with the root service's telemetry removed). The validator already allows any diagnosability on P1–P4. Note: a dev "missing telemetry" scenario is close in spirit to P8. The env chat should make it differ in propagation (different root, different pattern) so P8 stays meaningfully held-out.
+
+    **Tests:**
+    - `test_dev_split_has_insufficient_and_ambiguous` (≥ 1 diagnosable, ≥ 1 insufficient, ≥ 1 ambiguous in dev) and `test_test_split_has_its_own_insufficient_and_ambiguous` (≥ 2 of each in test). Both apply to top-level `scenarios/*.json` with split dev or test, and both skip with a stated reason below 20 benchmark scenarios. This is the same gate as the 70% rule (#28).
+    - `test_no_scenario_in_both_splits` runs always. It fails if a dev and a test scenario share identical ground truth (pattern, component, mechanism, affected services, params, timing). A single scenario_id appearing in both splits was already caught by `test_scenario_ids_unique`.
+    - A self-test covers all three.
