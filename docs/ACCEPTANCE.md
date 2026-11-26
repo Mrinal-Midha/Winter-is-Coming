@@ -21,5 +21,5 @@ Passing these gives a foundation. It does not prove accuracy; that comes only fr
 - B and C read identical incident data (same run folder hash, same telemetry window) and the same topology file; both use the same model and output schema.
 - The scorer, run again on the stored outputs, produces byte-identical scores.
 - Re-running B and C from the response cache reproduces identical outputs.
-- eval/manifest.json documents the configuration and holds the SHA-256 of every scenario file and every benchmark telemetry file; --final refuses to run if any of them differs.
-- eval/manifest.json documents the configuration. A fresh live Gemini re-run is expected to vary; report the variance instead of claiming exact reproducibility.
+- eval/manifest.json documents the configuration and holds the SHA-256 of every scenario file and every benchmark telemetry file (stored in the tracked benchmark/ folder); --final refuses to run if any of them differs.
+- A fresh live Gemini re-run is expected to vary; report the variance instead of claiming exact reproducibility.

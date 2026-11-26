@@ -7,7 +7,8 @@ Check one diagnosis file:  python tests/test_contract.py diagnosis <diagnosis.js
 
 Discovered automatically:
   fixtures/<run_id>/telemetry/*.jsonl + fixtures/<run_id>/scenario.json   (split "fixture")
-  runs/<scenario_id>-<seed>/telemetry/*.jsonl  (git-ignored, validated when present)
+  runs/<scenario_id>-<seed>/telemetry/*.jsonl       (git-ignored scratch, validated when present)
+  benchmark/<scenario_id>-<seed>/telemetry/*.jsonl  (tracked frozen benchmark, validated exactly like runs/)
   scenarios/**/*.json                          (including scenarios/reserve/)
 Services and edges come from docs/topology.json (the same file baseline B and the pipeline read).
 Pipeline/eval code may import the helpers here: validate_run, validate_scenario,
@@ -438,8 +439,7 @@ def _fixture_dirs() -> list[Path]:
     return sorted(p for p in d.iterdir() if (p / "telemetry").is_dir()) if d.is_dir() else []
 
 
-def _generated_run_dirs() -> list[Path]:
-    d = REPO / "runs"
+def _run_dirs_in(d: Path) -> list[Path]:
     return sorted(p for p in d.iterdir() if p.is_dir()) if d.is_dir() else []
 
 
@@ -454,16 +454,22 @@ def _load(path: Path):
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def _all_scenario_ids() -> set[str]:
-    ids = set()
+def _scenario_splits() -> dict[str, str]:
+    """scenario_id -> split, for every scenario file and fixture."""
+    out = {}
     for f in _scenario_files():
         try:
-            sid = _load(f).get("scenario_id")
-        except (json.JSONDecodeError, AttributeError):
+            sc = _load(f)
+        except json.JSONDecodeError:
             continue
+        sid = sc.get("scenario_id") if isinstance(sc, dict) else None
         if isinstance(sid, str) and sid:
-            ids.add(sid)
-    return ids
+            out[sid] = sc.get("split")
+    return out
+
+
+def _all_scenario_ids() -> set[str]:
+    return set(_scenario_splits())
 
 
 def run_identity(run_dir: Path) -> tuple[str | None, set[str]]:
@@ -478,8 +484,30 @@ def run_identity(run_dir: Path) -> tuple[str | None, set[str]]:
     return m["scenario_id"], {m["scenario_id"], run_dir.name}
 
 
+def named_run_errors(run_dir: Path, scenario_splits: dict[str, str] | None = None) -> list[str]:
+    """Every check for a run under runs/ or benchmark/: naming <scenario_id>-<seed>, a matching
+    non-fixture scenario, schema (topology services, unique span ids, no blank lines) and leakage."""
+    run_dir = Path(run_dir)
+    splits = _scenario_splits() if scenario_splits is None else scenario_splits
+    m = RUN_ID_RE.match(run_dir.name)
+    if not m:
+        return [f"{run_dir.name!r} must be <scenario_id>-<seed>, e.g. S01-7"]
+    errs = []
+    sid = m["scenario_id"]
+    if sid not in splits:
+        errs.append(f"{run_dir.name}: no scenario file for {sid!r}")
+    elif splits[sid] == "fixture":
+        errs.append(f"{run_dir.name}: {sid!r} is a fixture; fixtures never become runs or benchmark data")
+    errs += validate_run(run_dir)
+    _, own = run_identity(run_dir)
+    errs += leakage_errors(run_dir, own | set(splits))
+    return errs
+
+
 FIXTURES = _fixture_dirs()
-GEN_RUNS = _generated_run_dirs()
+SCRATCH_RUNS = _run_dirs_in(REPO / "runs")        # git-ignored scratch space
+BENCH_RUNS = _run_dirs_in(REPO / "benchmark")     # tracked, frozen benchmark runs
+GEN_RUNS = SCRATCH_RUNS + BENCH_RUNS
 RUNS = FIXTURES + [p for p in GEN_RUNS if (p / "telemetry").is_dir()]
 SCENARIOS = _scenario_files()
 _rel = lambda p: p.relative_to(REPO).as_posix()
@@ -515,11 +543,46 @@ def test_run_matches_contract(run_dir):
     assert not errs, "\n".join(errs)
 
 
-@pytest.mark.parametrize("run_dir", GEN_RUNS, ids=_rel)
-def test_run_folder_name_follows_naming_rule(run_dir):
-    m = RUN_ID_RE.match(run_dir.name)
-    assert m, f"{run_dir.name!r} must be <scenario_id>-<seed>, e.g. S01-7"
-    assert m["scenario_id"] in _all_scenario_ids(), f"no scenario file for {m['scenario_id']!r}"
+@pytest.mark.parametrize("run_dir", SCRATCH_RUNS, ids=_rel)
+def test_scratch_run_passes_all_checks(run_dir):
+    errs = named_run_errors(run_dir)
+    assert not errs, "\n".join(errs)
+
+
+@pytest.mark.parametrize("run_dir", BENCH_RUNS, ids=_rel)
+def test_benchmark_run_passes_all_checks(run_dir):
+    errs = named_run_errors(run_dir)
+    assert not errs, "\n".join(errs)
+
+
+def test_benchmark_folder_is_tracked_and_runs_is_ignored():
+    import subprocess
+    def ignored(path):
+        return subprocess.run(["git", "check-ignore", "-q", path], cwd=REPO).returncode == 0
+    if subprocess.run(["git", "rev-parse"], cwd=REPO, capture_output=True).returncode != 0:
+        pytest.skip("not a git checkout")
+    assert not ignored("benchmark/S01-7/telemetry/logs.jsonl"), "benchmark/ must be tracked"
+    assert ignored("runs/S01-7/telemetry/logs.jsonl"), "runs/ must stay git-ignored"
+
+
+def test_bad_benchmark_run_is_caught(tmp_path):
+    bench = tmp_path / "benchmark"
+    splits = {"S01": "dev", "FX01": "fixture"}
+    span = '{"trace_id":"t","span_id":"s1","parent_span_id":null,"service":"db","operation":"q","start_ts":"2026-01-01T10:00:00Z","duration_ms":1,"status":"ok"}\n'
+    good = _telemetry(bench / "S01-7", logs=_log("ok"), spans=span)
+    assert named_run_errors(good, splits) == []
+    bad = _telemetry(
+        bench / "S01-8",
+        logs=_log("ok") + "\n" + _log("S01-8 started, injecting latency"),
+        metrics='{"ts":"2026-01-01T10:00:00Z","service":"billing","name":"p95_latency_ms","value":1.0}\n',
+        spans=span + span)
+    msgs = "\n".join(named_run_errors(bad, splits))
+    for needle in ("blank line", "'billing' not in docs/topology.json", "duplicate span_id",
+                   "'inject'", "'S01-8'", "'S01'"):
+        assert needle in msgs, needle
+    assert "must be <scenario_id>-<seed>" in "\n".join(named_run_errors(_telemetry(bench / "latest", logs=_log("ok")), splits))
+    assert "no scenario file for 'S99'" in "\n".join(named_run_errors(_telemetry(bench / "S99-1", logs=_log("ok")), splits))
+    assert "is a fixture" in "\n".join(named_run_errors(_telemetry(bench / "FX01-1", logs=_log("ok")), splits))
 
 
 @pytest.mark.parametrize("path", SCENARIOS, ids=_rel)

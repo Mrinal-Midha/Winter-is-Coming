@@ -102,3 +102,26 @@ The prompt was re-issued with revised CONVENTIONS, CONTRACT, SCORING_SPEC and AC
 36. **Leakage keys** now also include `consistent_set` and `distinguishing_evidence`.
 37. **`consistent_pairs(scenario)`** is exported for the eval scorer. With it, the scorer can check "every hypothesis is in the consistent_set" without re-parsing. Supersedes part of #29: whether the true cause is among the hypotheses is now a *secondary* diagnostic (SCORING_SPEC §2/§4), not a pass condition. The schema validator still checks neither. Both remain the scorer's job.
 38. **Not created (owned elsewhere):** `eval/manifest.json` and its hashing of every scenario and benchmark telemetry file, `--final`, `tests/acceptance/`, `docs/VERIFICATION.md`, `scenarios/reserve/`. Note for env: SCORING_SPEC §5 says benchmark telemetry is generated once and stored. Because `runs/` is git-ignored, the eval chat must decide where the stored, hashed benchmark telemetry lives. Options are a tracked folder, or keeping it in `runs/` and relying on the manifest hashes alone.
+
+## 2026-11-26: benchmark/ folder (integrator, on main)
+
+39. **Resolves #38: stored benchmark telemetry lives in the TRACKED folder `benchmark/<run_id>/telemetry/*.jsonl`.** `runs/` stays git-ignored scratch space and is never used for final results. A benchmark run is generated once, copied into `benchmark/`, hashed in `eval/manifest.json` and never regenerated. `--final` reads `benchmark/` only.
+    **Reason: integrity.** The frozen inputs are:
+    - tracked in git history, so any change is visible and attributable;
+    - hashed in the manifest, so `--final` refuses to run if a byte changed;
+    - inspectable by the independent reviewer, straight from the repo without regenerating anything.
+
+    Hashes alone over a git-ignored folder would detect a change, but could not show what the inputs were or who changed them.
+40. **Docs edited exactly as instructed:**
+    - CONTRACT §2.1 adds the `benchmark/` layout line and the runs-vs-benchmark sentence.
+    - SCORING_SPEC §5 and the CONVENTIONS freeze bullet now point at `benchmark/`.
+    - The ACCEPTANCE Check 4 duplicate bullets (#32) were replaced by the two supplied bullets.
+41. **`benchmark/.gitkeep`** was added. `.gitignore` already ignored only `runs/`, so nothing needed to change. A test now asserts that `benchmark/` is not ignored and `runs/` is.
+42. **Tests:** `named_run_errors()` applies the same checks to every run under `runs/` and `benchmark/`:
+    - naming `<scenario_id>-<seed>`;
+    - a scenario file must exist for that id, and it must not be a fixture (fixtures never become benchmark data);
+    - schema, including topology services, unique span ids and no blank lines;
+    - leakage, covering the own scenario id, the full run id, all scenario ids, mechanism names, "inject", ground-truth keys and pattern ids.
+
+    `benchmark/` and `runs/` each have their own parametrized test, which skips when the folder has no runs. A self-test builds bad benchmark runs in a temp dir and confirms every violation is reported. As a manual end-to-end check, a deliberately bad `benchmark/S01-7` made the suite fail, and it was then deleted.
+43. **Size note for env:** benchmark telemetry is committed to git, so keep each run small (fixtures are under 200 lines). Around 22 scenarios × a few seeds of JSONL is fine for git. If runs grow to many MB, raise it with the integrator before committing, rather than switching to Git LFS silently.

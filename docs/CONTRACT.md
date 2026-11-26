@@ -4,9 +4,10 @@ runs/<run_id>/telemetry/logs.jsonl      # models see this
 runs/<run_id>/telemetry/metrics.jsonl   # models see this
 runs/<run_id>/telemetry/spans.jsonl     # models see this
 scenarios/<scenario_id>.json            # ground truth, models NEVER see this
+benchmark/<run_id>/telemetry/*.jsonl    # frozen benchmark runs: tracked in git, hashed in the manifest
 ```
 Telemetry must never contain: scenario ids, the word "inject", mechanism enum names, or any injector label.
-Run naming: run_id = `<scenario_id>-<seed>` (for example S01-7). The run id is for bookkeeping only. It must never appear inside telemetry content, and it must never be put into any model prompt: each incident given to a method gets an opaque id instead. The leakage test checks each run's telemetry for that run's own scenario id (taken from the folder name) as well as all mechanism names, the word "inject", ground-truth keys and pattern ids. The service check reads docs/topology.json instead of a hard-coded list.
+Run naming: run_id = `<scenario_id>-<seed>` (for example S01-7). The run id is for bookkeeping only. It must never appear inside telemetry content, and it must never be put into any model prompt: each incident given to a method gets an opaque id instead. The leakage test checks each run's telemetry for that run's own scenario id (taken from the folder name) as well as all mechanism names, the word "inject", ground-truth keys and pattern ids. The service check reads docs/topology.json instead of a hard-coded list. runs/ is git-ignored scratch space. A benchmark run is generated once, copied into the tracked benchmark/ folder, hashed and never regenerated; the final evaluation reads benchmark/ only, and the contract and leakage tests validate benchmark/ exactly like runs/.
  
 ### 2.2 Telemetry records (JSON lines)
 - logs: `{"ts":"2026-01-01T10:00:00.123Z","service":"payments","level":"ERROR","msg":"timeout calling db","trace_id":"t1","request_id":"r1","extra":{}}`

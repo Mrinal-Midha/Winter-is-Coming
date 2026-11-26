@@ -33,7 +33,7 @@ The consistent_set is declared by the scenario author before any method runs. It
  
 ## 5. Freeze procedure
 - Before the first --final run, write eval/manifest.json containing: this file's SHA-256, the scorer code hash, model name, temperature, prompt file hashes, topology file hash, ranking weights, thresholds, token cap, call cap, the SHA-256 of EVERY scenario file (ground truth included) and of EVERY telemetry file of every benchmark run (plus a tree hash), and the git commit. Tag the commit `eval-freeze`.
-- Benchmark telemetry is generated once, stored and hashed. The final run reads the stored telemetry and never regenerates it.
+- Benchmark telemetry is generated once, copied into the tracked benchmark/ folder and hashed. The final run reads benchmark/ only and never regenerates it. runs/ is git-ignored scratch space and is never used for final results.
 - --final refuses to run if any hash or any current file does not match the manifest, so test inputs cannot change without invalidating it.
 - After the first --final run nothing may change. If any prompt, weight or threshold is changed after test results were seen, the old test scenarios become development data and a new final run needs NEW scenarios from scenarios/reserve/.
 - Held-out claims must say "held-out scenarios". The propagation patterns are known to the designers, so do not claim the patterns were unknown.
