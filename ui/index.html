@@ -50,8 +50,9 @@ async function loadRuns() {
 $("#go").onclick = async () => {
   $("#state").textContent = "running…"; $("#out").innerHTML = "";
   try {
+    const svc = $("#asvc").value.trim(), sum = $("#asum").value.trim();
     const res = await api("POST", "/investigate", {run: $("#run").value, use_cache: $("#cache").checked,
-      alert: {service: $("#asvc").value, summary: $("#asum").value}});
+      alert: (svc || sum) ? {service: svc, summary: sum} : null});
     poll(res.id);
   } catch (e) { $("#state").textContent = "error: " + e.message; }
 };
