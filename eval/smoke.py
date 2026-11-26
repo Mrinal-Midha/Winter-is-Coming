@@ -13,12 +13,13 @@ as such; a test-split scenario is never run outside --final.
 from __future__ import annotations
 
 import argparse
+import json
 import shutil
 import sys
 from pathlib import Path
 
 from .baselines.llm import make_client
-from .common import (PROMPT_LOG, REPO, RESULTS, TOPOLOGY_FILE, EvalConfig, git_commit, git_dirty, log_attempt,
+from .common import (ATTEMPTS_LOG, PROMPT_LOG, REPO, RESULTS, TOPOLOGY_FILE, EvalConfig, git_commit, git_dirty, log_attempt,
                      now_iso, sha256_file, write_json)
 from .run import run_incident
 from .scoring.evidence import cited_eids, eid_index, resolve
@@ -77,7 +78,7 @@ def _resolve_all(run_dir: Path, diag: dict | None) -> list[dict]:
 
 
 def write_package(pkg: Path, ref: RunRef, recs: dict, outs: dict, rows: dict, cfg: EvalConfig,
-                  prompt_log_dir: Path, notes: list[str]):
+                  prompt_log_dir: Path, notes: list[str], attempts: list[dict] | None = None):
     if pkg.exists():
         shutil.rmtree(pkg)
     (pkg / "input" / "telemetry").mkdir(parents=True)
@@ -115,7 +116,11 @@ def write_package(pkg: Path, ref: RunRef, recs: dict, outs: dict, rows: dict, cf
         "client": sorted({r["client"] for r in recs.values()}), "model": cfg.settings.model,
         "config": cfg.public(), "git_commit": git_commit(), "dirty": git_dirty(), "timestamp": now_iso(),
         "per_method": {m: {"status": rec["status"], "failure": rec["failure"], **rec["usage"],
-                           "wall_s": rec["wall_s"]} for m, rec in recs.items()}})
+                           "wall_s": rec["wall_s"]} for m, rec in recs.items()},
+        "failed_attempts": [x for x in (attempts or []) if x.get("outcome") != "ok"]})
+    # Every attempt of this smoke run (successful or not), as appended to results/attempts.log.
+    (pkg / "attempts.jsonl").write_text("".join(json.dumps(x, ensure_ascii=False, sort_keys=True) + "\n"
+                                                for x in (attempts or [])), encoding="utf-8")
     mock = any(r["client"] != "gemini" for r in recs.values())
     (pkg / "README.md").write_text("\n".join([
         f"# Smoke evidence package: {ref.scenario_id}" + (" (MOCK CLIENT: plumbing only)" if mock else ""), "",
@@ -128,7 +133,8 @@ def write_package(pkg: Path, ref: RunRef, recs: dict, outs: dict, rows: dict, cf
         "| B/truncation.json | records offered / included / dropped for B |",
         "| C/evidence_bundle.json, C/hypotheses.json, C/verifier_report.json | C's bundle, hypotheses, verifier |",
         "| C/prompts/, C/llm_calls.json | every C call (prompt, tokens, latency, retries) |",
-        "| A/, R/ | the reference methods' results |",
+        "| A/, R/ | the reference methods' results (only when they were run) |",
+        "| attempts.jsonl | every attempt of this smoke run from results/attempts.log, failed ones included |",
         "| eids_resolved.json | every cited eid, resolved against the telemetry (or marked unresolved) |",
         "| ground_truth.json | the scenario file without evaluator_only |",
         "| score.json | the scorer's verdict and reason per method |",
@@ -141,12 +147,20 @@ def main(argv=None) -> int:
     ap.add_argument("--fixture", action="store_true")
     ap.add_argument("--client", choices=["gemini", "mock"])
     ap.add_argument("--no-cache", action="store_true")
+    ap.add_argument("--methods", default=",".join(SMOKE_METHODS), help="subset of A,B,C,R (B and C are required)")
+    ap.add_argument("--only-signature", action="store_true",
+                    help="run only S01 (or FX01 with --fixture), without the insufficient scenario")
     a = ap.parse_args(argv)
+    methods = [m.strip() for m in a.methods.split(",") if m.strip()]
+    if not {"B", "C"} <= set(methods) or not set(methods) <= set(SMOKE_METHODS):
+        ap.error(f"--methods must include B and C and be a subset of {SMOKE_METHODS}")
     cfg = EvalConfig.load(client=a.client)
     if a.no_cache:
         cfg.settings.use_cache = False
     try:
         runs, notes = pick_runs(a.fixture)
+        if a.only_signature:
+            runs, notes = runs[:1], [n for n in notes if "insufficient" not in n]
     except SystemExit as e:
         log_attempt("smoke", f"refused: {e}", config=cfg.public())
         print(f"SMOKE TEST NOT RUN: {e}")
@@ -156,9 +170,10 @@ def main(argv=None) -> int:
     client = make_client(cfg)
     bucket = RESULTS / "smoke"
     all_rows, first = [], None
+    log_start = ATTEMPTS_LOG.stat().st_size if ATTEMPTS_LOG.is_file() else 0
     for ref, role in runs:
         outs: dict = {}
-        recs = run_incident(ref, SMOKE_METHODS, cfg, bucket, prompt_log_dir=PROMPT_LOG, client=client, keep=outs)
+        recs = run_incident(ref, methods, cfg, bucket, prompt_log_dir=PROMPT_LOG, client=client, keep=outs)
         idx = eid_index(ref.run_dir)
         rows = {r["method"]: score_result(r, scen[ref.scenario_id], idx) for r in recs}
         all_rows += list(rows.values())
@@ -168,7 +183,10 @@ def main(argv=None) -> int:
     print(side_by_side(all_rows))
     ref, recs, outs, rows = first
     pkg = RESULTS / (f"smoke_{ref.scenario_id}" if not a.fixture else f"smoke_fixture_{ref.scenario_id}")
-    write_package(pkg, ref, recs, outs, rows, cfg, PROMPT_LOG, notes)
+    with ATTEMPTS_LOG.open("rb") as f:
+        f.seek(log_start)
+        attempts = [json.loads(x) for x in f.read().decode("utf-8").splitlines() if x.strip()]
+    write_package(pkg, ref, recs, outs, rows, cfg, PROMPT_LOG, notes, attempts)
     print(f"\nevidence package: {pkg.relative_to(REPO).as_posix()}/")
     print("\n" + DISCLAIMER)
     return 0
