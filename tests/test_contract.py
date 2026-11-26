@@ -62,7 +62,7 @@ TELEMETRY_FILES = ("logs.jsonl", "metrics.jsonl", "spans.jsonl")
 FORBIDDEN_WORDS = ["inject"] + sorted(MECHANISMS)
 FORBIDDEN_KEYS = ["scenario_id", "initiating_component", "root_cause", "diagnosability",
                   "evidence_sufficiency", "expected_evidence", "reviewed_by", "consistent_set",
-                  "distinguishing_evidence", "evaluator_only", "canary-gt"]
+                  "distinguishing_evidence", "evaluator_only", "canary-gt", "eids_pending"]
 CANARY_RE = re.compile(r"^CANARY-GT-[0-9a-f]{6,}$")
 PATTERN_ID_RE = re.compile(r"(?<![A-Za-z0-9])P(?:10|[1-9])(?![A-Za-z0-9])")
 RUN_ID_RE = re.compile(r"^(?P<scenario_id>[A-Za-z0-9_]+)-(?P<seed>\d+)$")
@@ -227,9 +227,29 @@ def validate_run(run_dir: Path) -> list[str]:
 
 # ---------------------------------------------------------------- scenarios
 
-def validate_scenario(sc: dict, where: str = "scenario") -> list[str]:
-    """Return a list of contract violations for a scenario (ground truth) dict."""
+def is_reserve_path(path: Path, root: Path = REPO) -> bool:
+    """A scenario is a reserve scenario iff its file lives under scenarios/reserve/ (eval uses the same test)."""
+    try:
+        Path(path).resolve().relative_to((Path(root) / "scenarios" / "reserve").resolve())
+        return True
+    except ValueError:
+        return False
+
+
+def validate_scenario(sc: dict, where: str = "scenario", reserve: bool = False) -> list[str]:
+    """Return a list of contract violations for a scenario (ground truth) dict.
+    reserve=True for files under scenarios/reserve/: spec-only, no telemetry yet (CONVENTIONS)."""
     e = []
+    if reserve:
+        if sc.get("reserve") is not True:
+            e.append(f"{where}: reserve scenario must carry the marker \"reserve\": true")
+        if sc.get("eids_pending") is not True:
+            e.append(f"{where}: reserve scenario must have \"eids_pending\": true (no telemetry exists yet)")
+    else:
+        if sc.get("reserve", False) is not False:
+            e.append(f"{where}: \"reserve\" marker is only allowed for files under scenarios/reserve/")
+        if sc.get("eids_pending", False) is not False:
+            e.append(f"{where}: \"eids_pending\" is only allowed for reserve scenarios; benchmark scenarios cite real eids")
     for f, typ in SCENARIO_FIELDS.items():
         if f not in sc:
             e.append(f"{where}: missing field '{f}'")
@@ -271,6 +291,9 @@ def validate_scenario(sc: dict, where: str = "scenario") -> list[str]:
     e += _validate_consistent_set(sc, where)
     if not _str_list(sc["distinguishing_evidence"]):
         e.append(f"{where}: distinguishing_evidence must be a list of strings")
+    elif reserve:
+        if not [x for x in sc["distinguishing_evidence"] if x.strip()]:
+            e.append(f"{where}: reserve scenario needs distinguishing_evidence as prose (eids are filled in after its first run)")
     elif sc["diagnosability"] in ("diagnosable", "ambiguous") and not sc["distinguishing_evidence"]:
         e.append(f"{where}: distinguishing_evidence must be non-empty for {sc['diagnosability']} scenarios")
     elif sc["diagnosability"] == "diagnosable" and not any(eids_in_text(x) for x in sc["distinguishing_evidence"]):
@@ -607,7 +630,7 @@ def test_bad_benchmark_run_is_caught(tmp_path):
 
 @pytest.mark.parametrize("path", SCENARIOS, ids=_rel)
 def test_scenario_matches_contract(path):
-    errs = validate_scenario(_load(path), _rel(path))
+    errs = validate_scenario(_load(path), _rel(path), reserve=is_reserve_path(path))
     assert not errs, "\n".join(errs)
 
 
@@ -625,8 +648,7 @@ def test_fixtures_are_never_benchmark_data():
 
 
 def test_benchmark_is_at_least_70pct_diagnosable():
-    bench = [_load(p) for p in sorted((REPO / "scenarios").glob("*.json"))] if (REPO / "scenarios").is_dir() else []
-    bench = [s for s in bench if s.get("split") in BENCHMARK_SPLITS]
+    bench = _benchmark_scenarios()
     if len(bench) < MIX_CHECK_MIN_SCENARIOS:
         pytest.skip(f"only {len(bench)} benchmark scenarios; mix enforced from {MIX_CHECK_MIN_SCENARIOS}")
     n_diag = sum(s.get("diagnosability") == "diagnosable" for s in bench)
@@ -936,7 +958,7 @@ def _diagnosable_cases() -> list[tuple[Path, list[Path]]]:
     out = []
     for f in SCENARIOS:
         sc = _load(f)
-        if sc.get("diagnosability") != "diagnosable":
+        if sc.get("diagnosability") != "diagnosable" or is_reserve_path(f):
             continue
         if f.name == "scenario.json" and f.parent in FIXTURES:
             runs = [f.parent]
@@ -991,7 +1013,7 @@ PROMPT_RECORD_KEYS = {"incident_id", "method", "call_index", "sha256", "text"}
 # root_cause is NOT listed: the output schema shown to models contains root_cause_component.
 PROMPT_FORBIDDEN_LITERALS = ["scenario.json", "scenarios/", "scenarios\\", "scenario_id", "initiating_component",
                              "diagnosability", "consistent_set", "distinguishing_evidence", "expected_evidence",
-                             "reviewed_by", "evidence_sufficiency", "evaluator_only", "canary-gt"]
+                             "reviewed_by", "evidence_sufficiency", "evaluator_only", "canary-gt", "eids_pending"]
 MIN_COPIED_TEXT = 20  # shorter scenario strings are too generic to attribute to copying
 
 
@@ -1332,9 +1354,11 @@ SPLIT_MINIMUMS = {"dev": {"diagnosable": 1, "insufficient": 1, "ambiguous": 1},
 _GROUND_TRUTH_KEYS = ("pattern", "initiating_component", "mechanism", "affected_services", "params", "timing")
 
 
-def _benchmark_scenarios() -> list[dict]:
-    d = REPO / "scenarios"
-    found = [_load(p) for p in sorted(d.glob("*.json"))] if d.is_dir() else []
+def _benchmark_scenarios(root: Path = REPO) -> list[dict]:
+    """Benchmark scenarios: scenarios/*.json with split dev/test. scenarios/reserve/ is excluded
+    (spec-only), so reserve scenarios never count in the composition checks or the 70% rule."""
+    d = Path(root) / "scenarios"
+    found = [_load(p) for p in sorted(d.glob("*.json")) if not is_reserve_path(p, root)] if d.is_dir() else []
     return [s for s in found if s.get("split") in BENCHMARK_SPLITS]
 
 
@@ -1396,6 +1420,78 @@ def test_split_composition_checks_catch_violations():
     dupe = [sc("S01", "dev", "diagnosable"), {**copy, "scenario_id": "S99", "split": "test"}]
     assert cross_split_duplicates(dupe) == ["S99 (test) duplicates S01 (dev)"]
     assert cross_split_duplicates(full) == []
+
+
+# ---------------------------------------------------------------- tests: reserve scenarios (spec-only)
+
+def reserve_ids(root: Path = REPO) -> set[str]:
+    d = Path(root) / "scenarios" / "reserve"
+    return {_load(p).get("scenario_id") for p in sorted(d.rglob("*.json"))} if d.is_dir() else set()
+
+
+def reserve_run_errors(ids: set[str], run_dirs: list[Path]) -> list[str]:
+    """A reserve scenario has no telemetry yet: no runs/ folder and no benchmark/ entry for its id."""
+    errors = []
+    for r in run_dirs:
+        m = RUN_ID_RE.match(r.name)
+        if m and m["scenario_id"] in ids:
+            errors.append(f"{r.parent.name}/{r.name}: reserve scenario {m['scenario_id']!r} must have no telemetry, "
+                          f"run folder or benchmark entry before it is activated")
+    return errors
+
+
+def test_reserve_scenarios_have_no_telemetry():
+    errs = reserve_run_errors(reserve_ids(), GEN_RUNS)
+    assert not errs, "\n".join(errs)
+
+
+def _reserve_doc(**over):
+    sc = {"scenario_id": "S23", "split": "test", "pattern": "P5", "initiating_component": "db",
+          "mechanism": "latency_injection", "affected_services": ["payments", "inventory"],
+          "diagnosability": "diagnosable", "reviewed_by": None,
+          "consistent_set": [{"component": "db", "mechanism": "latency_injection"}],
+          "distinguishing_evidence": ["db spans slow for both callers while db cpu and memory stay flat"],
+          "expected_evidence": ["db query spans slow for both payments and inventory"],
+          "timing": {"warmup_s": 20, "inject_at_s": 20, "duration_s": 40}, "params": {"delay_ms": 1500},
+          "evaluator_only": {"canary": "CANARY-GT-0e0e0e"}, "reserve": True, "eids_pending": True}
+    sc.update(over)
+    return sc
+
+
+def test_reserve_scenario_rules():
+    # spec-only: prose distinguishing_evidence without eids passes (a normal diagnosable scenario would fail)
+    assert validate_scenario(_reserve_doc(), reserve=True) == []
+    assert "cites eids inline" in "\n".join(validate_scenario(_reserve_doc(reserve=False, eids_pending=False)))
+    cases = [
+        ({"reserve": False}, "marker \"reserve\": true"),
+        ({"eids_pending": False}, "\"eids_pending\": true"),
+        ({"distinguishing_evidence": []}, "needs distinguishing_evidence as prose"),
+        ({"distinguishing_evidence": ["  "]}, "needs distinguishing_evidence as prose"),
+        ({"evaluator_only": {}}, "evaluator_only.canary must match"),
+    ]
+    for over, needle in cases:
+        msgs = "\n".join(validate_scenario(_reserve_doc(**over), reserve=True))
+        assert needle in msgs, (over, msgs)
+    doc = _reserve_doc(); del doc["reserve"]; del doc["eids_pending"]
+    assert "marker" in "\n".join(validate_scenario(doc, reserve=True))
+    # the reserve flags are not allowed outside scenarios/reserve/
+    msgs = "\n".join(validate_scenario(_reserve_doc(distinguishing_evidence=["M:db:p95_latency_ms:3 rises first"])))
+    assert "only allowed for files under scenarios/reserve/" in msgs and "only allowed for reserve scenarios" in msgs
+
+
+def test_reserve_location_runs_and_exclusion(tmp_path):
+    (tmp_path / "scenarios" / "reserve").mkdir(parents=True)
+    (tmp_path / "scenarios" / "S01.json").write_text(json.dumps({"scenario_id": "S01", "split": "dev"}), encoding="utf-8")
+    (tmp_path / "scenarios" / "reserve" / "S23.json").write_text(json.dumps(_reserve_doc()), encoding="utf-8")
+    assert is_reserve_path(tmp_path / "scenarios" / "reserve" / "S23.json", tmp_path)
+    assert not is_reserve_path(tmp_path / "scenarios" / "S01.json", tmp_path)
+    # excluded from the dev/test composition checks and the 70% rule (both use _benchmark_scenarios)
+    assert [s["scenario_id"] for s in _benchmark_scenarios(tmp_path)] == ["S01"]
+    ids = reserve_ids(tmp_path)
+    assert ids == {"S23"}
+    runs = [tmp_path / "runs" / "S01-7", tmp_path / "runs" / "S23-7", tmp_path / "benchmark" / "S23-7"]
+    msgs = reserve_run_errors(ids, runs)
+    assert len(msgs) == 2 and msgs[0].startswith("runs/S23-7") and msgs[1].startswith("benchmark/S23-7")
 
 
 # ---------------------------------------------------------------- CLI

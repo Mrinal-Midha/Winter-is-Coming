@@ -250,3 +250,25 @@ Docs and tests only. Nothing under pipeline/, eval/ or env/ changed. env/.env.ex
     - `test_dev_split_has_insufficient_and_ambiguous` (≥ 1 diagnosable, ≥ 1 insufficient, ≥ 1 ambiguous in dev) and `test_test_split_has_its_own_insufficient_and_ambiguous` (≥ 2 of each in test). Both apply to top-level `scenarios/*.json` with split dev or test, and both skip with a stated reason below 20 benchmark scenarios. This is the same gate as the 70% rule (#28).
     - `test_no_scenario_in_both_splits` runs always. It fails if a dev and a test scenario share identical ground truth (pattern, component, mechanism, affected services, params, timing). A single scenario_id appearing in both splits was already caught by `test_scenario_ids_unique`.
     - A self-test covers all three.
+
+## 2026-11-27: reserve scenarios are spec-only (integrator, on main)
+
+68. **Reserve scenarios (`scenarios/reserve/`) are spec-only** until activated (new CONVENTIONS bullet after the freeze bullet).
+    - **Marker:** the validator had none; eval identifies reserve by location only (`eval/scoring/truth.py`, `is_reserve`). So an explicit `"reserve": true` was added, and it must agree with the location. A file under `scenarios/reserve/` needs it, and no other file may carry it.
+    - **A reserve scenario requires:**
+      - `"eids_pending": true`, which no other scenario may carry, because benchmark scenarios cite real eids;
+      - non-empty prose `distinguishing_evidence`, with no eids required;
+      - a valid, unique canary (the existing canary checks already cover `scenarios/**`);
+      - no `runs/` or `benchmark/` folder for its id (`test_reserve_scenarios_have_no_telemetry`).
+    - **Exclusions:** the diagnosable eid-resolution test skips reserve files. Reserve is excluded from the dev/test composition checks and from the 70% rule, all of which now go through one loader (`_benchmark_scenarios`) that drops `scenarios/reserve/`.
+    - `eids_pending` was added to the telemetry and prompt leakage key lists.
+    - **Lifecycle rule (CONVENTIONS):** before its first `--final` use, a reserve scenario must be run once, re-labelled by the reviewer from its telemetry, and have its eids filled in. Relabelling before any method has run on it is allowed; after that, it is not.
+    - **Reason:** reserve scenarios exist only to replace test data that has been tuned on (SCORING_SPEC §5). They cannot have eids before their telemetry exists, but must still be fully specified, sealed (canary) and untouched by any run.
+    - **Self-tests:**
+      - a valid reserve spec passes;
+      - a missing marker, missing `eids_pending`, empty prose or a bad canary each fail;
+      - the reserve flags are rejected outside `reserve/`;
+      - the location check and loader exclusion work;
+      - reserve runs are caught in both `runs/` and `benchmark/`.
+    - **Forecast for env (read-only check of wt-env):** env's generated reserve files S23–S28 currently fail. They lack `"reserve": true` and `"eids_pending": true`, and have empty `distinguishing_evidence`. `env/scenario_specs.py` `to_doc()` needs to set both fields for RESERVE specs and write prose distinguishing evidence.
+    - **Open, activation step:** once a reserve scenario is run (as the lifecycle rule requires), it has telemetry and real eids. That conflicts with `eids_pending: true` and the no-telemetry check. Activation therefore needs a defined transition, e.g. set `eids_pending: false`, cite eids, allow exactly one benchmark run, and record it in DECISIONS. The validator should accept that state for reserve files. This was not defined here because the request specified only the spec-only state.
