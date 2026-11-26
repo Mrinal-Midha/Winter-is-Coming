@@ -29,6 +29,9 @@ The consistent_set is declared by the scenario author before any method runs. It
 - At most 3 hypotheses in any output.
 - Invalid or unparsable JSON counts as wrong (abstain=false, no credit).
 - An API or transport failure, or invalid output after the retry budget, counts as an incorrect result and stays in the denominator of every headline end-to-end metric. It is also reported as a separate failure count per method. Failures must never silently drop out of a denominator.
+- The report separates two failure kinds, each with its own count per method. Both stay in the headline denominator as incorrect results:
+  - API failures: HTTP errors, timeouts and quota exhaustion (after the retry budget).
+  - Investigation failures: invalid JSON, verifier rejection and wrong answers.
 - A cited eid that does not resolve to a telemetry record is an integrity violation. Report the violation rate per method. For method C a violation is a bug.
 - Abstention is never counted as an exact-match success.
  

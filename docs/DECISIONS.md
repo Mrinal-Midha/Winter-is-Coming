@@ -173,3 +173,37 @@ An independent reviewer found gaps in scoring, labelling and isolation. Only doc
     - SCORING_SPEC keeps "v1.0". It isn't frozen yet, so no bump was made. Bump it if you treat pre-freeze edits as versions.
     - `docs/VERIFICATION.md` is still referenced but does not exist.
 54. **wt-pipeline was not merged** (another chat is working there). It still needs `git merge main`. Note for that chat: §2.7 defines the prompt-log path and format, and §2.5 the truncation counters.
+
+## 2026-11-26: reviewer patch addendum (integrator, on main)
+
+Follow-up commit to the reviewer patch (#44–#54), which was already committed. Docs, tests and the two fixture scenario files only. No code under pipeline/, eval/ or env/ was changed.
+
+55. **A. Realistic distinguishing evidence** (CONVENTIONS, diagnosable rule). distinguishing_evidence must be ordinary operational behaviour an on-call engineer could see. No metric, log text, field or label may exist only to reveal the injector, and no pattern may be reserved for one mechanism by construction. Faults act on the running service, and telemetry comes from the services themselves. The independent reviewer may reject a label that depends on a simulator fingerprint.
+    **Reason:** otherwise "diagnosable" could be satisfied by an artefact of the simulator rather than by the reasoning we claim to measure.
+    This is enforced by review, not by a test. The existing telemetry leakage test still catches the obvious fingerprints ("inject", mechanism names, ground-truth keys).
+    fixture_cascade's evidence (metric ordering, span status, error rate) is ordinary behaviour of this kind.
+56. **B1. Canary per scenario file.** CONTRACT §2.3 adds `"evaluator_only": {"canary": "CANARY-GT-<hex>"}`. It is required, must match `CANARY-GT-[0-9a-f]{6,}`, and must be unique per scenario file. Both fixtures got a random canary. The values are deliberately not written in any doc or test, because writing them anywhere would itself be a leak.
+    - `test_no_canary_outside_scenario_files` scans every file under the repository root, including git-ignored ones such as stored prompts (results/prompt_log/), model outputs (results/), the pipeline response cache and decision log (.pipeline/, as in the pipeline branch) and logs. It fails on any canary outside the scenario files and eval/audit/. Only `.git`, virtualenvs, `node_modules` and bytecode caches are pruned.
+    - Telemetry leakage and the prompt audit also forbid `canary-gt` and `evaluator_only`. The plain word "canary" is not forbidden, because "canary release" is ordinary ops text.
+    - A self-test plants the canary in a prompt, an output, the cache and a log, and checks that exactly those four files are reported. As a manual end-to-end check, a real fixture canary planted in `results/` made the suite fail, and it was then deleted.
+    - **Limit:** the scan covers the repository tree only. A cache or log written outside the repo (e.g. %TEMP%) is not seen, so all investigator state must stay inside the repo.
+    - **Reason:** a canary is a cheap, unambiguous tripwire. If ground truth reaches a model by any path (prompt, cache, copy-paste), it shows up as an exact string.
+57. **B2. Static scan for scenario references.**
+    - **Scope:** code under `pipeline/`, plus any file whose path contains `baseline`. CONTRACT §2.7 now says baselines must live under such a path, e.g. `eval/baselines/`. tests/, docs/ and data folders are out of scope.
+    - **Rule:** `test_pipeline_and_baselines_never_reference_scenarios` fails on `scenarios/`, `scenarios\`, a quoted `"scenarios"`, or `scenario.json`. The scorer and the runner are not scanned, since they may read scenario files.
+    - **Pre-check:** the current wt-pipeline branch (read-only) is clean under this scan. Its `tests/test_pipeline.py` reads `fixture_cascade/scenario.json` only to assert that prompts don't leak, and tests/ is out of scope.
+    - **Reason:** "only the scorer reads scenario files" was a promise. Now it is checked.
+58. **B3. Read-only staging** (CONTRACT §2.7). Investigators receive telemetry only from the staged opaque temp folder and must not open any path outside it, except docs/topology.json and permitted config. Topology and config are added because §2.5 gives B the topology and every method needs its config.
+59. **C. Model client and mock** (new CONTRACT §2.8).
+    - One client interface for every model call. It matches the pipeline's existing `generate(system, contents, schema) -> LLMResult` / `LLMError`, rather than inventing a second interface.
+    - A deterministic mock returns canned diagnosis JSON and can be scripted per call to produce 429, 503, invalid JSON and invented eids. Tests run on it without Gemini.
+    - Every result file records `"client": "gemini" | "mock"`. The field sits next to the diagnosis, because the §2.4 diagnosis schema is exact and gets no new key. The report builder and `--final` refuse mock results.
+    - **Not implemented here:** the mock is code, and this patch was docs and tests only. The pipeline chat owns it, and the eval chat owns the refusal in the report builder.
+    - **Test added:** `test_result_files_record_client` fails on any JSON under results/ (outside prompt_log/) that holds a `diagnosis` without a valid `client`. It passes vacuously until results exist.
+    - **Reason:** deterministic tests without quota, and no way for canned answers to reach a reported metric.
+60. **D. Two failure kinds** (SCORING_SPEC §3). API failures (HTTP errors, timeouts, quota) and investigation failures (invalid JSON, verifier rejection, wrong answer) are counted separately per method. Both stay in the headline denominator as incorrect results.
+    **Reason:** one merged failure count hides whether a method is unreliable infrastructure or unreliable reasoning.
+61. **Still open (unchanged from #53):**
+    - CONVENTIONS' ambiguous bullet and ACCEPTANCE Check 3 don't state the minimum of 2 distinct hypotheses.
+    - `docs/VERIFICATION.md` does not exist yet.
+    - wt-pipeline still needs `git merge main`. After it merges, its .pipeline/ cache is covered by the canary scan.

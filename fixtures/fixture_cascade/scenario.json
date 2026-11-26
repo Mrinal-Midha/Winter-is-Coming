@@ -36,5 +36,8 @@
  "params": {
   "latency_ms": 800
  },
+ "evaluator_only": {
+  "canary": "CANARY-GT-38c82734"
+ },
  "note": "Plumbing fixture, not benchmark data. Mid-chain (payments) latency cascade; gateway has the most error logs but is not the cause."
 }
