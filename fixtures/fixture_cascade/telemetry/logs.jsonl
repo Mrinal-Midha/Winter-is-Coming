@@ -1,0 +1,29 @@
+{"ts":"2026-01-01T10:00:02.110Z","service":"gateway","level":"INFO","msg":"service started","trace_id":"t0","request_id":"r0","extra":{}}
+{"ts":"2026-01-01T10:00:04.220Z","service":"inventory","level":"INFO","msg":"cache miss for sku 4411, loading from db","trace_id":"t1","request_id":"r1","extra":{"sku":"4411"}}
+{"ts":"2026-01-01T10:00:08.340Z","service":"orders","level":"WARN","msg":"retrying call to inventory (attempt 2)","trace_id":"t2","request_id":"r2","extra":{"attempt":2}}
+{"ts":"2026-01-01T10:00:08.610Z","service":"orders","level":"INFO","msg":"retry succeeded on attempt 2","trace_id":"t2","request_id":"r2","extra":{"attempt":2}}
+{"ts":"2026-01-01T10:00:14.050Z","service":"gateway","level":"WARN","msg":"slow request 420ms on POST /checkout","trace_id":"t3","request_id":"r3","extra":{"elapsed_ms":420}}
+{"ts":"2026-01-01T10:00:19.700Z","service":"inventory","level":"INFO","msg":"cache miss for sku 9002, loading from db","trace_id":"t4","request_id":"r4","extra":{"sku":"9002"}}
+{"ts":"2026-01-01T10:00:25.300Z","service":"db","level":"INFO","msg":"checkpoint complete","trace_id":"","request_id":"","extra":{}}
+{"ts":"2026-01-01T10:00:33.120Z","service":"payments","level":"WARN","msg":"charge processing slow: 850ms","trace_id":"t5","request_id":"r5","extra":{"elapsed_ms":850}}
+{"ts":"2026-01-01T10:00:37.480Z","service":"payments","level":"WARN","msg":"charge processing slow: 990ms","trace_id":"t6","request_id":"r6","extra":{"elapsed_ms":990}}
+{"ts":"2026-01-01T10:00:38.500Z","service":"orders","level":"ERROR","msg":"timeout calling payments after 1000ms","trace_id":"t6","request_id":"r6","extra":{"timeout_ms":1000}}
+{"ts":"2026-01-01T10:00:38.520Z","service":"gateway","level":"ERROR","msg":"upstream orders returned 500 for POST /checkout","trace_id":"t6","request_id":"r6","extra":{"status":500}}
+{"ts":"2026-01-01T10:00:41.010Z","service":"inventory","level":"INFO","msg":"cache miss for sku 1203, loading from db","trace_id":"t7","request_id":"r7","extra":{"sku":"1203"}}
+{"ts":"2026-01-01T10:00:44.900Z","service":"payments","level":"WARN","msg":"charge processing slow: 1120ms","trace_id":"t8","request_id":"r8","extra":{"elapsed_ms":1120}}
+{"ts":"2026-01-01T10:00:45.030Z","service":"orders","level":"ERROR","msg":"timeout calling payments after 1000ms","trace_id":"t8","request_id":"r8","extra":{"timeout_ms":1000}}
+{"ts":"2026-01-01T10:00:45.060Z","service":"gateway","level":"ERROR","msg":"upstream orders returned 500 for POST /checkout","trace_id":"t8","request_id":"r8","extra":{"status":500}}
+{"ts":"2026-01-01T10:00:47.400Z","service":"gateway","level":"ERROR","msg":"upstream orders returned 500 for POST /checkout","trace_id":"t9","request_id":"r9","extra":{"status":500}}
+{"ts":"2026-01-01T10:00:52.210Z","service":"orders","level":"ERROR","msg":"timeout calling payments after 1000ms","trace_id":"t10","request_id":"r10","extra":{"timeout_ms":1000}}
+{"ts":"2026-01-01T10:00:52.240Z","service":"gateway","level":"ERROR","msg":"upstream orders returned 500 for POST /checkout","trace_id":"t10","request_id":"r10","extra":{"status":500}}
+{"ts":"2026-01-01T10:00:55.800Z","service":"gateway","level":"WARN","msg":"error budget burn rate high on POST /checkout","trace_id":"","request_id":"","extra":{}}
+{"ts":"2026-01-01T10:00:58.330Z","service":"payments","level":"WARN","msg":"charge processing slow: 1080ms","trace_id":"t11","request_id":"r11","extra":{"elapsed_ms":1080}}
+{"ts":"2026-01-01T10:00:59.340Z","service":"orders","level":"ERROR","msg":"timeout calling payments after 1000ms","trace_id":"t11","request_id":"r11","extra":{"timeout_ms":1000}}
+{"ts":"2026-01-01T10:00:59.370Z","service":"gateway","level":"ERROR","msg":"upstream orders returned 500 for POST /checkout","trace_id":"t11","request_id":"r11","extra":{"status":500}}
+{"ts":"2026-01-01T10:01:03.000Z","service":"gateway","level":"ERROR","msg":"upstream orders returned 500 for POST /checkout","trace_id":"t12","request_id":"r12","extra":{"status":500}}
+{"ts":"2026-01-01T10:01:06.700Z","service":"orders","level":"WARN","msg":"retrying call to payments (attempt 2)","trace_id":"t13","request_id":"r13","extra":{"attempt":2}}
+{"ts":"2026-01-01T10:01:07.710Z","service":"orders","level":"ERROR","msg":"timeout calling payments after 1000ms","trace_id":"t13","request_id":"r13","extra":{"timeout_ms":1000}}
+{"ts":"2026-01-01T10:01:07.740Z","service":"gateway","level":"ERROR","msg":"upstream orders returned 500 for POST /checkout","trace_id":"t13","request_id":"r13","extra":{"status":500}}
+{"ts":"2026-01-01T10:01:12.150Z","service":"inventory","level":"INFO","msg":"cache miss for sku 7781, loading from db","trace_id":"t14","request_id":"r14","extra":{"sku":"7781"}}
+{"ts":"2026-01-01T10:01:16.090Z","service":"gateway","level":"ERROR","msg":"upstream orders returned 500 for POST /checkout","trace_id":"t15","request_id":"r15","extra":{"status":500}}
+{"ts":"2026-01-01T10:01:24.500Z","service":"gateway","level":"WARN","msg":"slow request 1380ms on GET /orders/123","trace_id":"t16","request_id":"r16","extra":{"elapsed_ms":1380}}

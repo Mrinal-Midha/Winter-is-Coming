@@ -1,0 +1,30 @@
+{"trace_id":"t3","span_id":"s1","parent_span_id":null,"service":"gateway","operation":"POST /checkout","start_ts":"2026-01-01T10:00:13.600Z","duration_ms":420,"status":"ok"}
+{"trace_id":"t3","span_id":"s2","parent_span_id":"s1","service":"orders","operation":"create_order","start_ts":"2026-01-01T10:00:13.602Z","duration_ms":300,"status":"ok"}
+{"trace_id":"t3","span_id":"s3","parent_span_id":"s2","service":"inventory","operation":"reserve","start_ts":"2026-01-01T10:00:13.604Z","duration_ms":58,"status":"ok"}
+{"trace_id":"t3","span_id":"s4","parent_span_id":"s3","service":"db","operation":"SELECT stock","start_ts":"2026-01-01T10:00:13.606Z","duration_ms":11,"status":"ok"}
+{"trace_id":"t3","span_id":"s6","parent_span_id":"s5","service":"db","operation":"INSERT charge","start_ts":"2026-01-01T10:00:13.672Z","duration_ms":12,"status":"ok"}
+{"trace_id":"t4","span_id":"s7","parent_span_id":null,"service":"gateway","operation":"POST /checkout","start_ts":"2026-01-01T10:00:19.500Z","duration_ms":180,"status":"ok"}
+{"trace_id":"t4","span_id":"s8","parent_span_id":"s7","service":"orders","operation":"create_order","start_ts":"2026-01-01T10:00:19.502Z","duration_ms":150,"status":"ok"}
+{"trace_id":"t4","span_id":"s9","parent_span_id":"s8","service":"inventory","operation":"reserve","start_ts":"2026-01-01T10:00:19.504Z","duration_ms":58,"status":"ok"}
+{"trace_id":"t4","span_id":"s10","parent_span_id":"s9","service":"db","operation":"SELECT stock","start_ts":"2026-01-01T10:00:19.506Z","duration_ms":11,"status":"ok"}
+{"trace_id":"t4","span_id":"s12","parent_span_id":"s11","service":"db","operation":"INSERT charge","start_ts":"2026-01-01T10:00:19.572Z","duration_ms":12,"status":"ok"}
+{"trace_id":"t6","span_id":"s13","parent_span_id":null,"service":"gateway","operation":"POST /checkout","start_ts":"2026-01-01T10:00:37.500Z","duration_ms":1010,"status":"error"}
+{"trace_id":"t6","span_id":"s14","parent_span_id":"s13","service":"orders","operation":"create_order","start_ts":"2026-01-01T10:00:37.502Z","duration_ms":1000,"status":"timeout"}
+{"trace_id":"t6","span_id":"s15","parent_span_id":"s14","service":"inventory","operation":"reserve","start_ts":"2026-01-01T10:00:37.504Z","duration_ms":58,"status":"ok"}
+{"trace_id":"t6","span_id":"s16","parent_span_id":"s15","service":"db","operation":"SELECT stock","start_ts":"2026-01-01T10:00:37.506Z","duration_ms":11,"status":"ok"}
+{"trace_id":"t6","span_id":"s18","parent_span_id":"s17","service":"db","operation":"INSERT charge","start_ts":"2026-01-01T10:00:37.572Z","duration_ms":12,"status":"ok"}
+{"trace_id":"t8","span_id":"s19","parent_span_id":null,"service":"gateway","operation":"POST /checkout","start_ts":"2026-01-01T10:00:44.000Z","duration_ms":1020,"status":"error"}
+{"trace_id":"t8","span_id":"s20","parent_span_id":"s19","service":"orders","operation":"create_order","start_ts":"2026-01-01T10:00:44.002Z","duration_ms":1000,"status":"timeout"}
+{"trace_id":"t8","span_id":"s21","parent_span_id":"s20","service":"inventory","operation":"reserve","start_ts":"2026-01-01T10:00:44.004Z","duration_ms":58,"status":"ok"}
+{"trace_id":"t8","span_id":"s22","parent_span_id":"s21","service":"db","operation":"SELECT stock","start_ts":"2026-01-01T10:00:44.006Z","duration_ms":11,"status":"ok"}
+{"trace_id":"t8","span_id":"s24","parent_span_id":"s23","service":"db","operation":"INSERT charge","start_ts":"2026-01-01T10:00:44.072Z","duration_ms":12,"status":"ok"}
+{"trace_id":"t10","span_id":"s25","parent_span_id":null,"service":"gateway","operation":"POST /checkout","start_ts":"2026-01-01T10:00:51.200Z","duration_ms":1015,"status":"error"}
+{"trace_id":"t10","span_id":"s26","parent_span_id":"s25","service":"orders","operation":"create_order","start_ts":"2026-01-01T10:00:51.202Z","duration_ms":1000,"status":"timeout"}
+{"trace_id":"t10","span_id":"s27","parent_span_id":"s26","service":"inventory","operation":"reserve","start_ts":"2026-01-01T10:00:51.204Z","duration_ms":58,"status":"ok"}
+{"trace_id":"t10","span_id":"s28","parent_span_id":"s27","service":"db","operation":"SELECT stock","start_ts":"2026-01-01T10:00:51.206Z","duration_ms":11,"status":"ok"}
+{"trace_id":"t10","span_id":"s30","parent_span_id":"s29","service":"db","operation":"INSERT charge","start_ts":"2026-01-01T10:00:51.272Z","duration_ms":12,"status":"ok"}
+{"trace_id":"t11","span_id":"s31","parent_span_id":null,"service":"gateway","operation":"POST /checkout","start_ts":"2026-01-01T10:00:58.300Z","duration_ms":1018,"status":"error"}
+{"trace_id":"t11","span_id":"s32","parent_span_id":"s31","service":"orders","operation":"create_order","start_ts":"2026-01-01T10:00:58.302Z","duration_ms":1000,"status":"timeout"}
+{"trace_id":"t11","span_id":"s33","parent_span_id":"s32","service":"inventory","operation":"reserve","start_ts":"2026-01-01T10:00:58.304Z","duration_ms":58,"status":"ok"}
+{"trace_id":"t11","span_id":"s34","parent_span_id":"s33","service":"db","operation":"SELECT stock","start_ts":"2026-01-01T10:00:58.306Z","duration_ms":11,"status":"ok"}
+{"trace_id":"t11","span_id":"s36","parent_span_id":"s35","service":"db","operation":"INSERT charge","start_ts":"2026-01-01T10:00:58.372Z","duration_ms":12,"status":"ok"}

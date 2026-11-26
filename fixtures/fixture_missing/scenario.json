@@ -1,0 +1,23 @@
+{
+ "scenario_id": "FX02",
+ "split": "test",
+ "pattern": "P8",
+ "initiating_component": "payments",
+ "mechanism": "latency_injection",
+ "affected_services": [
+  "orders",
+  "gateway"
+ ],
+ "timing": {
+  "warmup_s": 30,
+  "inject_at_s": 30,
+  "duration_s": 60
+ },
+ "params": {
+  "latency_ms": 800
+ },
+ "evidence_sufficiency": "insufficient",
+ "expected_evidence": [
+  "payments telemetry is absent; orders timeouts point at payments but its own behaviour cannot be observed"
+ ]
+}
