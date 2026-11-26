@@ -72,7 +72,7 @@ def test_staged_folder_is_opaque_and_byte_identical():
     assert not inc.dir.exists(), "staged folder must be removed afterwards"
 
 
-@pytest.mark.parametrize("method", METHODS)
+@pytest.mark.parametrize("method", [m for m in METHODS if m != "C0"])   # C0 is derived from C's record
 def test_investigators_open_nothing_outside_the_staged_folder(method, tmp_path, monkeypatch):
     opened: list[Path] = []
     real_open, real_io_open = builtins.open, io.open
@@ -123,7 +123,7 @@ def test_prompts_of_every_llm_method_do_not_leak(tmp_path):
         run(ref, ["A", "B", "C", "C0"], tmp_path)
     log = tmp_path / "prompt_log"
     files = sorted(p.name for p in log.rglob("*.json"))
-    assert files == sorted(["A-1.json", "B-1.json", "C-1.json", "C0-1.json"] * 2), files
+    assert files == sorted(["A-1.json", "B-1.json", "C-1.json"] * 2), files     # C0 makes no call of its own
     assert prompt_leakage_errors(log, [_load(f) for f in SCENARIOS], _all_run_names()) == []
 
 
@@ -266,5 +266,6 @@ def test_every_llm_method_uses_the_pipelines_machine_wide_spacer(tmp_path, monke
     recs = run(CASCADE, ["A", "B", "C0", "C"], tmp_path, client=client, c=c)
     http_attempts = n["i"]
     assert all(r["client"] == "gemini" for r in recs.values())
-    assert len(turns) == http_attempts >= 5, (len(turns), http_attempts)     # one turn per HTTP attempt
+    # A 1, B 1, C 1 (+ the 503 retry); C0 is C's first output and makes no request of its own
+    assert len(turns) == http_attempts == 4, (len(turns), http_attempts)     # one turn per HTTP attempt
     assert "spacing_wait_s" in recs["B"]["usage"] and "spacing_wait_s" in recs["C"]["usage"]

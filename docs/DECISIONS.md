@@ -279,3 +279,23 @@ E8. **Gemini status on 2026-11-26.**
     - `test_dev_split_has_insufficient_and_ambiguous` (≥ 1 diagnosable, ≥ 1 insufficient, ≥ 1 ambiguous in dev) and `test_test_split_has_its_own_insufficient_and_ambiguous` (≥ 2 of each in test). Both apply to top-level `scenarios/*.json` with split dev or test, and both skip with a stated reason below 20 benchmark scenarios. This is the same gate as the 70% rule (#28).
     - `test_no_scenario_in_both_splits` runs always. It fails if a dev and a test scenario share identical ground truth (pattern, component, mechanism, affected services, params, timing). A single scenario_id appearing in both splits was already caught by `test_scenario_ids_unique`.
     - A self-test covers all three.
+
+## 2026-11-27: C0 derived from C, paired verifier effect (eval chat, branch dev-eval)
+
+E9. **C0 is no longer a separate model call.**
+    - What it is: C0 is C's first raw model output (`llm_calls[0].response_text` in the record `pipeline.investigate.investigate()` returns), parsed into the diagnosis schema. It is not verified, repaired or gated.
+    - Failures: an unparsable or schema-invalid first output makes C0 an invalid-output failure. A failed first call makes it an API failure.
+    - Code: the separate C0 call path (`method_c0`, `c_bundle`) is removed, and `run_method("C0")` raises.
+    - Runs: asking for C0 runs C. C0 stays in the default methods and in reports, with `derived_from: "C"` in its result file.
+    - Cost: its usage is C's first call only, so C minus C0 is exactly what verification added.
+E10. **The verifier effect is paired.** C and C0 come from the same investigation of each incident.
+    - Accuracy reports the discordant counts (only C right, only C0 right), the two-sided exact McNemar p-value, and the paired difference (b - c)/n. Its 95% interval is conditional on the number of discordant pairs: a Wilson interval for b/(b+c), mapped to the difference. This replaces the earlier independent-sample (Newcombe) interval.
+    - Failures count as wrong in this paired accuracy. Pairs where either side failed or is invalid are left out of the change classes and counted separately.
+E11. **Change classes.** Every difference between C0 and C (on pairs where both are valid outputs) falls into exactly one class:
+    - (a) evidence references only: same answer, a different set of cited eids;
+    - (b) component or mechanism changed, including an abstaining first output that is answered after repair;
+    - (c) flipped to abstention while an abstention gate fired (the fired gates are listed);
+    - (d) flipped to abstention with no gate firing (the repaired output itself abstained). This class exists so that every change is classified.
+
+    The cause is recorded per change: verifier repair, abstention gate, both, or post-processing only (no repair call and no gate). `no_llm_output` is not counted as a gate here, because such pairs are already excluded as failures.
+

@@ -1,4 +1,5 @@
-"""C0 in standard runs, saved repair records, and the "Verifier effect" figures (offline, mock client)."""
+"""C0 derived from C's own investigation record, saved repair records, and the paired "Verifier effect"
+figures (offline, mock client)."""
 from __future__ import annotations
 
 import json
@@ -8,98 +9,186 @@ import pytest
 from eval_helpers import CASCADE, MISSING, confident, run
 from pipeline.mock_client import MockClient
 
+from eval.baselines import run_method
 from eval.common import DEFAULT_METHODS, REPO
-from eval.report import newcombe_diff, render_summary, aggregate, render_verifier_effect, verifier_effect
+from eval.report import (CHANGE_CLASSES, aggregate, classify_change, mcnemar_exact, paired_diff, render_summary,
+                         render_verifier_effect, verifier_effect)
 from eval.run import repairs_dir
 from eval.scoring.evidence import eid_index
 from eval.scoring.scorer import score_all
 from eval.scoring.truth import load_scenarios
 
 SCEN = load_scenarios()
+IDX = lambda r: eid_index(REPO / r["run_path"])
 
 
-def _score(recs):
-    return score_all(recs, SCEN, lambda r: eid_index(REPO / r["run_path"]))
+def _ve(recs):
+    rows = score_all(list(recs), SCEN, IDX)
+    return verifier_effect(list(recs), rows, IDX)["fixture"], rows
 
 
-def test_c0_is_part_of_every_standard_and_final_run(monkeypatch):
-    """--dev and --final both take --methods' default, which is DEFAULT_METHODS."""
-    import eval.run as r
-    monkeypatch.setattr(r, "select_runs", lambda *a, **k: [])       # stop right after argument parsing
-    monkeypatch.setattr(r, "log_attempt", lambda *a, **k: None)
+# ---------------------------------------------------------------- C0 = C's first output, no extra call
+
+def test_c0_is_in_every_standard_and_final_run():
     assert "C0" in DEFAULT_METHODS
-    assert r.main(["--dev", "--client", "mock"]) == 2              # no runs: refuses, but parsed the defaults
-    import argparse
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--methods", default=",".join(DEFAULT_METHODS))
-    assert "C0" in ap.parse_args([]).methods.split(",")
 
+
+def test_c0_is_cs_first_raw_output_from_the_same_investigation(tmp_path):
+    recs = run(CASCADE, ["C", "C0"], tmp_path, client=MockClient(["invented_eids", "ok"]))
+    c, c0 = recs["C"], recs["C0"]
+    first = c["pipeline"]["llm_calls"][0]
+    assert c0["derived_from"] == "C" and c0["incident_id"] == c["incident_id"] and c0["status"] == "ok"
+    parsed = json.loads(first["response_text"])
+    for k in ("abstain", "root_cause_component", "mechanism", "hypotheses", "evidence"):
+        assert c0["diagnosis"][k] == parsed[k], k                         # unchanged model output
+    assert c0["usage"]["calls"] == 1 and c0["usage"]["input_tokens"] == first["input_tokens"]
+    assert c["usage"]["calls"] == 2                                         # C's calls include the first one
+    prompts = sorted(p.name for p in (tmp_path / "prompt_log").rglob("*.json"))
+    assert prompts == ["C-1.json", "C-2.json"]                              # no separate C0 call or prompt
+
+
+def test_c0_invalid_first_output_is_an_invalid_output_failure(tmp_path):
+    recs = run(CASCADE, ["C", "C0"], tmp_path, client=MockClient(["invalid_json", "ok"]))
+    assert recs["C"]["status"] == "ok"                                       # C repaired it
+    assert recs["C0"]["status"] == "invalid_output" and recs["C0"]["failure"]["kind"] == "invalid_json"
+
+
+def test_c0_schema_invalid_first_output_is_an_invalid_output_failure(tmp_path):
+    recs = run(CASCADE, ["C", "C0"], tmp_path, client=MockClient([{"output": {"abstain": False}}, "ok"]))
+    assert recs["C0"]["status"] == "invalid_output" and recs["C0"]["failure"]["kind"] == "schema"
+
+
+def test_c0_api_failure_follows_cs_first_call(tmp_path):
+    recs = run(CASCADE, ["C", "C0"], tmp_path, client=MockClient(["429"]))
+    assert recs["C"]["status"] == recs["C0"]["status"] == "api_failure"
+    assert recs["C0"]["usage"]["http_429"] >= 1
+
+
+def test_asking_for_c0_alone_still_runs_and_records_c(tmp_path):
+    recs = run(CASCADE, ["C0"], tmp_path, client=MockClient(["ok"]))
+    assert set(recs) == {"C", "C0"}
+
+
+def test_c0_has_no_call_path_of_its_own(tmp_path):
+    with pytest.raises(ValueError, match="derived"):
+        run_method("C0", tmp_path, "inc-x", None)
+
+
+# ---------------------------------------------------------------- repair records
 
 def test_repaired_incident_is_saved_in_full(tmp_path):
     rec = run(CASCADE, ["C"], tmp_path, client=MockClient(["invented_eids", "ok"]))["C"]
     d = repairs_dir(tmp_path / "results") / rec["incident_id"]
-    names = sorted(p.name for p in d.iterdir())
-    assert names == ["1_original_output.json", "2_verifier_rejection.json", "3_repair_call_2.json",
-                     "4_final_output.json"], names
-    first = json.loads((d / "1_original_output.json").read_text(encoding="utf-8"))
-    assert "99999" in first["response_text"]                              # the pre-verification output
+    assert sorted(p.name for p in d.iterdir()) == ["1_original_output.json", "2_verifier_rejection.json",
+                                                    "3_repair_call_2.json", "4_final_output.json"]
+    assert "99999" in json.loads((d / "1_original_output.json").read_text(encoding="utf-8"))["response_text"]
     rej = json.loads((d / "2_verifier_rejection.json").read_text(encoding="utf-8"))
     assert rej["first_pass_violations"] and rej["repaired"] is True
     rep = json.loads((d / "3_repair_call_2.json").read_text(encoding="utf-8"))
-    assert rep["prompt_log_record"]["call_index"] == 2 and "failed automatic verification" in rep["prompt_log_record"]["text"]
+    assert rep["prompt_log_record"]["call_index"] == 2
     fin = json.loads((d / "4_final_output.json").read_text(encoding="utf-8"))
     assert fin["diagnosis"] == rec["diagnosis"] and fin["client"] == "mock"
-    assert d.relative_to(tmp_path).parts[0] == "repairs"                  # next to the buckets, not .pipeline/
+    assert d.relative_to(tmp_path).parts[0] == "repairs"                     # not under .pipeline/
 
 
-def test_no_repair_folder_when_no_repair_call(tmp_path):
+def test_no_repair_folder_without_a_repair_call(tmp_path):
     rec = run(CASCADE, ["C"], tmp_path, client=MockClient(["ok"]))["C"]
     assert not (repairs_dir(tmp_path / "results") / rec["incident_id"]).exists()
 
 
-def test_verifier_effect_citations_repairs_cost_and_accuracy(tmp_path):
-    recs = [run(CASCADE, ["C"], tmp_path / "c", client=MockClient(["invented_eids", "ok"]))["C"],
-            run(CASCADE, ["C0"], tmp_path / "c0", client=MockClient(["invented_eids"]))["C0"]]
-    ve = verifier_effect(recs, _score(recs), lambda r: eid_index(REPO / r["run_path"]))["fixture"]
+# ---------------------------------------------------------------- change classes
+
+ANS = confident()
+ABST = {**confident(), "abstain": True, "abstain_reason": "x", "root_cause_component": None, "mechanism": None}
+
+
+@pytest.mark.parametrize("c0,c,repaired,gates,expected", [
+    (ANS, ANS, False, [], (None, "")),
+    (ANS, confident(eids=("M:payments:p95_latency_ms:26", "L:payments:8")), True, [], ("a", "verifier repair")),
+    (ANS, {**ANS, "confidence": 0.1}, True, [], (None, "")),            # same answer, same citations
+    (ANS, {**ANS, "root_cause_component": "orders"}, True, [], ("b", "verifier repair")),
+    (ANS, {**ANS, "mechanism": "error_injection"}, False, [], ("b", "verifier post-processing (no repair call, no gate)")),
+    (ABST, ANS, True, [], ("b", "verifier repair")),
+    (ANS, ABST, False, ["ambiguity_margin"], ("c", "abstention gate")),
+    (ANS, ABST, True, ["insufficient_evidence"], ("c", "verifier repair + abstention gate")),
+    (ANS, ABST, True, [], ("d", "verifier repair")),
+])
+def test_classify_change(c0, c, repaired, gates, expected):
+    assert classify_change(c0, c, repaired, gates) == expected
+
+
+def test_class_a_evidence_only_change_after_repair(tmp_path):
+    recs = run(CASCADE, ["C", "C0"], tmp_path, client=MockClient(["invented_eids", "ok"]))
+    ve, _ = _ve(recs.values())
+    c = ve["c"]
+    assert c["comparable"] == 1 and c["classes"] == {"a": 1, "b": 0, "c": 0, "d": 0}
+    assert c["causes"]["a"] == {"verifier repair": 1}
     assert ve["citations"]["C"]["before"] == (1, 1) and ve["citations"]["C"]["after"] == (0, 1)
-    assert ve["citations"]["C0"]["before"] == ve["citations"]["C0"]["after"] == (1, 1)   # no verifier
-    assert ve["c"]["repair_calls"] == 1 and ve["c"]["incidents_repaired"] == 1
-    assert ve["c"]["changed"] == 0 and ve["c"]["comparable"] == 1        # same answer, only citations fixed
-    assert ve["cost"]["n_pairs"] == 1 and ve["cost"]["C"]["calls"] == 2 and ve["cost"]["C0"]["calls"] == 1
-    assert ve["cost"]["repair_calls_only"]["calls"] == 1
+    assert ve["citations"]["C0"]["before"] == ve["citations"]["C0"]["after"] == (1, 1)
+
+
+def test_class_b_component_change_after_repair_and_paired_accuracy(tmp_path):
+    wrong = confident("orders", "latency_injection", ("L:orders:99999",))
+    recs = run(CASCADE, ["C", "C0"], tmp_path, client=MockClient([{"output": wrong}, "ok"]))
+    ve, _ = _ve(recs.values())
+    assert ve["c"]["classes"]["b"] == 1 and ve["c"]["causes"]["b"] == {"verifier repair": 1}
     acc = ve["accuracy"]["diagnosable"]
-    assert acc["C"][1] == acc["C0"][1] == 1 and acc["pairs"] == 1
+    assert (acc["n"], acc["C"], acc["C0"], acc["c_only"], acc["c0_only"]) == (1, 1, 0, 1, 0)
+    assert acc["mcnemar_p"] == 1.0 and acc["diff"][0] == 1.0
 
 
-def test_verifier_effect_counts_a_changed_diagnosis(tmp_path):
-    # A confident answer on missing telemetry: the citations fail, a repair is made, and the gate abstains.
-    rec = run(MISSING, ["C"], tmp_path, client=MockClient([{"output": confident()}] * 2))["C"]
-    c = verifier_effect([rec], _score([rec]), lambda r: eid_index(REPO / r["run_path"]))["fixture"]["c"]
-    assert c["changed"] == 1 and c["comparable"] == 1
-    assert c["changed_with_repair"] == 1 and c["changed_with_gate"] == 1
+def test_class_c_flip_to_abstention_by_gate_names_the_gate(tmp_path):
+    recs = run(MISSING, ["C", "C0"], tmp_path, client=MockClient([{"output": confident()}] * 2))
+    ve, _ = _ve(recs.values())
+    c = ve["c"]
+    assert c["classes"]["c"] == 1 and c["changed"] == 1
+    assert c["causes"]["c"] == {"verifier repair + abstention gate": 1}
+    assert "insufficient_evidence" in c["gates_in_c"]
+    acc = ve["accuracy"]["all classes"]
+    assert acc["c_only"] == 1 and acc["c0_only"] == 0                      # C abstains (right), C0 answers (wrong)
 
 
-def test_failed_first_call_is_not_counted_as_comparable(tmp_path):
-    rec = run(CASCADE, ["C"], tmp_path, client=MockClient(["429"]))["C"]
-    c = verifier_effect([rec], _score([rec]), lambda r: eid_index(REPO / r["run_path"]))["fixture"]["c"]
-    assert c["comparable"] == 0 and c["changed"] == 0 and c["n"] == 1
+def test_failed_or_invalid_pairs_are_not_comparable_but_stay_in_accuracy(tmp_path):
+    recs = run(CASCADE, ["C", "C0"], tmp_path, client=MockClient(["invalid_json", "ok"]))
+    ve, _ = _ve(recs.values())
+    assert ve["c"]["comparable"] == 0 and ve["c"]["c0_invalid_c_ok"] == 1
+    acc = ve["accuracy"]["diagnosable"]
+    assert acc["n"] == 1 and acc["c_only"] == 1                            # the failure is wrong, in the denominator
 
 
-def test_newcombe_matches_the_published_example():
-    d, lo, hi = newcombe_diff(56, 70, 48, 80)          # Newcombe (1998), method 10
-    assert d == pytest.approx(0.2) and lo == pytest.approx(0.0524, abs=1e-3) and hi == pytest.approx(0.3339, abs=1e-3)
-    d, lo, hi = newcombe_diff(5, 10, 5, 10)
-    assert d == 0 and lo < 0 < hi
-    assert all(x != x for x in newcombe_diff(0, 0, 1, 2))
+def test_extra_cost_of_verification_is_c_minus_its_first_call(tmp_path):
+    recs = run(CASCADE, ["C", "C0"], tmp_path, client=MockClient(["invented_eids", "ok"]))
+    ve, _ = _ve(recs.values())
+    cost = ve["cost"]
+    assert cost["C"]["calls"] - cost["C0"]["calls"] == 1 == cost["repair_calls_only"]["calls"]
+    assert cost["C"]["input_tokens"] - cost["C0"]["input_tokens"] == cost["repair_calls_only"]["input_tokens"]
 
 
-def test_summary_has_the_verifier_effect_section_with_counts(tmp_path):
-    recs = [run(CASCADE, ["C"], tmp_path / "c", client=MockClient(["invented_eids", "ok"]))["C"],
-            run(CASCADE, ["C0"], tmp_path / "c0", client=MockClient(["invented_eids"]))["C0"]]
-    rows = _score(recs)
-    ve = verifier_effect(recs, rows, lambda r: eid_index(REPO / r["run_path"]))
+# ---------------------------------------------------------------- paired statistics
+
+def test_exact_mcnemar_known_values():
+    assert mcnemar_exact(0, 0) == 1.0
+    assert mcnemar_exact(5, 0) == pytest.approx(0.0625)
+    assert mcnemar_exact(10, 2) == pytest.approx(0.0385742, abs=1e-6)
+    assert mcnemar_exact(3, 3) == 1.0
+
+
+def test_paired_difference_interval():
+    d, lo, hi = paired_diff(3, 1, 10)
+    assert d == pytest.approx(0.2) and lo < d < hi and -1 <= lo and hi <= 1
+    assert paired_diff(0, 0, 10) == (0.0, 0.0, 0.0)
+    assert all(x != x for x in paired_diff(0, 0, 0))
+
+
+def test_summary_section_is_paired_with_classes_and_causes(tmp_path):
+    recs = run(MISSING, ["C", "C0"], tmp_path, client=MockClient([{"output": confident()}] * 2))
+    ve, rows = _ve(recs.values())
     text = render_summary(aggregate(rows), rows, {"label": "t", "bucket": "b", "model": "m", "commits": [],
-                                                  "call_cap": "4", "token_cap": "1", "supports_n": 0}, ve)
-    assert "## Verifier effect (C vs C0)" in text and "C minus C0" in text
-    assert "1/1 = 100.0%" in text and "0/1 = 0.0%" in text and "Repair calls made by C: 1" in text
-    assert "No C or C0 results yet" in "\n".join(render_verifier_effect({}))
+                                                  "call_cap": "4", "token_cap": "1", "supports_n": 0},
+                          {"fixture": ve})
+    assert "## Verifier effect (C vs C0)" in text and "Exact McNemar" in text and "Only C right" in text
+    for label in CHANGE_CLASSES.values():
+        assert label in text
+    assert "| (c) flipped to abstention by an abstention gate | 1/1 = 100.0%" in text
+    assert "verifier repair + abstention gate: 1" in text and "Newcombe" not in text
+    assert "No C results yet" in "\n".join(render_verifier_effect({}))

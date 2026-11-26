@@ -3,7 +3,8 @@
   A        raw logs only, one prompt (simple reference)
   B        the same raw telemetry window as C + docs/topology.json, one prompt, same token cap (truncation reported)
   C        the pipeline, through pipeline.investigate.investigate (its public interface)
-  C0       C's evidence bundle in ONE call with no verifier and no abstention gates (ablation)
+  C0       NOT a separate call: C's first raw model output (bundle prompt), before verifier, repair and gates.
+           Derived from C's own investigation record by the runner (derive_c0), so C vs C0 is paired.
   R        no LLM: blame the service with the most ERROR/CRITICAL log lines (mechanism=null)
   ABSTAIN  always-abstain reference (no LLM)
 """
@@ -12,16 +13,11 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from pipeline.bundle import build_bundle
-from pipeline.collector import load_run
 from pipeline.config import load_topology
-from pipeline.graph import build_graph
 from pipeline.investigate import investigate
-from pipeline.onset import analyze
-from pipeline.prompt import SYSTEM as C_SYSTEM, initial_contents, response_schema
-from pipeline.ranking import missing_data_gate, rank_candidates
+from pipeline.prompt import response_schema
 
-from .llm import DIAGNOSIS_KEYS, MethodContext, MethodOutcome, count_429, single_call
+from .llm import DIAGNOSIS_KEYS, MethodContext, MethodOutcome, count_429, single_call, to_diagnosis
 from .prompts import BASELINE_SYSTEM, build_prompt
 
 ALL_FILES = ("logs.jsonl", "metrics.jsonl", "spans.jsonl")
@@ -65,7 +61,7 @@ def method_b(inc_dir: Path, incident_id: str, ctx: MethodContext) -> MethodOutco
     return out
 
 
-# ---------------------------------------------------------------- C (the pipeline) and C0
+# ---------------------------------------------------------------- C (the pipeline) and C0 (derived from C)
 
 def method_c(inc_dir: Path, incident_id: str, ctx: MethodContext) -> MethodOutcome:
     s = ctx.cfg.settings
@@ -97,23 +93,37 @@ def method_c(inc_dir: Path, incident_id: str, ctx: MethodContext) -> MethodOutco
     return MethodOutcome(diag, status, failure=failure, usage=usage, truncation=trunc, extra=extra)
 
 
-def c_bundle(inc_dir: Path, incident_id: str, ctx: MethodContext) -> tuple[dict, list[str]]:
-    """C's evidence bundle, built exactly as the pipeline's offline CLI path builds it."""
-    s = ctx.cfg.settings
-    tel = load_run(inc_dir)
-    g = build_graph(tel, load_topology(ctx.topology_path))
-    an = analyze(tel, s.params)
-    cands = rank_candidates(an, g)
-    gate = missing_data_gate(cands, an, g)
-    return build_bundle(tel, an, g, cands, gate, s.params, incident_id), list(g.services)
-
-
-def method_c0(inc_dir: Path, incident_id: str, ctx: MethodContext) -> MethodOutcome:
-    bundle, services = c_bundle(inc_dir, incident_id, ctx)
-    out = single_call(ctx, "C0", incident_id, C_SYSTEM, initial_contents(bundle), response_schema(services))
-    out.truncation = {**_full_read(inc_dir), "bundle_items_dropped": bundle.get("truncation", {}).get("items_dropped")}
-    out.extra = {"bundle": bundle}
-    return out
+def derive_c0(c_out: MethodOutcome, incident_id: str, ctx: MethodContext) -> MethodOutcome:
+    """C0 = C's FIRST raw model output (llm_calls[0].response_text) parsed into the diagnosis schema, with no
+    verifier, no repair and no abstention gates. It is NOT a separate model call: C and C0 come from the same
+    single investigation, so the comparison is paired. An unparsable first output is an invalid-output failure;
+    a failed first call is an API failure (the schema check happens in the runner, as for every method)."""
+    calls = (c_out.extra or {}).get("llm_calls") or []
+    trunc = dict(c_out.truncation or {})
+    extra = {"derived_from": "C", "c_call_index": 1}
+    if not calls:
+        return MethodOutcome(None, "error", failure={"kind": "no_model_call",
+                                                     "message": "C made no model call to derive C0 from"},
+                             usage=dict(NO_LLM_USAGE), truncation=trunc, extra=extra)
+    first = calls[0]
+    model = first.get("model") or ctx.cfg.settings.model
+    if not first.get("ok"):
+        err = first.get("error") or {}
+        usage = {**NO_LLM_USAGE, "model": model, "calls": 1, "http_retries": max((err.get("attempts") or 1) - 1, 0),
+                 "http_429": count_429(err.get("retry_log"), err.get("status"))}
+        return MethodOutcome(None, "api_failure", failure=err, usage=usage, truncation=trunc, extra=extra)
+    i, o = first.get("input_tokens", 0) or 0, first.get("output_tokens", 0) or 0
+    usage = {"model": model, "calls": 1, "input_tokens": i, "output_tokens": o,
+             "latency_s": first.get("latency_s", 0.0) or 0.0,
+             "http_retries": max((first.get("http_attempts") or 1) - 1, 0), "http_429": count_429(first.get("retry_log")),
+             "cache_hits": int(bool(first.get("cached"))), "spacing_wait_s": first.get("spacing_wait_s", 0.0) or 0.0,
+             "cost_usd": ctx.cfg.cost(i, o)}
+    text = first.get("response_text")
+    diag, problem = to_diagnosis(text, incident_id, usage)
+    if diag is None:
+        return MethodOutcome(None, "invalid_output", failure={"kind": "invalid_json", "message": problem},
+                             usage=usage, truncation=trunc, raw_texts=[text or ""], extra=extra)
+    return MethodOutcome(diag, "ok", usage=usage, truncation=trunc, raw_texts=[text], extra=extra)
 
 
 # ---------------------------------------------------------------- no-LLM references
@@ -163,8 +173,11 @@ def method_abstain(inc_dir: Path, incident_id: str, ctx: MethodContext) -> Metho
                                      "truncated": False})
 
 
-METHODS = {"A": method_a, "B": method_b, "C": method_c, "C0": method_c0, "R": method_r, "ABSTAIN": method_abstain}
+METHODS = {"A": method_a, "B": method_b, "C": method_c, "R": method_r, "ABSTAIN": method_abstain}
+DERIVED = {"C0": "C"}           # derived method -> the method whose record it is computed from
 
 
 def run_method(name: str, inc_dir: Path, incident_id: str, ctx: MethodContext) -> MethodOutcome:
+    if name in DERIVED:
+        raise ValueError(f"{name} is derived from {DERIVED[name]}'s record (derive_c0), not run on its own")
     return METHODS[name](inc_dir, incident_id, ctx)

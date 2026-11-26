@@ -13,11 +13,11 @@ JSON format: a root-cause component, a mechanism (one of five fault types), or "
 | **C** | our pipeline: deterministic pre-analysis (when did each service go wrong, who calls whom), an evidence bundle, Gemini, then a verifier and abstention rules | the thing we built |
 | **B** | the same raw telemetry and the same service map as C, in one Gemini prompt | **the fair baseline: the headline is B vs C** |
 | **A** | raw logs only, one Gemini prompt | a simple reference |
-| **C0** | C's evidence bundle, one Gemini call, no verifier | shows whether gains come from the bundle or from the checking steps |
+| **C0** | not a separate call: C's own first answer, before its verifier, repair call and abstention rules | shows what C's checking steps add, comparing the same investigation before and after |
 | **R** | no model: "blame the service with the most error logs" | what basic monitoring does |
 | **always-abstain** | always says "I don't know" | shows that abstaining alone cannot win |
 
-A, B, C and C0 use the same Gemini model, the same temperature and the same output format. The only
+A, B and C use the same Gemini model (C0 is C's first call, so it shares it), the same temperature and the same output format. The only
 difference between B and C is the processing C does. That processing is exactly the thing we claim helps.
 
 ## The three kinds of scenario
@@ -69,6 +69,22 @@ At least 70% of scenarios are diagnosable, so a method that abstains a lot canno
   price settings, retries and HTTP 429 (rate-limit) errors.
 - Every percentage is shown as **k/n** with a 95% **Wilson interval**. With about 20 scenarios the intervals
   are wide. Say so, and do not over-claim small differences.
+
+## C vs C0: what the checking steps change
+
+C0 and C come from the same investigation, so each incident gives a pair: C's first answer (C0) and its
+final answer (C). That makes the comparison fair and paired:
+- **Only the disagreements count.** "Only C right" and "only C0 right" are the incidents where checking
+  changed the outcome. The exact McNemar test asks whether one of these counts is bigger than chance would
+  give. With few disagreements it cannot show a difference, and the report says so.
+- **Every change is put in one class**, each shown as k/n:
+  - (a) only the cited evidence changed;
+  - (b) the predicted service or fault type changed;
+  - (c) an abstention rule turned an answer into "I don't know";
+  - (d) the repaired answer itself abstained.
+
+  The report also shows what caused each change: the verifier's repair call, an abstention rule, or both.
+- **The extra cost of checking** is C minus C0: C's calls after the first one.
 
 ## Why R and the signature scenario matter
 

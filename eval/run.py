@@ -21,6 +21,7 @@ import time
 from pathlib import Path
 
 from .baselines import run_method
+from .baselines.registry import DERIVED, derive_c0
 from .baselines.llm import MethodContext, MethodOutcome, make_client
 from .common import (ALL_METHODS, DEFAULT_METHODS, PROMPT_LOG, REPO, RESULTS, TOPOLOGY_FILE, EvalConfig,
                      git_commit, git_dirty, log_attempt, now_iso, sha256_file, write_json)
@@ -45,15 +46,31 @@ def run_incident(ref: RunRef, methods, cfg: EvalConfig, bucket_dir: Path, prompt
     """Run `methods` on one run. Returns the result records (also written to bucket_dir).
     `keep`, if given, collects the full MethodOutcome per method (used by the smoke package)."""
     records = []
+    methods = list(methods)
+    if "C0" in methods and "C" not in methods:   # C0 is derived from C's record: asking for C0 runs C
+        methods.insert(methods.index("C0"), "C")
+    if "C0" in methods and methods.index("C0") < methods.index("C"):
+        methods.remove("C0")
+        methods.insert(methods.index("C") + 1, "C0")
     client = client if client is not None else make_client(cfg)
+    outcomes: dict[str, MethodOutcome] = {}
     with staged(ref.run_dir) as inc:
         ctx = MethodContext(cfg, client, prompt_log_dir, TOPOLOGY_FILE)
         for m in methods:
             t0 = time.monotonic()
             try:
-                out = run_method(m, inc.dir, inc.incident_id, ctx)
+                if m in DERIVED:
+                    src = outcomes.get(DERIVED[m])
+                    if src is None or src.status == "error" and not (src.extra or {}).get("llm_calls"):
+                        out = MethodOutcome(None, "error", failure={"kind": "source_failed",
+                                            "message": f"{DERIVED[m]} produced no investigation record"})
+                    else:
+                        out = derive_c0(src, inc.incident_id, ctx)
+                else:
+                    out = run_method(m, inc.dir, inc.incident_id, ctx)
             except Exception as e:      # a crash is an investigation failure, never a silent drop
                 out = MethodOutcome(None, "error", failure={"kind": "exception", "message": f"{type(e).__name__}: {e}"[:500]})
+            outcomes[m] = out
             if out.status == "ok":
                 errs = schema_errors(out.diagnosis)
                 if errs:
@@ -74,6 +91,8 @@ def run_incident(ref: RunRef, methods, cfg: EvalConfig, bucket_dir: Path, prompt
                 "config": cfg.public(), "commit": git_commit(), "dirty": git_dirty(),
                 "timestamp": now_iso(), "wall_s": round(time.monotonic() - t0, 3),
             }
+            if m in DERIVED:
+                rec["derived_from"] = DERIVED[m]          # same investigation, no extra model call
             if m == "C":
                 rec["pipeline"] = {k: out.extra.get(k) for k in ("verifier", "bundle_stats", "prompt", "llm_calls",
                                                                   "schema_errors", "budget_cap_hit")}

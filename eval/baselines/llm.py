@@ -1,7 +1,7 @@
-"""Shared plumbing for the LLM investigators (A, B, C0): the client, the prompt log, usage accounting and
+"""Shared plumbing for the LLM investigators (A, B): the client, the prompt log, usage accounting and
 turning the model's JSON into a CONTRACT 2.4 diagnosis.
 
-All of A, B, C and C0 call the SAME client interface (pipeline.gemini.GeminiClient.generate, or the pipeline's
+A, B and C call the SAME client interface (pipeline.gemini.GeminiClient.generate, or the pipeline's
 deterministic MockClient in tests). There is no model fallback: only GEMINI_MODEL is ever called.
 """
 from __future__ import annotations
@@ -45,7 +45,7 @@ class MethodOutcome:
 
 
 def make_client(cfg: EvalConfig):
-    """The real client for A, B, C and C0 alike. GeminiClient builds the pipeline's CallSpacer
+    """The real client for A, B and C alike (C0 is derived from C's first call). GeminiClient builds the pipeline's CallSpacer
     (pipeline/ratelimit.py): one per-model state file in PIPELINE_RATE_STATE_DIR, shared by every process and
     worktree on this machine, so the whole machine stays under the free-tier request rate. Every HTTP attempt,
     retries included, waits its turn."""
@@ -94,7 +94,7 @@ def usage_from(cfg: EvalConfig, model: str, results: list[LLMResult], errors: li
 
 def single_call(ctx: MethodContext, method: str, incident_id: str, system: str, contents: list,
                 schema: dict) -> MethodOutcome:
-    """One model call, no repair and no verifier (A, B, C0). The output is used exactly as returned, plus
+    """One model call, no repair and no verifier (A, B). The output is used exactly as returned, plus
     the runner-owned fields (run_id = opaque id, usage, human_review, requires_approval=true)."""
     log_prompt(ctx.prompt_log_dir, incident_id, method, 1, prompt_text(system, contents, schema))
     model = ctx.cfg.settings.model if ctx.client_name == "gemini" else "mock"

@@ -9,15 +9,15 @@
 
 ## Verifier effect (C vs C0)
 
-C0 gets C's evidence bundle in one call with no verifier, no repair and no abstention gates. 'Verification' below means everything C does after its first model call: the verifier, at most one repair call, and the deterministic abstention gates. Repaired incidents are saved in full under `results/repairs/<bucket>/<incident_id>/` (original output, verifier rejection, repair call, final output).
+C0 is not a separate model call: it is C's FIRST raw model output, parsed into the diagnosis schema, before the verifier, the repair call and the abstention gates. C and C0 therefore come from the same investigation of the same incident, and every comparison here is paired. An unparsable or schema-invalid first output makes C0 an invalid-output failure. 'Verification' means everything C does after its first model call. Repaired incidents are saved in full under `results/repairs/<bucket>/<incident_id>/` (original output, verifier rejection, repair call, final output).
 
-No C or C0 results yet, so there are no figures.
+No C results yet, so there are no figures.
 
 ## Each baseline's specific limitation
 
 - **A**: Sees raw logs only: no metrics, no spans, no topology. It cannot see a latency rise or a resource saturating, and it cannot tell callers from dependencies, so it tends to blame the loudest logger.
 - **B**: Sees the same raw telemetry and topology as C, but must find onsets, order them and follow the call graph itself inside one prompt. Long windows can exceed the token cap (truncation reported), and it has no verifier: invented or wrong eids and over-confident answers pass through unchanged.
-- **C0**: Gets C's evidence bundle (onsets, ranking, traces) but makes one call with no verifier and no abstention gates, so citation errors and confident answers on ambiguous or insufficient incidents are not caught. It isolates how much comes from the bundle versus the multi-step pipeline.
+- **C0**: Not a separate call: C's first raw output from the evidence bundle, before the verifier, the repair call and the abstention gates. Citation errors and confident answers on ambiguous or insufficient incidents are not caught. It isolates what C's verification adds (paired, same investigation).
 - **R**: No model and no mechanism: blames the service with the most ERROR log lines. In a cascade the most visible service (often the gateway) is usually a victim, not the origin. Scored on component localization only; it never abstains, so it fails every ambiguous and insufficient scenario.
 - **ABSTAIN**: Always abstains. It passes insufficient scenarios and nothing else; it is the floor that shows abstention alone cannot win (ambiguous needs 2-3 valid hypotheses).
 - **C**: Our pipeline. Its deterministic pre-analysis can be wrong (onset thresholds, ranking), and its abstention gates can over-abstain; it makes more calls than B (repair retry), reported in the cost table.

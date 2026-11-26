@@ -48,7 +48,7 @@ method. This is covered only by real runs (acceptance check 1, then the dev and 
 | detection: the scorer counts unresolved eids (integrity violations) | scorer `test_resolves_counts_and_unresolved_eids` |
 | detection: an ambiguous hypothesis without a resolving supporting eid fails | rules `test_other_ambiguous_failures`; scorer `test_ambiguous_rule_matches_the_reference_exactly`, `test_ambiguous_end_to_end_through_score_result` |
 | prevention (C's verifier): invented eids are rejected, repaired or removed and flagged, never silently kept | pipeline `test_verifier_rejects_invented_eid`, `test_mock_invented_eids_are_caught_then_repaired`; harness `test_invented_eids_are_flagged_by_the_verifier_and_not_kept`; acc2 `test_invented_eid_is_rejected_or_flagged_never_silently_kept` |
-| measurement: violation rate before vs after verification, saved repair records | veffect `test_verifier_effect_citations_repairs_cost_and_accuracy`, `test_repaired_incident_is_saved_in_full` |
+| measurement: violation rate before vs after verification (C0 = C's first output vs C), saved repair records | veffect `test_class_a_evidence_only_change_after_repair`, `test_repaired_incident_is_saved_in_full`, `test_no_repair_folder_without_a_repair_call` |
 | prevention (real model, end to end): zero violations in C's accepted dev outputs; S01 citations exist in B's input | acc2 `test_every_eid_in_cs_accepted_dev_outputs_resolves`, acc1 `test_c_cites_only_what_b_received` (**data**, skip) |
 
 **Gap:** "supports" (the cited record really backs the claim) is a manual review of
@@ -73,7 +73,7 @@ method. This is covered only by real runs (acceptance check 1, then the dev and 
 | detection: a confident answer on insufficient or ambiguous is wrong; abstaining with 0-1 or more than 3 hypotheses fails ambiguous | scorer `test_insufficient_abstain_is_correct_even_without_hypotheses`, `test_ambiguous_confident_single_answer_and_empty_needed_fail`, `test_ambiguous_end_to_end_through_score_result`; rules `test_empty_hypotheses_fails`, `test_one_hypothesis_fails`, `test_other_ambiguous_failures` |
 | detection: a failure that ends in abstention earns no credit | harness `test_verifier_failure_on_insufficient_is_not_credited_as_abstention`; scorer `test_api_failure_is_incorrect_even_where_abstention_would_pass` |
 | detection: always-abstain cannot win | scorer `test_failures_stay_in_every_denominator_and_kinds_are_separate` (aggregation); the summary always shows the always-abstain row |
-| prevention (C's gates): missing telemetry forces abstention even against a confident model | pipeline `test_abstention_triggers_on_fixture_missing`, `test_mock_on_missing_abstains`; acc3 `test_c_abstains_on_missing_telemetry_even_if_the_model_is_confident`; veffect `test_verifier_effect_counts_a_changed_diagnosis` |
+| prevention (C's gates): missing telemetry forces abstention even against a confident model | pipeline `test_abstention_triggers_on_fixture_missing`, `test_mock_on_missing_abstains`; acc3 `test_c_abstains_on_missing_telemetry_even_if_the_model_is_confident`; veffect `test_class_c_flip_to_abstention_by_gate_names_the_gate` |
 | prevention (C's gates): near-equal hypotheses force abstention with the competitors listed | pipeline `test_ambiguous_hypotheses_force_abstention_with_competitors_listed` |
 | prevention (C's gates): a good answer on the diagnosable fixture is not abstained | pipeline `test_diagnosis_on_cascade_is_valid_and_correct_with_good_answer` |
 | prevention (real model, end to end) | acc3 `test_c_abstains_on_every_insufficient_scenario`, `test_c_does_not_abstain_on_s01`, `test_c_passes_at_least_one_ambiguous_scenario` (**data**, skip) |
@@ -90,10 +90,23 @@ cases (CONVENTIONS, split composition).
 | hand-made cases for every class, including abstention | scorer `test_exact_match_on_both_is_correct` ... `test_true_cause_in_hypotheses_is_secondary_only` |
 | invalid output and API failures stay in the denominator; the two failure kinds are counted separately | scorer `test_invalid_output_is_wrong_and_treated_as_not_abstaining`, `test_api_failure_is_incorrect_even_where_abstention_would_pass`, `test_failures_stay_in_every_denominator_and_kinds_are_separate`; harness `test_verifier_failure_path_invalid_output_twice_is_an_investigation_failure`, `test_api_failure_after_retries_is_counted_and_logged`, `test_baseline_invalid_output_is_an_investigation_failure`, `test_crash_inside_a_method_is_recorded_not_dropped` |
 | secondary figures | scorer `test_affected_f1`, `test_top3_is_component_level_and_weak`, `test_true_cause_in_hypotheses_is_secondary_only` |
-| statistics and reporting: k/n beside every percentage, Wilson and Newcombe intervals | scorer `test_summary_shows_counts_with_every_percentage`, `test_wilson_interval_known_values`; veffect `test_newcombe_matches_the_published_example`, `test_summary_has_the_verifier_effect_section_with_counts` |
+| statistics and reporting: k/n beside every percentage, Wilson intervals, paired C vs C0 (discordant counts, exact McNemar, conditional interval) | scorer `test_summary_shows_counts_with_every_percentage`, `test_wilson_interval_known_values`; veffect `test_exact_mcnemar_known_values`, `test_paired_difference_interval`, `test_summary_section_is_paired_with_classes_and_causes` |
 | determinism: the same stored outputs give byte-identical scores | scorer `test_scores_are_byte_identical_when_rerun`; acc4 `test_scorer_rerun_on_stored_outputs_is_byte_identical` |
 | mock or unlabelled results never reach the report | scorer `test_report_builder_refuses_mock_missing_fixture_and_unfrozen_test`, `test_build_report_refuses_mock_results_on_disk`; acc4 `test_report_and_audit_refuse_mock_results`; contract `test_result_files_record_client` |
 | the rule text is consistent across docs | contract `test_ambiguous_hypothesis_rule_is_consistent_across_docs` |
 
 **Gap:** a second person re-scoring real scenarios by hand (docs/VERIFICATION.md, part 2) is a manual check,
 not an automated test. It needs real results first.
+
+## 7. Verifier effect: C0 derivation and change classes
+
+C0 is not a separate model call. It is C's first raw output, taken from the same investigation record. These
+tests check that derivation and the paired analysis built on it.
+
+| Covers | Test |
+|---|---|
+| C0 is C's first raw output from the same investigation; no extra call or prompt | veffect `test_c0_is_cs_first_raw_output_from_the_same_investigation`, `test_c0_has_no_call_path_of_its_own`, `test_asking_for_c0_alone_still_runs_and_records_c`, `test_c0_is_in_every_standard_and_final_run` |
+| an invalid or failed first output makes C0 a failure (invalid JSON, schema, API) | veffect `test_c0_invalid_first_output_is_an_invalid_output_failure`, `test_c0_schema_invalid_first_output_is_an_invalid_output_failure`, `test_c0_api_failure_follows_cs_first_call` |
+| each changed diagnosis falls into one class, (a) evidence references only, (b) component or mechanism, (c) gate flip to abstention, or (d) flip to abstention without a gate, and its cause is recorded | veffect `test_classify_change`, `test_class_a_evidence_only_change_after_repair`, `test_class_b_component_change_after_repair_and_paired_accuracy`, `test_class_c_flip_to_abstention_by_gate_names_the_gate` |
+| failed or invalid pairs are not compared, but still count as wrong in paired accuracy | veffect `test_failed_or_invalid_pairs_are_not_comparable_but_stay_in_accuracy` |
+| the extra cost of verification is exactly C's calls after the first | veffect `test_extra_cost_of_verification_is_c_minus_its_first_call` |

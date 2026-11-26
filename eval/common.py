@@ -1,7 +1,7 @@
 """Shared helpers for the evaluation harness: paths, configuration, hashing, git info and the attempts log.
 
 Configuration comes from the pipeline's Settings (env/.env or the process environment) so that A, B, C and
-C0 use the SAME model, temperature, thinking level, output-token limit, retry policy and price variables.
+C0 (derived from C's first call) use the SAME model, temperature, thinking level, output-token limit, retry policy and price variables.
 The API key is never printed, logged, hashed or written anywhere by this module.
 """
 from __future__ import annotations
@@ -29,7 +29,7 @@ TELEMETRY_FILES = ("logs.jsonl", "metrics.jsonl", "spans.jsonl")
 
 LLM_METHODS = ("A", "B", "C", "C0")
 ALL_METHODS = ("A", "B", "C", "C0", "R", "ABSTAIN")
-DEFAULT_METHODS = ("A", "B", "C", "C0", "R", "ABSTAIN")   # C0 (ablation) runs in every standard and final run
+DEFAULT_METHODS = ("A", "B", "C", "C0", "R", "ABSTAIN")   # C0 is derived from C's record (no extra call) in every standard and final run
 
 
 def _env(name: str, default):
