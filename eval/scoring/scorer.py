@@ -187,7 +187,8 @@ def score_result(result: dict, scenario: dict, eid_index: set[str]) -> dict:
         "records_dropped": (result.get("truncation") or {}).get("records_dropped", 0),
     }
     u = result.get("usage") or {}
-    for k in ("calls", "input_tokens", "output_tokens", "latency_s", "http_retries", "http_429", "cost_usd"):
+    for k in ("calls", "input_tokens", "output_tokens", "latency_s", "spacing_wait_s", "http_retries", "http_429",
+              "cost_usd"):
         row[k] = u.get(k, 0)
     return row
 

@@ -149,7 +149,8 @@ def aggregate(rows: list[dict]) -> dict:
                 outputs_citing=sum(r["n_cited"] > 0 for r in mr),
                 truncated=[r["scenario_id"] for r in mr if r["truncated"]],
                 cost={k: round(sum(r[k] or 0 for r in mr), 6) for k in
-                      ("calls", "input_tokens", "output_tokens", "latency_s", "http_retries", "http_429", "cost_usd")},
+                      ("calls", "input_tokens", "output_tokens", "latency_s", "spacing_wait_s", "http_retries",
+                       "http_429", "cost_usd")},
                 patterns={p: (sum(r["correct"] for r in _rows(mr, pattern=p)), len(_rows(mr, pattern=p)))
                           for p in sorted({r["pattern"] for r in mr}, key=lambda x: int(str(x)[1:]) if str(x)[1:].isdigit() else 99)},
             )
@@ -165,7 +166,7 @@ CSV_COLS = ["split", "scenario_id", "pattern", "class", "method", "client", "sta
             "truth_mechanism", "n_hypotheses", "component_correct", "mechanism_correct", "top3_component_weak",
             "affected_f1", "unnecessary_abstain", "appropriate_abstain", "true_cause_in_hypotheses", "n_cited",
             "n_resolved", "unresolved_eids", "truncated", "records_dropped", "calls", "input_tokens",
-            "output_tokens", "latency_s", "http_retries", "http_429", "cost_usd", "incident_id", "run_id"]
+            "output_tokens", "latency_s", "spacing_wait_s", "http_retries", "http_429", "cost_usd", "incident_id", "run_id"]
 
 
 def write_csv(rows: list[dict], path: Path):
@@ -415,6 +416,38 @@ def render_verifier_effect(ve: dict) -> list[str]:
     return L
 
 
+E2E_METHODS = ("A", "B", "C0", "C")
+
+
+def render_end_to_end(per: dict) -> list[str]:
+    """Per-method end-to-end totals (A, B, C0, C) next to the incremental overhead of C over C0."""
+    ms = [m for m in E2E_METHODS if m in per]
+    if not ms:
+        return []
+    L = ["### End-to-end cost per method (totals over the incidents of this split)", "",
+         "Latency is the model-call time of every call the method made, including C's repair calls, HTTP retries "
+         "and their backoff waits. It excludes the time spent waiting on the shared rate limiter "
+         "(`spacing_wait_s`), which is shown in its own column. Calls that failed after their retries have no "
+         "latency recorded; they still appear in the call count.", "",
+         "| Method | Incidents | Calls | Input tokens | Output tokens | Latency (s) | Latency per incident (s) | "
+         "Cost (USD) | Rate-limiter wait (s, not in latency) |", "|---|---|---|---|---|---|---|---|---|"]
+    def row(name, n, c):
+        per_inc = f"{c['latency_s'] / n:.2f}" if n else "n/a"
+        return (f"| {name} | {n} | {c['calls']} | {c['input_tokens']} | {c['output_tokens']} | {c['latency_s']:.1f} | "
+                f"{per_inc} | {c['cost_usd']:.4f} | {c.get('spacing_wait_s', 0):.1f} |")
+    for m in ms:
+        L.append(row(m, per[m]["n_total"], per[m]["cost"]))
+    if "C" in per and "C0" in per:
+        c, c0 = per["C"]["cost"], per["C0"]["cost"]
+        diff = {k: round(c.get(k, 0) - c0.get(k, 0), 6) for k in c}
+        L.append(row("**C over C0 (incremental overhead of verification)**", per["C"]["n_total"], diff))
+        L += ["", "C0 is C's first call from the same investigation, so C0's row is part of C's row, and the overhead "
+                  "row is exactly what verification added (repair calls; the verifier and gates themselves make no "
+                  "model call). Its rate-limiter wait is that of the repair calls."]
+    L.append("")
+    return L
+
+
 def render_summary(agg: dict, rows: list[dict], meta: dict, ve: dict | None = None) -> str:
     L = [f"# Evaluation summary ({meta['label']})", ""]
     L += [f"- Results: `{meta['bucket']}` ({len(rows)} scored results). Model: `{meta['model']}`. "
@@ -490,6 +523,7 @@ def render_summary(agg: dict, rows: list[dict], meta: dict, ve: dict | None = No
         for m, d in per.items():
             L.append(f"| {m} | " + " | ".join(
                 (f"{d['patterns'][p][0]}/{d['patterns'][p][1]}" if p in d["patterns"] else "-") for p in pats) + " |")
+        L += render_end_to_end(per)
         L += ["", "### Cost (all calls, including C's repair calls and every HTTP retry)", "",
               "| Method | Calls | Input tokens | Output tokens | Latency (s) | Cost (USD, price config) | "
               "HTTP retries | HTTP 429s | Calls per incident |", "|---|---|---|---|---|---|---|---|---|"]

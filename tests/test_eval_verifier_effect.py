@@ -192,3 +192,50 @@ def test_summary_section_is_paired_with_classes_and_causes(tmp_path):
     assert "| (c) flipped to abstention by an abstention gate | 1/1 = 100.0%" in text
     assert "verifier repair + abstention gate: 1" in text and "Newcombe" not in text
     assert "No C results yet" in "\n".join(render_verifier_effect({}))
+
+
+# ---------------------------------------------------------------- end-to-end cost per method
+
+def test_end_to_end_table_latency_includes_repairs_and_excludes_rate_limiter_wait(tmp_path):
+    """Real client over a fake endpoint, with a spacer that really waits 0.3 s per request."""
+    import time
+    import httpx
+    from eval_helpers import cfg, real_client
+    from eval.report import render_end_to_end
+
+    class SlowSpacer:
+        def wait_turn(self):
+            time.sleep(0.3)
+            return 0.3
+
+    answers = [json.dumps(confident(eids=("L:payments:99999",))), json.dumps(confident())]   # bad, then repaired
+    n = {"i": 0}
+
+    def handler(request):
+        time.sleep(0.05)                                     # model time
+        contents = json.loads(request.content)["contents"]
+        is_c = contents[0]["parts"][0]["text"].startswith("EVIDENCE")
+        text = (answers[1] if len(contents) > 1 else answers[0]) if is_c else json.dumps(confident())
+        n["i"] += 1                                          # C: bad first answer, good answer to the repair turn
+        return httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": text}]}, "finishReason": "STOP"}],
+                                         "usageMetadata": {"promptTokenCount": 100, "candidatesTokenCount": 20}})
+    c = cfg("gemini", tmp=tmp_path)
+    client = real_client(c, httpx.MockTransport(handler))
+    client.spacer = SlowSpacer()
+    recs = run(CASCADE, ["A", "B", "C", "C0"], tmp_path, client=client, c=c)
+    uc, u0 = recs["C"]["usage"], recs["C0"]["usage"]
+    assert uc["calls"] == 2 and u0["calls"] == 1                                  # C includes its repair call
+    assert uc["spacing_wait_s"] >= 0.55 and u0["spacing_wait_s"] >= 0.28         # waits recorded ...
+    for r in recs.values():
+        assert r["usage"]["latency_s"] < 0.25 * r["usage"]["calls"]               # ... but not inside latency
+        assert r["usage"]["latency_s"] >= 0.04 * r["usage"]["calls"]
+    rows = score_all(list(recs.values()), SCEN, IDX)
+    per = aggregate(rows)["fixture"]
+    text = "\n".join(render_end_to_end(per))
+    assert "### End-to-end cost per method" in text and "Rate-limiter wait" in text
+    for m in ("A", "B", "C0", "C"):
+        assert f"| {m} | 1 | {per[m]['cost']['calls']} |" in text
+    over = [l for l in text.splitlines() if l.startswith("| **C over C0")][0].split("|")
+    assert over[3].strip() == "1"                                                 # one extra call: the repair
+    assert float(over[6]) == pytest.approx(per["C"]["cost"]["latency_s"] - per["C0"]["cost"]["latency_s"], abs=0.051)
+    assert float(over[9]) == pytest.approx(uc["spacing_wait_s"] - u0["spacing_wait_s"], abs=0.051)
