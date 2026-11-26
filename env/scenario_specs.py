@@ -161,7 +161,7 @@ def main():
             p = d / f"{spec[0]}.json"
             if p.exists():
                 continue
-            p.write_text(json.dumps(to_doc(spec), indent=1) + "\n", encoding="utf-8")
+            p.write_bytes((json.dumps(to_doc(spec), indent=1) + "\n").encode("utf-8"))  # LF, as .gitattributes pins
             print("wrote", p.relative_to(REPO).as_posix())
 
 
