@@ -35,7 +35,7 @@ MISSING = REPO / "fixtures" / "fixture_missing"
 
 
 def settings(tmp_path=None, **kw) -> Settings:
-    s = Settings.load(**{"use_cache": False, **kw})
+    s = Settings.load(**{"use_cache": False, "min_call_interval_s": 0.0, **kw})
     s.model = s.model or "test-model"
     if tmp_path is not None:
         s.cache_dir = tmp_path / "cache"
@@ -472,3 +472,47 @@ def test_daily_quota_429_fails_fast_without_burning_retries(tmp_path):
     with pytest.raises(LLMError) as ei:
         c.generate("s", [{"role": "user", "parts": [{"text": "x"}]}], None)
     assert ei.value.kind == "quota_exhausted" and n["n"] == 1 and slept == []
+
+
+
+def test_call_spacer_enforces_minimum_interval_across_instances(tmp_path):
+    from pipeline.ratelimit import CallSpacer
+    now = {"t": 1000.0}
+    waits = []
+
+    def sleep(x):
+        waits.append(round(x, 3))
+        now["t"] += x
+    a = CallSpacer("m", 4.5, tmp_path, sleep=sleep, clock=lambda: now["t"])
+    b = CallSpacer("m", 4.5, tmp_path, sleep=sleep, clock=lambda: now["t"])     # a second "process"
+    assert a.wait_turn() == 0.0
+    now["t"] += 1.0
+    assert b.wait_turn() == pytest.approx(3.5)        # b waits for a's request
+    now["t"] += 10.0
+    assert a.wait_turn() == 0.0                         # enough time passed
+    assert waits == [3.5]
+    assert not (tmp_path / "m.lock").exists()
+
+
+def test_env_cannot_lower_the_interval_below_the_floor(monkeypatch):
+    monkeypatch.setenv("PIPELINE_MIN_CALL_INTERVAL_S", "1")
+    assert Settings.load().min_call_interval_s == 4.5
+    monkeypatch.setenv("PIPELINE_MIN_CALL_INTERVAL_S", "6")
+    assert Settings.load().min_call_interval_s == 6.0
+
+
+def test_every_http_attempt_waits_for_its_turn(tmp_path):
+    turns = []
+
+    class Spy:
+        def wait_turn(self):
+            turns.append(1)
+            return 0.0
+    n = {"n": 0}
+
+    def h(r):
+        n["n"] += 1
+        return httpx.Response(503, json={"error": {"message": "busy"}}) if n["n"] < 3 else httpx.Response(200, json=_ok_response())
+    c = GeminiClient(settings(tmp_path, api_key="k"), transport=httpx.MockTransport(h), sleep=lambda _: None, spacer=Spy())
+    c.generate("s", [{"role": "user", "parts": [{"text": "x"}]}], None)
+    assert len(turns) == 3 == n["n"]

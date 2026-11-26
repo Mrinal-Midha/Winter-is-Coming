@@ -20,6 +20,7 @@ from pathlib import Path
 import httpx
 
 from .config import Settings
+from .ratelimit import CallSpacer
 
 API_ROOT = "https://generativelanguage.googleapis.com/v1beta/models"
 RETRYABLE = {429, 500, 502, 503, 504}
@@ -38,6 +39,7 @@ class LLMResult:
     cached: bool = False
     cache_key: str = ""
     retry_log: list[dict] = field(default_factory=list)
+    spacing_wait_s: float = 0.0   # time spent waiting for the minimum call interval (not in latency_s)
     raw: dict | None = None       # the full API response body (kept for audit)
 
     def usage(self) -> dict:
@@ -82,9 +84,11 @@ def _error_message(resp: httpx.Response) -> str:
 
 
 class GeminiClient:
-    def __init__(self, settings: Settings, transport: httpx.BaseTransport | None = None, sleep=time.sleep):
+    def __init__(self, settings: Settings, transport: httpx.BaseTransport | None = None, sleep=time.sleep,
+                 spacer: CallSpacer | None = None):
         self.s = settings
         self.sleep = sleep
+        self.spacer = spacer or CallSpacer(settings.model, settings.min_call_interval_s)
         self._http = httpx.Client(transport=transport, timeout=settings.request_timeout_s)
 
     # ------------------------------------------------------------------ cache
@@ -104,6 +108,7 @@ class GeminiClient:
                                             "latency_s", "http_attempts", "finish_reason")})
         r.retry_log = d.get("retry_log", [])
         r.raw = d.get("raw")
+        r.spacing_wait_s = d.get("spacing_wait_s", 0.0)
         r.cached, r.cache_key = True, key
         return r
 
@@ -142,8 +147,12 @@ class GeminiClient:
         retry_log: list[dict] = []
         t0 = time.monotonic()
         attempts = 0
+        spaced = 0.0
         while True:
             attempts += 1
+            t_wait = time.monotonic()
+            self.spacer.wait_turn()                 # every attempt is a request: keep under the rate limit
+            spaced += time.monotonic() - t_wait
             try:
                 resp = self._http.post(url, headers=headers, json=body)
             except (httpx.TimeoutException, httpx.TransportError) as e:
@@ -171,7 +180,7 @@ class GeminiClient:
             retry_log.append({**entry, "wait_s": round(delay, 2)})
             self.sleep(delay)
 
-        latency = time.monotonic() - t0
+        latency = time.monotonic() - t0 - spaced
         j = resp.json()
         fb = j.get("promptFeedback", {})
         if fb.get("blockReason"):
@@ -185,6 +194,7 @@ class GeminiClient:
                       input_tokens=int(um.get("promptTokenCount", 0) or 0),
                       output_tokens=int(um.get("candidatesTokenCount", 0) or 0) + thoughts,
                       thoughts_tokens=thoughts, latency_s=round(latency, 3), http_attempts=attempts,
-                      finish_reason=cand.get("finishReason"), cache_key=key, retry_log=retry_log, raw=j)
+                      finish_reason=cand.get("finishReason"), cache_key=key, retry_log=retry_log,
+                      spacing_wait_s=round(spaced, 3), raw=j)
         self._cache_put(key, r)
         return r
