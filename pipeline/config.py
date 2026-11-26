@@ -54,6 +54,9 @@ PARAMS: dict = {
 }
 
 
+MIN_CALL_INTERVAL_FLOOR_S = 4.5         # free tier: 15 requests/min -> one request per 4 s, plus margin
+
+
 def _env(name: str, default=None):
     v = os.environ.get(name)
     if v not in (None, ""):
@@ -74,6 +77,9 @@ class Settings:
     price_output_per_1m: float = 0.0
     max_calls: int = 4                  # cap on Gemini calls per incident, including repair retries
     max_http_retries: int = 4           # bounded retries on 429 / 5xx / timeouts (per call)
+    # Minimum seconds between ANY two model requests (all processes on this machine, per model; retries
+    # count). 4.5 s keeps us under 15 requests/min. Values below the floor from the env are raised to it.
+    min_call_interval_s: float = 4.5
     backoff_base_s: float = 2.0
     backoff_max_s: float = 60.0
     request_timeout_s: float = 300.0     # per HTTP attempt; slow thinking models need minutes
@@ -97,6 +103,7 @@ class Settings:
             price_output_per_1m=float(_env("PRICE_OUTPUT_PER_1M_TOKENS", 0.0)),
             max_calls=int(_env("PIPELINE_MAX_CALLS", 4)),
             max_http_retries=int(_env("PIPELINE_MAX_HTTP_RETRIES", 4)),
+            min_call_interval_s=max(MIN_CALL_INTERVAL_FLOOR_S, float(_env("PIPELINE_MIN_CALL_INTERVAL_S", 4.5))),
             temperature=float(_env("PIPELINE_TEMPERATURE", 0.0)),
             request_timeout_s=float(_env("PIPELINE_REQUEST_TIMEOUT_S", 300.0)),
             thinking_level=str(_env("GEMINI_THINKING_LEVEL", "")).strip(),
@@ -111,7 +118,7 @@ class Settings:
         """Everything except the key (safe to log / store in a manifest)."""
         return {"client": self.client, "model": self.model, "price_input_per_1m": self.price_input_per_1m,
                 "price_output_per_1m": self.price_output_per_1m, "max_calls": self.max_calls,
-                "max_http_retries": self.max_http_retries,
+                "max_http_retries": self.max_http_retries, "min_call_interval_s": self.min_call_interval_s,
                 "request_timeout_s": self.request_timeout_s, "temperature": self.temperature,
                 "thinking_level": self.thinking_level or "(model default)",
                 "max_output_tokens": self.max_output_tokens, "topology_path": str(self.topology_path),

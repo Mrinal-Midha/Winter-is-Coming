@@ -268,7 +268,8 @@ def investigate(run_dir, settings: Settings | None = None, client=None, alert: d
             break
         results.append(res)
         calls.append({"kind": kind, "ok": True, **res.usage(), "retry_log": res.retry_log,
-                      "thinking_level": s.thinking_level or "(model default)", "response_text": res.text,
+                      "thinking_level": s.thinking_level or "(model default)", "spacing_wait_s": res.spacing_wait_s,
+                      "response_text": res.text,
                       "raw_response": res.raw})
         parsed, perr = parse_output(res.text)
         problems = ([Violation("unparsable_output", "output", perr)] if perr else
