@@ -215,7 +215,8 @@ def test_summary_shows_counts_with_every_percentage():
     assert "1/1 = 100.0% [95% CI" in text and "| R |" not in text
     assert "1 of 3" in text                                       # API failures shown with the denominator
     import re
-    text = text.replace("[95% CI", "[CI").replace("a 95% Wilson", "a Wilson")   # interval labels, not claims
+    text = (text.replace("[95% CI", "[CI").replace("a 95% Wilson", "a Wilson")
+            .replace("single-method 95% interval", "single-method interval"))   # interval labels, not claims
     for m in re.finditer(r"(\d+(?:\.\d+)?)%", text):
         line = text[max(0, text.rfind("\n", 0, m.start())):m.end()]
         assert re.search(r"\d+/\d+ = " + re.escape(m.group(0)), line), line

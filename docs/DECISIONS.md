@@ -299,3 +299,14 @@ E11. **Change classes.** Every difference between C0 and C (on pairs where both 
 
     The cause is recorded per change: verifier repair, abstention gate, both, or post-processing only (no repair call and no gate). `no_llm_output` is not counted as a gate here, because such pairs are already excluded as failures.
 
+## 2026-11-27: paired statistics (eval chat, branch dev-eval, review correction)
+
+E12. **All method comparisons are paired.** Every method answers the same incidents.
+    - Comparisons: B vs C (headline), A vs C and C vs C0, on the exact component + mechanism match for diagnosable scenarios.
+    - Each reports: both methods' k/n, both correct, both wrong, only the other method right, only C right, the paired difference (only C minus only other) / n, and the two-sided exact McNemar p-value on the discordant counts.
+    - Failures count as wrong. Incidents scored for only one of the two methods are left out of the pair and reported.
+    - Single-method Wilson intervals are still shown. They are labelled "single-method" and are never used to decide a difference.
+    - The earlier Newcombe interval and the conditional interval on the C vs C0 difference are removed. The verifier-effect section now reuses the same C vs C0 paired comparison.
+E13. **Fixed wording rule.** A difference is stated only when the exact McNemar test gives p < 0.05, with the winner named and p given. Otherwise the report says "superiority was not established on this small benchmark". It never says "equivalent" or "no difference"; a test enforces this.
+E14. **Ambiguous and insufficient figures are exploratory.** They are shown as raw counts (k/n) with no percentage and no interval, and are labelled exploratory. This applies to the per-class table, the abstention table and correct_abstain. The paired headline tests use diagnosable scenarios only.
+

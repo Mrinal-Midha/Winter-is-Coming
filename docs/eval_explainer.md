@@ -67,8 +67,35 @@ At least 70% of scenarios are diagnosable, so a method that abstains a lot canno
   a random sample (`results/supports_sample.csv`). It is reported separately and never merged with "resolves".
 - **Cost**: tokens, number of calls (C makes extra calls when it repairs an answer), time, money from the
   price settings, retries and HTTP 429 (rate-limit) errors.
-- Every percentage is shown as **k/n** with a 95% **Wilson interval**. With about 20 scenarios the intervals
-  are wide. Say so, and do not over-claim small differences.
+- Every percentage is shown as **k/n** with a 95% **Wilson interval** for that method alone. With about 20
+  scenarios these intervals are wide. They describe one method; they are **never** used to decide whether two
+  methods differ.
+
+## Comparing two methods: always paired
+
+Every method answers the same incidents, so we compare them incident by incident. For B vs C (the
+headline), A vs C and C vs C0, on diagnosable scenarios (exact component + mechanism), the report shows:
+- each method's score (k/n);
+- the number of incidents where **both** were right and where **both** were wrong;
+- **only B right** and **only C right**: the only incidents that say anything about which is better;
+- the paired difference, (only C right minus only B right) / n;
+- the **exact McNemar p-value**, computed from just those two "only" counts. If C really were no better
+  than B, each disagreement would be a coin flip; the p-value says how surprising the observed split is.
+
+A failure (API error or broken output) counts as wrong for that method.
+
+**Wording rule (fixed in the report):** if the test does not show a difference (p is 0.05 or more), the
+report says *"superiority was not established on this small benchmark"*. It never says "equivalent" or
+"no difference": with about 20 scenarios a real difference can easily go undetected, so "we could not show
+one" is the honest statement.
+
+Why not compare the two intervals? Two methods' separate intervals ignore that both answered the same
+incidents. Often both get an incident right, or both get it wrong. Separate intervals therefore exaggerate
+the uncertainty and can hide a consistent difference. In other cases they suggest a difference that the
+incident-level data do not support.
+
+**Ambiguous and insufficient scenarios** are only a handful each. Their figures are raw counts (for example
+"2/3"), with no percentage or interval, and are labelled *exploratory*. Do not draw conclusions from them.
 
 ## C vs C0: what the checking steps change
 

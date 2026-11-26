@@ -10,7 +10,7 @@ results; they **skip until the benchmark exists** (status on 2026-11-27: no scen
 
 File prefixes: `contract` = tests/test_contract.py, `rules` = tests/test_scoring_rules.py,
 `pipeline` = tests/test_pipeline.py, `harness` = tests/test_eval_harness.py,
-`scorer` = tests/test_eval_scorer.py, `veffect` = tests/test_eval_verifier_effect.py,
+`scorer` = tests/test_eval_scorer.py, `veffect` = tests/test_eval_verifier_effect.py, `paired` = tests/test_eval_paired.py,
 `acc1`-`acc4` = tests/acceptance/test_check1_localization.py ... test_check4_fair_reproducible.py.
 
 ## 1. Wrong origin service
@@ -90,7 +90,10 @@ cases (CONVENTIONS, split composition).
 | hand-made cases for every class, including abstention | scorer `test_exact_match_on_both_is_correct` ... `test_true_cause_in_hypotheses_is_secondary_only` |
 | invalid output and API failures stay in the denominator; the two failure kinds are counted separately | scorer `test_invalid_output_is_wrong_and_treated_as_not_abstaining`, `test_api_failure_is_incorrect_even_where_abstention_would_pass`, `test_failures_stay_in_every_denominator_and_kinds_are_separate`; harness `test_verifier_failure_path_invalid_output_twice_is_an_investigation_failure`, `test_api_failure_after_retries_is_counted_and_logged`, `test_baseline_invalid_output_is_an_investigation_failure`, `test_crash_inside_a_method_is_recorded_not_dropped` |
 | secondary figures | scorer `test_affected_f1`, `test_top3_is_component_level_and_weak`, `test_true_cause_in_hypotheses_is_secondary_only` |
-| statistics and reporting: k/n beside every percentage, Wilson intervals, paired C vs C0 (discordant counts, exact McNemar, conditional interval) | scorer `test_summary_shows_counts_with_every_percentage`, `test_wilson_interval_known_values`; veffect `test_exact_mcnemar_known_values`, `test_paired_difference_interval`, `test_summary_section_is_paired_with_classes_and_causes` |
+| statistics and reporting: k/n beside every percentage, Wilson intervals for single methods only (labelled), exact McNemar | scorer `test_summary_shows_counts_with_every_percentage`, `test_wilson_interval_known_values`; veffect `test_exact_mcnemar_known_values`, `test_summary_section_is_paired_with_classes_and_causes` |
+| paired method comparisons (B vs C, A vs C, C vs C0): both right, both wrong, only-one-right counts, paired difference and exact McNemar; failures count as wrong; unpaired incidents left out and reported | paired `test_counts_and_difference_are_paired`, `test_failures_count_as_wrong`, `test_unpaired_incidents_are_left_out_and_reported`, `test_only_diagnosable_scenarios_enter_the_headline_test`, `test_all_three_comparisons_are_rendered_with_every_count`; veffect `test_class_b_component_change_after_repair_and_paired_accuracy` |
+| wording rule: a difference is claimed only when the paired test establishes it; the report never says "equivalent" or "no difference"; single-method intervals are labelled and not used to compare methods | paired `test_a_difference_is_claimed_only_when_the_paired_test_establishes_it`, `test_report_never_says_equivalent_or_no_difference`, `test_single_method_intervals_are_labelled_and_never_used_to_compare` |
+| ambiguous and insufficient figures are raw counts only, labelled exploratory | paired `test_ambiguous_and_insufficient_are_raw_counts_labelled_exploratory` |
 | determinism: the same stored outputs give byte-identical scores | scorer `test_scores_are_byte_identical_when_rerun`; acc4 `test_scorer_rerun_on_stored_outputs_is_byte_identical` |
 | mock or unlabelled results never reach the report | scorer `test_report_builder_refuses_mock_missing_fixture_and_unfrozen_test`, `test_build_report_refuses_mock_results_on_disk`; acc4 `test_report_and_audit_refuse_mock_results`; contract `test_result_files_record_client` |
 | the rule text is consistent across docs | contract `test_ambiguous_hypothesis_rule_is_consistent_across_docs` |

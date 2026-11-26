@@ -2,7 +2,8 @@
 
 - Results: `results/dev/` (0 scored results). Model: `n/a`. Client: real Gemini only (mock and fixture results are refused).
 - Commit(s) that produced the results: n/a.
-- Scoring: docs/SCORING_SPEC.md v1.1 (`eval/scoring/scorer.py`). Every percentage shows k/n and a 95% Wilson interval. API failures and investigation failures both stay in every denominator.
+- Scoring: docs/SCORING_SPEC.md v1.1 (`eval/scoring/scorer.py`). Every percentage shows k/n and a 95% Wilson interval for that method alone; such intervals are never used to compare methods (that is done only by the paired tests). API failures and investigation failures both stay in every denominator.
+- Ambiguous and insufficient scenarios are few, so their figures are raw counts only and exploratory.
 - Per-scenario rows, including every miss and the scorer's reason: `results/per_scenario.csv`.
 
 **No results to report.** No benchmark scenario has been run with the real client yet, so there are no accuracy figures. Nothing in this repository supports any accuracy claim until this table is filled from actual runs.

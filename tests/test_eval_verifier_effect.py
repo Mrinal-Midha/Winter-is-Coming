@@ -11,7 +11,7 @@ from pipeline.mock_client import MockClient
 
 from eval.baselines import run_method
 from eval.common import DEFAULT_METHODS, REPO
-from eval.report import (CHANGE_CLASSES, aggregate, classify_change, mcnemar_exact, paired_diff, render_summary,
+from eval.report import (CHANGE_CLASSES, aggregate, classify_change, mcnemar_exact, render_summary,
                          render_verifier_effect, verifier_effect)
 from eval.run import repairs_dir
 from eval.scoring.evidence import eid_index
@@ -132,9 +132,9 @@ def test_class_b_component_change_after_repair_and_paired_accuracy(tmp_path):
     recs = run(CASCADE, ["C", "C0"], tmp_path, client=MockClient([{"output": wrong}, "ok"]))
     ve, _ = _ve(recs.values())
     assert ve["c"]["classes"]["b"] == 1 and ve["c"]["causes"]["b"] == {"verifier repair": 1}
-    acc = ve["accuracy"]["diagnosable"]
-    assert (acc["n"], acc["C"], acc["C0"], acc["c_only"], acc["c0_only"]) == (1, 1, 0, 1, 0)
-    assert acc["mcnemar_p"] == 1.0 and acc["diff"][0] == 1.0
+    acc = ve["accuracy"]                                                    # paired, diagnosable, exact match
+    assert (acc["n"], acc["base_correct"], acc["other_correct"], acc["only_base"], acc["only_other"]) == (1, 1, 0, 1, 0)
+    assert acc["p"] == 1.0 and acc["diff"] == 1.0
 
 
 def test_class_c_flip_to_abstention_by_gate_names_the_gate(tmp_path):
@@ -144,16 +144,15 @@ def test_class_c_flip_to_abstention_by_gate_names_the_gate(tmp_path):
     assert c["classes"]["c"] == 1 and c["changed"] == 1
     assert c["causes"]["c"] == {"verifier repair + abstention gate": 1}
     assert "insufficient_evidence" in c["gates_in_c"]
-    acc = ve["accuracy"]["all classes"]
-    assert acc["c_only"] == 1 and acc["c0_only"] == 0                      # C abstains (right), C0 answers (wrong)
+    assert ve["accuracy"] is None          # insufficient only: no diagnosable pair, so no paired headline test
 
 
 def test_failed_or_invalid_pairs_are_not_comparable_but_stay_in_accuracy(tmp_path):
     recs = run(CASCADE, ["C", "C0"], tmp_path, client=MockClient(["invalid_json", "ok"]))
     ve, _ = _ve(recs.values())
     assert ve["c"]["comparable"] == 0 and ve["c"]["c0_invalid_c_ok"] == 1
-    acc = ve["accuracy"]["diagnosable"]
-    assert acc["n"] == 1 and acc["c_only"] == 1                            # the failure is wrong, in the denominator
+    acc = ve["accuracy"]
+    assert acc["n"] == 1 and acc["only_base"] == 1                         # the C0 failure is wrong, in the denominator
 
 
 def test_extra_cost_of_verification_is_c_minus_its_first_call(tmp_path):
@@ -173,20 +172,13 @@ def test_exact_mcnemar_known_values():
     assert mcnemar_exact(3, 3) == 1.0
 
 
-def test_paired_difference_interval():
-    d, lo, hi = paired_diff(3, 1, 10)
-    assert d == pytest.approx(0.2) and lo < d < hi and -1 <= lo and hi <= 1
-    assert paired_diff(0, 0, 10) == (0.0, 0.0, 0.0)
-    assert all(x != x for x in paired_diff(0, 0, 0))
-
-
 def test_summary_section_is_paired_with_classes_and_causes(tmp_path):
     recs = run(MISSING, ["C", "C0"], tmp_path, client=MockClient([{"output": confident()}] * 2))
     ve, rows = _ve(recs.values())
     text = render_summary(aggregate(rows), rows, {"label": "t", "bucket": "b", "model": "m", "commits": [],
                                                   "call_cap": "4", "token_cap": "1", "supports_n": 0},
                           {"fixture": ve})
-    assert "## Verifier effect (C vs C0)" in text and "Exact McNemar" in text and "Only C right" in text
+    assert "## Verifier effect (C vs C0)" in text
     for label in CHANGE_CLASSES.values():
         assert label in text
     assert "| (c) flipped to abstention by an abstention gate | 1/1 = 100.0%" in text

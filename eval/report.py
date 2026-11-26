@@ -211,18 +211,6 @@ def mcnemar_exact(b: int, c: int) -> float:
     return min(1.0, 2 * tail)
 
 
-def paired_diff(b: int, c: int, n: int) -> tuple[float, float, float]:
-    """Paired accuracy difference (C minus C0) = (b - c) / n, with a 95% interval conditional on the number of
-    discordant pairs: Wilson interval for b / (b + c), mapped to (b + c) / n * (2 * share - 1)."""
-    if n == 0:
-        return (float("nan"),) * 3
-    m = b + c
-    if m == 0:
-        return (0.0, 0.0, 0.0)
-    lo, hi = wilson(b, m)
-    return ((b - c) / n, m / n * (2 * lo - 1), m / n * (2 * hi - 1))
-
-
 def _parse(text):
     try:
         out = json.loads(text) if isinstance(text, str) else None
@@ -237,6 +225,77 @@ def _answer(d: dict | None):
     if d.get("abstain") is True:
         return ("abstain",)
     return (d.get("root_cause_component"), d.get("mechanism"))
+
+
+# ---------------------------------------------------------------- paired method comparisons
+
+ALPHA = 0.05
+NOT_ESTABLISHED = "superiority was not established on this small benchmark"
+PAIRED_COMPARISONS = (("B", "C"), ("A", "C"), ("C0", "C"))     # (other, C): B vs C is the headline
+
+
+def counts(k: int, n: int) -> str:
+    """Raw counts only, no percentage or interval (exploratory figures)."""
+    return f"{k}/{n}" if n else "n=0"
+
+
+def paired_comparison(rows: list[dict], split: str, other: str, base: str = "C",
+                      cls: str = "diagnosable") -> dict | None:
+    """Paired comparison on the incidents both methods were scored on (headline: exact component + mechanism
+    match on diagnosable scenarios). Failures count as wrong. diff = (only-base - only-other) / n."""
+    sel = lambda m: {r["incident_id"]: bool(r["correct"]) for r in rows
+                     if r["split"] == split and r["method"] == m and r["class"] == cls}
+    a, b = sel(other), sel(base)
+    ids = sorted(set(a) & set(b))
+    if not ids:
+        return None
+    both = sum(a[i] and b[i] for i in ids)
+    neither = sum(not a[i] and not b[i] for i in ids)
+    only_other = sum(a[i] and not b[i] for i in ids)
+    only_base = sum(b[i] and not a[i] for i in ids)
+    n = len(ids)
+    return {"other": other, "base": base, "n": n, "other_correct": both + only_other, "base_correct": both + only_base,
+            "both_correct": both, "both_wrong": neither, "only_other": only_other, "only_base": only_base,
+            "diff": (only_base - only_other) / n, "p": mcnemar_exact(only_base, only_other),
+            "unpaired_other": len(set(a) - set(b)), "unpaired_base": len(set(b) - set(a))}
+
+
+def paired_verdict(c: dict) -> str:
+    """Fixed wording: a difference is claimed only when the exact McNemar test establishes it."""
+    if c["p"] < ALPHA and c["only_base"] != c["only_other"]:
+        win, lose = (c["base"], c["other"]) if c["only_base"] > c["only_other"] else (c["other"], c["base"])
+        return (f"{win} was more accurate than {lose} on these {c['n']} paired scenarios "
+                f"(exact McNemar p = {c['p']:.3f})")
+    return NOT_ESTABLISHED
+
+
+def render_paired(rows: list[dict], split: str) -> list[str]:
+    L = ["### Paired comparisons (headline: exact component + mechanism match, diagnosable scenarios)", "",
+         "All methods ran on the same incidents, so every comparison is paired, incident by incident. Failures "
+         "count as wrong. Paired difference = (only-C-right minus only-other-right) / n. The p-value is the "
+         "two-sided exact McNemar test on the discordant counts. Differences between methods are judged ONLY "
+         "here, never by comparing two methods' separate intervals.", "",
+         f"Wording rule: unless the paired test establishes a difference (p < {ALPHA}), the result is reported as "
+         f"\"{NOT_ESTABLISHED}\".", "",
+         "| Comparison | Other correct | C correct | Both correct | Both wrong | Only other right | Only C right | "
+         "Paired difference | Exact McNemar p | Conclusion |", "|---|---|---|---|---|---|---|---|---|---|"]
+    any_row = False
+    for other, base in PAIRED_COMPARISONS:
+        c = paired_comparison(rows, split, other, base)
+        if c is None:
+            continue
+        any_row = True
+        name = f"{other} vs {base}" + (" (headline)" if other == "B" else "")
+        L.append(f"| {name} | {c['other_correct']}/{c['n']} | {c['base_correct']}/{c['n']} | {c['both_correct']} | "
+                 f"{c['both_wrong']} | {c['only_other']} | {c['only_base']} | {100 * c['diff']:+.1f} points | "
+                 f"{c['p']:.3f} | {paired_verdict(c)} |")
+        if c["unpaired_other"] or c["unpaired_base"]:
+            L.append(f"| (unpaired, left out) | {c['unpaired_other']} {other}-only | {c['unpaired_base']} {base}-only "
+                     f"| | | | | | | |")
+    if not any_row:
+        L.append("| (no paired results) | | | | | | | | | |")
+    L.append("")
+    return L
 
 
 VERIFIED_METHODS = ("A", "B", "C", "C0", "R")
@@ -272,7 +331,7 @@ def verifier_effect(results: list[dict], rows: list[dict], index_for) -> dict:
     out = {}
     for split in sorted({r["split"] for r in rows}):
         rs = [r for r in results if r["split"] == split]
-        sec = {"citations": {}, "c": {}, "cost": {}, "accuracy": {}}
+        sec = {"citations": {}, "c": {}, "cost": {}, "accuracy": None}
         for m in VERIFIED_METHODS:
             mr = [r for r in rs if r["method"] == m]
             if not mr:
@@ -338,18 +397,9 @@ def verifier_effect(results: list[dict], rows: list[dict], index_for) -> dict:
                                                 "input_tokens": sum(x.get("input_tokens", 0) or 0 for x in rc),
                                                 "output_tokens": sum(x.get("output_tokens", 0) or 0 for x in rc),
                                                 "latency_s": round(sum(x.get("latency_s", 0) or 0 for x in rc), 3)}
-        for cls in ("diagnosable", "all classes"):
-            sel = lambda m: {x["incident_id"]: x["correct"] for x in rows if x["split"] == split and x["method"] == m
-                             and (cls == "all classes" or x["class"] == cls)}
-            rc_, r0 = sel("C"), sel("C0")
-            both = [(rc_[i], r0[i]) for i in sorted(rc_) if i in r0]
-            if not both:
-                continue
-            b = sum(a and not z for a, z in both)
-            c = sum(z and not a for a, z in both)
-            sec["accuracy"][cls] = {"n": len(both), "C": sum(a for a, _ in both), "C0": sum(z for _, z in both),
-                                    "c_only": b, "c0_only": c, "diff": paired_diff(b, c, len(both)),
-                                    "mcnemar_p": mcnemar_exact(b, c)}
+        cc0 = paired_comparison(rows, split, "C0", "C")
+        if cc0:
+            sec["accuracy"] = cc0          # the same paired comparison as in "Paired comparisons" (diagnosable)
         out[split] = sec
     return out
 
@@ -400,18 +450,10 @@ def render_verifier_effect(ve: dict) -> list[str]:
             L += ["", f"Repair calls alone: {rc['calls']} calls, {rc['input_tokens']} input / {rc['output_tokens']} output "
                       f"tokens, {rc['latency_s']:.1f} s."]
         if sec["accuracy"]:
-            L += ["", "Accuracy, C vs C0, paired by incident (correct under SCORING_SPEC section 2; failures count as wrong):", "",
-                  "| Scenarios | C | C0 | Only C right | Only C0 right | C minus C0 (95% CI) | Exact McNemar p |",
-                  "|---|---|---|---|---|---|---|"]
-            for cls, a in sec["accuracy"].items():
-                d, lo, hi = a["diff"]
-                ds = "n/a" if d != d else f"{100 * d:+.1f} points [{100 * lo:+.1f} to {100 * hi:+.1f}]"
-                L.append(f"| {cls} | {pct(a['C'], a['n'])} | {pct(a['C0'], a['n'])} | {a['c_only']} | {a['c0_only']} | "
-                         f"{ds} | {a['mcnemar_p']:.3f} |")
-            L += ["", "Only the discordant pairs carry information about the difference. The interval is conditional on "
-                      "their number (Wilson interval for the share of discordant pairs that favour C); the p-value is the "
-                      "two-sided exact McNemar (binomial) test on the same counts. With few discordant pairs neither can "
-                      "show a difference."]
+            x = sec["accuracy"]
+            L += ["", f"Accuracy, C vs C0 (diagnosable, exact match, paired; same test as in \"Paired comparisons\"): "
+                      f"only C right {x['only_base']}, only C0 right {x['only_other']}, of {x['n']} paired scenarios; "
+                      f"exact McNemar p = {x['p']:.3f}; conclusion: {paired_verdict(x)}."]
         L.append("")
     return L
 
@@ -454,7 +496,9 @@ def render_summary(agg: dict, rows: list[dict], meta: dict, ve: dict | None = No
           f"Client: real Gemini only (mock and fixture results are refused).",
           f"- Commit(s) that produced the results: {', '.join(meta['commits']) or 'n/a'}.",
           f"- Scoring: docs/SCORING_SPEC.md v1.1 (`eval/scoring/scorer.py`). Every percentage shows k/n and a 95% "
-          f"Wilson interval. API failures and investigation failures both stay in every denominator.",
+          f"Wilson interval for that method alone; such intervals are never used to compare methods (that is "
+          f"done only by the paired tests). API failures and investigation failures both stay in every denominator.",
+          f"- Ambiguous and insufficient scenarios are few, so their figures are raw counts only and exploratory.",
           f"- Per-scenario rows, including every miss and the scorer's reason: `results/per_scenario.csv`.", ""]
     if not rows:
         L += ["**No results to report.** No benchmark scenario has been run with the real client yet, so there are "
@@ -466,7 +510,7 @@ def render_summary(agg: dict, rows: list[dict], meta: dict, ve: dict | None = No
         n_cls = {c: per[next(iter(per))][c]["n"] for c in CLASSES} if per else {}
         L += [f"Scenarios: " + ", ".join(f"{c} n={n_cls.get(c, 0)}" for c in CLASSES), ""]
         L += ["### Headline: exact match on (component, mechanism), diagnosable scenarios", "",
-              "| Method | Exact match | Role |", "|---|---|---|"]
+              "| Method | Exact match (single-method 95% interval; not for comparing methods) | Role |", "|---|---|---|"]
         roles = {"B": "baseline (headline comparison)", "C": "our pipeline (headline comparison)",
                  "A": "reference (raw logs only)", "C0": "ablation: C's first output before verification (same investigation as C)"}
         for m in HEADLINE_LLM:
@@ -481,10 +525,14 @@ def render_summary(agg: dict, rows: list[dict], meta: dict, ve: dict | None = No
             d = per["ABSTAIN"]["diagnosable"]
             L.append(f"| always-abstain | {pct(d['correct'], d['n'])} | reference |")
         L.append("")
+        L += render_paired(rows, split)
         L += ["### Per class (correct under SCORING_SPEC section 2)", "",
-              "| Method | Diagnosable | Ambiguous | Insufficient |", "|---|---|---|---|"]
+              "| Method | Diagnosable (single-method interval) | Ambiguous (exploratory, raw counts) | "
+              "Insufficient (exploratory, raw counts) |", "|---|---|---|---|"]
         for m, d in per.items():
-            L.append(f"| {m} | " + " | ".join(pct(d[c]["correct"], d[c]["n"]) for c in CLASSES) + " |")
+            L.append(f"| {m} | {pct(d['diagnosable']['correct'], d['diagnosable']['n'])} | "
+                     f"{counts(d['ambiguous']['correct'], d['ambiguous']['n'])} | "
+                     f"{counts(d['insufficient']['correct'], d['insufficient']['n'])} |")
         L += ["", "### Diagnosable: secondary figures (never the headline)", "",
               "| Method | Component only | Mechanism only | Top-3 component (weak: 3 of 5 services) | "
               "Affected F1 (mean over answered) | Unnecessary abstain |", "|---|---|---|---|---|---|"]
@@ -494,21 +542,21 @@ def render_summary(agg: dict, rows: list[dict], meta: dict, ve: dict | None = No
             f1s = f"{sum(f1) / len(f1):.3f} (n={len(f1)})" if f1 else "n=0"
             L.append(f"| {m} | {pct(x['component'], x['n'])} | {pct(x['mechanism'], x['n'])} | "
                      f"{pct(x['top3_weak'], x['n'])} | {f1s} | {pct(x['unnecessary_abstain'], x['n'])} |")
-        L += ["", "### Ambiguous and insufficient: abstention and secondary diagnostics", "",
+        L += ["", "### Ambiguous and insufficient: abstention and secondary diagnostics (exploratory, raw counts only)", "",
               "| Method | Ambiguous: abstained | Ambiguous: true cause among hypotheses (secondary only) | "
               "Insufficient: abstained |", "|---|---|---|---|"]
         for m, d in per.items():
             a, i = d["ambiguous"], d["insufficient"]
-            L.append(f"| {m} | {pct(a['abstain'], a['n'])} | {pct(a['true_cause_in_hyps'], a['n'])} | "
-                     f"{pct(i['abstain'], i['n'])} |")
+            L.append(f"| {m} | {counts(a['abstain'], a['n'])} | {counts(a['true_cause_in_hyps'], a['n'])} | "
+                     f"{counts(i['abstain'], i['n'])} |")
         L += ["", "### Coverage, abstention and failures (all scenarios of this split)", "",
-              "| Method | Coverage (answered) | Accuracy on answered | correct_abstain (ambiguous+insufficient) | "
+              "| Method | Coverage (answered) | Accuracy on answered | correct_abstain (ambiguous+insufficient; exploratory, raw counts) | "
               "unnecessary_abstain (diagnosable) | API failures | Investigation failures (incl. invalid output) |",
               "|---|---|---|---|---|---|---|"]
         for m, d in per.items():
             dg = d["diagnosable"]
             L.append(f"| {m} | {pct(d['answered'], d['n_total'])} | {pct(d['correct_answered'], d['answered'])} | "
-                     f"{pct(d['correct_abstain'], d['n_nondiag'])} | {pct(dg['unnecessary_abstain'], dg['n'])} | "
+                     f"{counts(d['correct_abstain'], d['n_nondiag'])} | {pct(dg['unnecessary_abstain'], dg['n'])} | "
                      f"{d['api_failures']} of {d['n_total']} | {d['investigation_failures']} of {d['n_total']} "
                      f"({d['invalid_outputs']} invalid output) |")
         L += ["", "### Evidence integrity (automatic `resolves` only; `supports` is the manual sample)", "",
