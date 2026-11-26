@@ -1,0 +1,145 @@
+{
+ "client": "gemini",
+ "llm_used": true,
+ "method": "A",
+ "incident_id": "inc-e2ed033b05",
+ "run_id": "S04-7",
+ "scenario_id": "S04",
+ "split": "dev",
+ "reserve": false,
+ "source": "benchmark",
+ "run_path": "benchmark/S04-7",
+ "telemetry_sha256": "9b2f03c31ce050b10197c2f88f19ed1a7a64999d92a3ee26435765888f5118cc",
+ "topology_sha256": "8c14aedf3c4672152e451b5cf72872edff04b68906d1be70fd52fdd6c177c4ac",
+ "status": "ok",
+ "failure": null,
+ "diagnosis": {
+  "run_id": "inc-e2ed033b05",
+  "abstain": false,
+  "abstain_reason": null,
+  "root_cause_component": "inventory",
+  "mechanism": "resource_exhaustion",
+  "affected_components": [
+   "orders",
+   "gateway"
+  ],
+  "confidence": 0.95,
+  "hypotheses": [
+   {
+    "component": "inventory",
+    "mechanism": "resource_exhaustion",
+    "likelihood": 0.95,
+    "supporting_eids": [
+     "L:inventory:69",
+     "L:inventory:71"
+    ],
+    "contradicting_eids": [],
+    "rationale": "The inventory service ran out of database connections in its connection pool (pool_size=10, in_use=10), causing connection timeouts and cascading 503 errors to orders and 502 errors to gateway."
+   }
+  ],
+  "evidence": [
+   {
+    "eid": "L:inventory:69",
+    "claim": "Inventory service timed out waiting for a db connection after 1000ms with pool_size=10 and in_use=10."
+   },
+   {
+    "eid": "L:inventory:71",
+    "claim": "Inventory service persistent connection pool exhaustion causing repeated failures."
+   }
+  ],
+  "uncertainties": [
+   "Exact query or traffic pattern that caused the database connection pool in inventory to saturate."
+  ],
+  "additional_evidence_needed": [
+   "Database active connection count and slow query logs from the database server."
+  ],
+  "proposed_action": {
+   "description": "Inspect current database connection pool settings and active queries in the inventory service.",
+   "dry_run_command": "kubectl exec deployment/inventory -- netstat -an | grep 5432",
+   "requires_approval": true
+  },
+  "usage": {
+   "model": "gemini-3.5-flash-lite",
+   "calls": 1,
+   "input_tokens": 30861,
+   "output_tokens": 438,
+   "latency_s": 2.328
+  },
+  "human_review": {
+   "state": "pending"
+  }
+ },
+ "usage": {
+  "model": "gemini-3.5-flash-lite",
+  "calls": 1,
+  "input_tokens": 30861,
+  "output_tokens": 438,
+  "latency_s": 2.328,
+  "http_retries": 0,
+  "http_429": 0,
+  "cache_hits": 0,
+  "spacing_wait_s": 1.64,
+  "cost_usd": 0.0
+ },
+ "truncation": {
+  "records_offered": 275,
+  "records_included": 275,
+  "records_dropped": 0,
+  "truncated": false,
+  "token_cap": 120000,
+  "prompt_tokens_est": 17225,
+  "records_offered_all_files": 1146
+ },
+ "raw_responses": [
+  "{\n  \"abstain\": false,\n  \"abstain_reason\": null,\n  \"root_cause_component\": \"inventory\",\n  \"mechanism\": \"resource_exhaustion\",\n  \"affected_components\": [\n    \"orders\",\n    \"gateway\"\n  ],\n  \"confidence\": 0.95,\n  \"hypotheses\": [\n    {\n      \"component\": \"inventory\",\n      \"mechanism\": \"resource_exhaustion\",\n      \"likelihood\": 0.95,\n      \"supporting_eids\": [\n        \"L:inventory:69\",\n        \"L:inventory:71\"\n      ],\n      \"contradicting_eids\": [],\n      \"rationale\": \"The inventory service ran out of database connections in its connection pool (pool_size=10, in_use=10), causing connection timeouts and cascading 503 errors to orders and 502 errors to gateway.\"\n    }\n  ],\n  \"evidence\": [\n    {\n      \"eid\": \"L:inventory:69\",\n      \"claim\": \"Inventory service timed out waiting for a db connection after 1000ms with pool_size=10 and in_use=10.\"\n    },\n    {\n      \"eid\": \"L:inventory:71\",\n      \"claim\": \"Inventory service persistent connection pool exhaustion causing repeated failures.\"\n    }\n  ],\n  \"uncertainties\": [\n    \"Exact query or traffic pattern that caused the database connection pool in inventory to saturate.\"\n  ],\n  \"additional_evidence_needed\": [\n    \"Database active connection count and slow query logs from the database server.\"\n  ],\n  \"proposed_action\": {\n    \"description\": \"Inspect current database connection pool settings and active queries in the inventory service.\",\n    \"dry_run_command\": \"kubectl exec deployment/inventory -- netstat -an | grep 5432\"\n  }\n}"
+ ],
+ "config": {
+  "client": "gemini",
+  "model": "gemini-3.5-flash-lite",
+  "price_input_per_1m": 0.0,
+  "price_output_per_1m": 0.0,
+  "max_calls": 4,
+  "max_http_retries": 4,
+  "min_call_interval_s": 4.5,
+  "request_timeout_s": 300.0,
+  "temperature": 0.0,
+  "thinking_level": "(model default)",
+  "max_output_tokens": 8192,
+  "params": {
+   "baseline_frac": 0.25,
+   "metric_k_sigma": 4.0,
+   "metric_rel": 0.5,
+   "metric_floor": {
+    "p95_latency_ms": 50.0,
+    "error_rate": 0.02,
+    "request_rate": 5.0,
+    "cpu_pct": 15.0,
+    "mem_mb": 50.0,
+    "pool_in_use": 2.0,
+    "pool_size": 0.5
+   },
+   "span_slow_factor": 3.0,
+   "span_slow_floor_ms": 100.0,
+   "silence_factor": 2.0,
+   "default_interval_s": 15.0,
+   "onset_tolerance_s": null,
+   "ambiguity_margin": 0.2,
+   "min_confidence": 0.5,
+   "abstain_confidence_cap": 0.4,
+   "verifier_penalty": 0.5,
+   "consistency_penalty": 0.7,
+   "max_suspects": 3,
+   "max_log_templates_per_service": 4,
+   "max_traces": 3,
+   "bundle_token_cap": 6000
+  },
+  "params_sha256": "8ecbc189ad5ff6dfb0cd8fe250cbcb52a28697bb9667b4d134770154e2562b03",
+  "token_cap_A_B": 120000,
+  "call_cap_C": 4,
+  "topology_sha256": "8c14aedf3c4672152e451b5cf72872edff04b68906d1be70fd52fdd6c177c4ac"
+ },
+ "commit": "ca11de79b527e485b8d75aeb183014e3d6abe3e6",
+ "dirty": false,
+ "timestamp": "2026-11-26T20:53:15Z",
+ "wall_s": 4.078
+}

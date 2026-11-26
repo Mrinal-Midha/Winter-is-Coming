@@ -76,8 +76,12 @@ def test_only_diagnosable_scenarios_enter_the_headline_test():
 def test_each_comparison_has_the_2x2_table_b_c_and_p():
     rows = rows_for({"A": "wwrw", "B": "rwrw", "C0": "rwwr", "C": "rrrw"})
     text = "\n".join(render_paired(rows, "dev"))
-    for name in ("#### B vs C (headline)", "#### A vs C", "#### C0 vs C"):
-        assert name in text
+    for name in ("#### B vs C (headline comparison; development figures)", "#### A vs C (development figures)",
+                 "#### C0 vs C (development figures)"):
+        assert name in text                                                 # dev figures are labelled as such
+    test_rows = [{**r, "split": "test"} for r in rows]
+    t = "\n".join(render_paired(test_rows, "test"))
+    assert "#### B vs C (headline)" in t and "#### A vs C\n" in t and "headline (docs/RESULTS_READING_RULE.md)" in t
     assert "| | C right | C wrong |" in text
     assert "| **B right** | both right: 2 | only B: 0 |" in text
     assert "| **B wrong** | only C: 1 | both wrong: 1 |" in text

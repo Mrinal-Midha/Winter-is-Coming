@@ -301,7 +301,8 @@ def render_paired(rows: list[dict], split: str) -> list[str]:
         if c is None:
             continue
         any_row = True
-        name = f"{other} vs {base}" + (" (headline)" if other == "B" else "")
+        name = f"{other} vs {base}" + ((" (headline)" if split == "test" else " (headline comparison; development figures)")
+                                       if other == "B" else ("" if split == "test" else " (development figures)"))
         L += [f"#### {name}", ""]
         if c["n"]:
             L += [f"{other} correct: {c['other_correct']}/{c['n']}. {base} correct: {c['base_correct']}/{c['n']}. "
@@ -570,7 +571,8 @@ def render_summary(agg: dict, rows: list[dict], meta: dict, ve: dict | None = No
         L += [f"## {title}", ""]
         n_cls = {c: per[next(iter(per))][c]["n"] for c in CLASSES} if per else {}
         L += [f"Scenarios: " + ", ".join(f"{c} n={n_cls.get(c, 0)}" for c in CLASSES), ""]
-        L += ["### Headline: exact match on (component, mechanism), diagnosable scenarios", "",
+        L += [("### Headline: exact match on (component, mechanism), diagnosable scenarios" if split == "test" else
+               "### Exact match on (component, mechanism), diagnosable scenarios (development figures, not the headline)"), "",
               "| Method | Exact match (single-method 95% interval; not for comparing methods) | Role |", "|---|---|---|"]
         roles = {"B": "baseline (headline comparison)", "C": "our pipeline (headline comparison)",
                  "A": "reference (raw logs only)", "C0": "ablation: C's first output before verification (same investigation as C)"}

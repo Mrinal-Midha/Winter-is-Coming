@@ -1,0 +1,170 @@
+{
+ "client": "gemini",
+ "llm_used": true,
+ "method": "B",
+ "incident_id": "inc-77ad345433",
+ "run_id": "S07-7",
+ "scenario_id": "S07",
+ "split": "dev",
+ "reserve": false,
+ "source": "benchmark",
+ "run_path": "benchmark/S07-7",
+ "telemetry_sha256": "5ae44a02243a37aa609e281f80a883699e8cbdfe22d22ff2e60010276da8cb5a",
+ "topology_sha256": "8c14aedf3c4672152e451b5cf72872edff04b68906d1be70fd52fdd6c177c4ac",
+ "status": "invalid_output",
+ "failure": {
+  "kind": "schema",
+  "message": "diagnosis: hypotheses[0]: malformed eids in supporting_eids: ['L:119', 'M:313']; diagnosis: hypotheses[1]: malformed eids in supporting_eids: ['L:48', 'M:307']; diagnosis: evidence[0] malformed eid 'L:119'; diagnosis: evidence[1] malformed eid 'M:313'"
+ },
+ "diagnosis": {
+  "run_id": "inc-77ad345433",
+  "abstain": false,
+  "abstain_reason": null,
+  "root_cause_component": "db",
+  "mechanism": "latency_injection",
+  "affected_components": [
+   "gateway",
+   "orders",
+   "payments",
+   "inventory"
+  ],
+  "confidence": 0.95,
+  "hypotheses": [
+   {
+    "component": "db",
+    "mechanism": "latency_injection",
+    "likelihood": 0.95,
+    "supporting_eids": [
+     "L:119",
+     "M:313",
+     "S:c4de3802b59e",
+     "S:c717d7e924e3"
+    ],
+    "contradicting_eids": [],
+    "rationale": "Database operations experience intermittent massive latency spikes (such as UPDATE stock taking >500ms in spans and slow query logs) which propagates upward into timeout errors in payments and inventory services, causing cascading checkout failures."
+   },
+   {
+    "component": "payments",
+    "mechanism": "resource_exhaustion",
+    "likelihood": 0.05,
+    "supporting_eids": [
+     "L:48",
+     "M:307"
+    ],
+    "contradicting_eids": [],
+    "rationale": "Payments service shows connection timeouts and high error rates, but spans reveal that these are directly caused by downstream DB timeouts rather than internal origin failure."
+   }
+  ],
+  "evidence": [
+   {
+    "eid": "L:119",
+    "claim": "Database logs a slow query UPDATE stock taking 571ms"
+   },
+   {
+    "eid": "M:313",
+    "claim": "Database p95 latency spikes to over 355ms"
+   },
+   {
+    "eid": "S:c4de3802b59e",
+    "claim": "Span for DB operation UPDATE stock shows a duration of 570ms"
+   },
+   {
+    "eid": "S:c717d7e924e3",
+    "claim": "Span for DB operation UPDATE stock shows a duration of 355ms"
+   }
+  ],
+  "uncertainties": [
+   "Exact cause of the database query latency (whether lock contention during vacuum or missing indexes)"
+  ],
+  "additional_evidence_needed": [
+   "Database lock contention metrics and active query lists during the incident intervals"
+  ],
+  "proposed_action": {
+   "description": "Inspect active database queries and lock status to identify slow statements during updates.",
+   "dry_run_command": "SELECT pid, query, age(clock_timestamp(), query_start), state FROM pg_stat_activity WHERE state != 'idle';",
+   "requires_approval": true
+  },
+  "usage": {
+   "model": "gemini-3.5-flash-lite",
+   "calls": 1,
+   "input_tokens": 104317,
+   "output_tokens": 677,
+   "latency_s": 30.922
+  },
+  "human_review": {
+   "state": "pending"
+  }
+ },
+ "usage": {
+  "model": "gemini-3.5-flash-lite",
+  "calls": 1,
+  "input_tokens": 104317,
+  "output_tokens": 677,
+  "latency_s": 30.922,
+  "http_retries": 1,
+  "http_429": 1,
+  "cache_hits": 0,
+  "spacing_wait_s": 1.859,
+  "cost_usd": 0.0
+ },
+ "truncation": {
+  "records_offered": 1085,
+  "records_included": 1085,
+  "records_dropped": 0,
+  "truncated": false,
+  "token_cap": 120000,
+  "prompt_tokens_est": 51063
+ },
+ "raw_responses": [
+  "{\n  \"abstain\": false,\n  \"abstain_reason\": null,\n  \"root_cause_component\": \"db\",\n  \"mechanism\": \"latency_injection\",\n  \"affected_components\": [\n    \"gateway\",\n    \"orders\",\n    \"payments\",\n    \"inventory\"\n  ],\n  \"confidence\": 0.95,\n  \"hypotheses\": [\n    {\n      \"component\": \"db\",\n      \"mechanism\": \"latency_injection\",\n      \"likelihood\": 0.95,\n      \"supporting_eids\": [\n        \"L:119\",\n        \"M:313\",\n        \"S:c4de3802b59e\",\n        \"S:c717d7e924e3\"\n      ],\n      \"contradicting_eids\": [],\n      \"rationale\": \"Database operations experience intermittent massive latency spikes (such as UPDATE stock taking >500ms in spans and slow query logs) which propagates upward into timeout errors in payments and inventory services, causing cascading checkout failures.\"\n    },\n    {\n      \"component\": \"payments\",\n      \"mechanism\": \"resource_exhaustion\",\n      \"likelihood\": 0.05,\n      \"supporting_eids\": [\n        \"L:48\",\n        \"M:307\"\n      ],\n      \"contradicting_eids\": [],\n      \"rationale\": \"Payments service shows connection timeouts and high error rates, but spans reveal that these are directly caused by downstream DB timeouts rather than internal origin failure.\"\n    }\n  ],\n  \"evidence\": [\n    {\n      \"eid\": \"L:119\",\n      \"claim\": \"Database logs a slow query UPDATE stock taking 571ms\"\n    },\n    {\n      \"eid\": \"M:313\",\n      \"claim\": \"Database p95 latency spikes to over 355ms\"\n    },\n    {\n      \"eid\": \"S:c4de3802b59e\",\n      \"claim\": \"Span for DB operation UPDATE stock shows a duration of 570ms\"\n    },\n    {\n      \"eid\": \"S:c717d7e924e3\",\n      \"claim\": \"Span for DB operation UPDATE stock shows a duration of 355ms\"\n    }\n  ],\n  \"uncertainties\": [\n    \"Exact cause of the database query latency (whether lock contention during vacuum or missing indexes)\"\n  ],\n  \"additional_evidence_needed\": [\n    \"Database lock contention metrics and active query lists during the incident intervals\"\n  ],\n  \"proposed_action\": {\n    \"description\": \"Inspect active database queries and lock status to identify slow statements during updates.\",\n    \"dry_run_command\": \"SELECT pid, query, age(clock_timestamp(), query_start), state FROM pg_stat_activity WHERE state != 'idle';\"\n  }\n}"
+ ],
+ "config": {
+  "client": "gemini",
+  "model": "gemini-3.5-flash-lite",
+  "price_input_per_1m": 0.0,
+  "price_output_per_1m": 0.0,
+  "max_calls": 4,
+  "max_http_retries": 4,
+  "min_call_interval_s": 4.5,
+  "request_timeout_s": 300.0,
+  "temperature": 0.0,
+  "thinking_level": "(model default)",
+  "max_output_tokens": 8192,
+  "params": {
+   "baseline_frac": 0.25,
+   "metric_k_sigma": 4.0,
+   "metric_rel": 0.5,
+   "metric_floor": {
+    "p95_latency_ms": 50.0,
+    "error_rate": 0.02,
+    "request_rate": 5.0,
+    "cpu_pct": 15.0,
+    "mem_mb": 50.0,
+    "pool_in_use": 2.0,
+    "pool_size": 0.5
+   },
+   "span_slow_factor": 3.0,
+   "span_slow_floor_ms": 100.0,
+   "silence_factor": 2.0,
+   "default_interval_s": 15.0,
+   "onset_tolerance_s": null,
+   "ambiguity_margin": 0.2,
+   "min_confidence": 0.5,
+   "abstain_confidence_cap": 0.4,
+   "verifier_penalty": 0.5,
+   "consistency_penalty": 0.7,
+   "max_suspects": 3,
+   "max_log_templates_per_service": 4,
+   "max_traces": 3,
+   "bundle_token_cap": 6000
+  },
+  "params_sha256": "8ecbc189ad5ff6dfb0cd8fe250cbcb52a28697bb9667b4d134770154e2562b03",
+  "token_cap_A_B": 120000,
+  "call_cap_C": 4,
+  "topology_sha256": "8c14aedf3c4672152e451b5cf72872edff04b68906d1be70fd52fdd6c177c4ac"
+ },
+ "commit": "ca11de79b527e485b8d75aeb183014e3d6abe3e6",
+ "dirty": false,
+ "timestamp": "2026-11-26T20:55:06Z",
+ "wall_s": 32.906
+}

@@ -1,0 +1,222 @@
+{
+ "client": "gemini",
+ "llm_used": true,
+ "method": "C",
+ "incident_id": "inc-86938e2882",
+ "run_id": "S09-7",
+ "scenario_id": "S09",
+ "split": "dev",
+ "reserve": false,
+ "source": "benchmark",
+ "run_path": "benchmark/S09-7",
+ "telemetry_sha256": "58e4f2d8d85c7c0032bc08497bbd0d3c670f00e2ddc39752230357f7f451ca68",
+ "topology_sha256": "8c14aedf3c4672152e451b5cf72872edff04b68906d1be70fd52fdd6c177c4ac",
+ "status": "ok",
+ "failure": null,
+ "diagnosis": {
+  "run_id": "inc-86938e2882",
+  "abstain": false,
+  "abstain_reason": null,
+  "root_cause_component": "orders",
+  "mechanism": "process_crash",
+  "affected_components": [
+   "gateway"
+  ],
+  "confidence": 0.95,
+  "hypotheses": [
+   {
+    "component": "orders",
+    "mechanism": "process_crash",
+    "likelihood": 0.95,
+    "supporting_eids": [
+     "S:48415352670d",
+     "L:gateway:45",
+     "M:gateway:error_rate:159"
+    ],
+    "contradicting_eids": [],
+    "rationale": "Service orders stopped sending telemetry at 19:51:51.439, and caller gateway immediately reported connection refused errors targeting orders starting at 19:51:53.433 (eid S:48415352670d, L:gateway:45), indicating a process crash of the orders service."
+   }
+  ],
+  "evidence": [
+   {
+    "eid": "S:48415352670d",
+    "claim": "gateway recorded a failed span calling orders at 19:51:53.433"
+   },
+   {
+    "eid": "L:gateway:45",
+    "claim": "gateway logged connection refused by orders at 19:51:55.448"
+   },
+   {
+    "eid": "M:gateway:error_rate:159",
+    "claim": "gateway error rate spiked to 1 at 19:52:00.000 due to orders unavailability"
+   }
+  ],
+  "uncertainties": [],
+  "additional_evidence_needed": [],
+  "proposed_action": {
+   "description": "Check container or process status and logs for the orders service to confirm the crash and inspect exit codes.",
+   "dry_run_command": "kubectl describe pod -l app=orders",
+   "requires_approval": true
+  },
+  "usage": {
+   "model": "gemini-3.5-flash-lite",
+   "calls": 1,
+   "input_tokens": 3307,
+   "output_tokens": 491,
+   "latency_s": 2.047,
+   "thoughts_tokens": 0,
+   "http_retries": 0,
+   "cost_usd": 0.0,
+   "bundle_tokens_est": 1231,
+   "call_cap": 4,
+   "failed": false
+  },
+  "human_review": {
+   "state": "pending"
+  }
+ },
+ "usage": {
+  "model": "gemini-3.5-flash-lite",
+  "calls": 1,
+  "input_tokens": 3307,
+  "output_tokens": 491,
+  "latency_s": 2.047,
+  "http_retries": 0,
+  "http_429": 0,
+  "cache_hits": 0,
+  "spacing_wait_s": 1.547,
+  "cost_usd": 0.0,
+  "call_cap": 4,
+  "budget_cap_hit": false
+ },
+ "truncation": {
+  "records_offered": 694,
+  "records_included": 694,
+  "records_dropped": 0,
+  "truncated": false,
+  "bundle_items_dropped": 0
+ },
+ "raw_responses": [],
+ "config": {
+  "client": "gemini",
+  "model": "gemini-3.5-flash-lite",
+  "price_input_per_1m": 0.0,
+  "price_output_per_1m": 0.0,
+  "max_calls": 4,
+  "max_http_retries": 4,
+  "min_call_interval_s": 4.5,
+  "request_timeout_s": 300.0,
+  "temperature": 0.0,
+  "thinking_level": "(model default)",
+  "max_output_tokens": 8192,
+  "params": {
+   "baseline_frac": 0.25,
+   "metric_k_sigma": 4.0,
+   "metric_rel": 0.5,
+   "metric_floor": {
+    "p95_latency_ms": 50.0,
+    "error_rate": 0.02,
+    "request_rate": 5.0,
+    "cpu_pct": 15.0,
+    "mem_mb": 50.0,
+    "pool_in_use": 2.0,
+    "pool_size": 0.5
+   },
+   "span_slow_factor": 3.0,
+   "span_slow_floor_ms": 100.0,
+   "silence_factor": 2.0,
+   "default_interval_s": 15.0,
+   "onset_tolerance_s": null,
+   "ambiguity_margin": 0.2,
+   "min_confidence": 0.5,
+   "abstain_confidence_cap": 0.4,
+   "verifier_penalty": 0.5,
+   "consistency_penalty": 0.7,
+   "max_suspects": 3,
+   "max_log_templates_per_service": 4,
+   "max_traces": 3,
+   "bundle_token_cap": 6000
+  },
+  "params_sha256": "8ecbc189ad5ff6dfb0cd8fe250cbcb52a28697bb9667b4d134770154e2562b03",
+  "token_cap_A_B": 120000,
+  "call_cap_C": 4,
+  "topology_sha256": "8c14aedf3c4672152e451b5cf72872edff04b68906d1be70fd52fdd6c177c4ac"
+ },
+ "commit": "ca11de79b527e485b8d75aeb183014e3d6abe3e6",
+ "dirty": false,
+ "timestamp": "2026-11-26T20:56:11Z",
+ "wall_s": 3.797,
+ "pipeline": {
+  "verifier": {
+   "first_pass": [],
+   "final": [],
+   "repaired": false,
+   "dropped": [],
+   "consistency": [],
+   "gates_fired": [],
+   "penalties": []
+  },
+  "bundle_stats": {
+   "tokens_est": 1231,
+   "eids": 21,
+   "evidence_items": 19,
+   "traces": 3,
+   "truncated_items": 0
+  },
+  "prompt": {
+   "version": "c-v1",
+   "sha256": "d2041ea61db0b72830d1d4f7f8501e0bc6e44952df0f2e01843779499a07fe1b"
+  },
+  "llm_calls": [
+   {
+    "kind": "diagnose",
+    "ok": true,
+    "model": "gemini-3.5-flash-lite",
+    "input_tokens": 3307,
+    "output_tokens": 491,
+    "thoughts_tokens": 0,
+    "latency_s": 2.047,
+    "http_attempts": 1,
+    "finish_reason": "STOP",
+    "cached": false,
+    "retry_log": [],
+    "thinking_level": "(model default)",
+    "spacing_wait_s": 1.547,
+    "response_text": "{\n \"abstain\": false,\n \"abstain_reason\": null,\n \"root_cause_component\": \"orders\",\n \"mechanism\": \"process_crash\",\n \"affected_components\": [\n  \"gateway\"\n ],\n \"confidence\": 0.95,\n \"hypotheses\": [\n  {\n   \"component\": \"orders\",\n   \"mechanism\": \"process_crash\",\n   \"likelihood\": 0.95,\n   \"supporting_eids\": [\n    \"S:48415352670d\",\n    \"L:gateway:45\",\n    \"M:gateway:error_rate:159\"\n   ],\n   \"contradicting_eids\": [],\n   \"rationale\": \"Service orders stopped sending telemetry at 19:51:51.439, and caller gateway immediately reported connection refused errors targeting orders starting at 19:51:53.433 (eid S:48415352670d, L:gateway:45), indicating a process crash of the orders service.\"\n  }\n ],\n \"evidence\": [\n  {\n   \"eid\": \"S:48415352670d\",\n   \"claim\": \"gateway recorded a failed span calling orders at 19:51:53.433\"\n  },\n  {\n   \"eid\": \"L:gateway:45\",\n   \"claim\": \"gateway logged connection refused by orders at 19:51:55.448\"\n  },\n  {\n   \"eid\": \"M:gateway:error_rate:159\",\n   \"claim\": \"gateway error rate spiked to 1 at 19:52:00.000 due to orders unavailability\"\n  }\n ],\n \"uncertainties\": [],\n \"additional_evidence_needed\": [],\n \"proposed_action\": {\n  \"description\": \"Check container or process status and logs for the orders service to confirm the crash and inspect exit codes.\",\n  \"dry_run_command\": \"kubectl describe pod -l app=orders\"\n }\n}",
+    "raw_response": {
+     "candidates": [
+      {
+       "content": {
+        "parts": [
+         {
+          "text": "{\n \"abstain\": false,\n \"abstain_reason\": null,\n \"root_cause_component\": \"orders\",\n \"mechanism\": \"process_crash\",\n \"affected_components\": [\n  \"gateway\"\n ],\n \"confidence\": 0.95,\n \"hypotheses\": [\n  {\n   \"component\": \"orders\",\n   \"mechanism\": \"process_crash\",\n   \"likelihood\": 0.95,\n   \"supporting_eids\": [\n    \"S:48415352670d\",\n    \"L:gateway:45\",\n    \"M:gateway:error_rate:159\"\n   ],\n   \"contradicting_eids\": [],\n   \"rationale\": \"Service orders stopped sending telemetry at 19:51:51.439, and caller gateway immediately reported connection refused errors targeting orders starting at 19:51:53.433 (eid S:48415352670d, L:gateway:45), indicating a process crash of the orders service.\"\n  }\n ],\n \"evidence\": [\n  {\n   \"eid\": \"S:48415352670d\",\n   \"claim\": \"gateway recorded a failed span calling orders at 19:51:53.433\"\n  },\n  {\n   \"eid\": \"L:gateway:45\",\n   \"claim\": \"gateway logged connection refused by orders at 19:51:55.448\"\n  },\n  {\n   \"eid\": \"M:gateway:error_rate:159\",\n   \"claim\": \"gateway error rate spiked to 1 at 19:52:00.000 due to orders unavailability\"\n  }\n ],\n \"uncertainties\": [],\n \"additional_evidence_needed\": [],\n \"proposed_action\": {\n  \"description\": \"Check container or process status and logs for the orders service to confirm the crash and inspect exit codes.\",\n  \"dry_run_command\": \"kubectl describe pod -l app=orders\"\n }\n}",
+          "thoughtSignature": "EpYBCpMBAWkUfRMYfqreQDUmb1R6PC6qjfQpHjSrksVxrLUj5C1fY8SKzZU7VU/jNhcWfraluKY+fVTIBDlJaBUPk1UwtehTVxCdKkzicKSQ2NBWT/kY3AVnqqvTBt0pBGjTSPQSgXfq8e7xjfGMvtDZae5IgR8/okK8qZ714nQGKUc8USyPqrfjyAY7zQPWKm275aer3PUy"
+         }
+        ],
+        "role": "model"
+       },
+       "finishReason": "STOP",
+       "index": 0
+      }
+     ],
+     "usageMetadata": {
+      "promptTokenCount": 3307,
+      "candidatesTokenCount": 491,
+      "totalTokenCount": 3798,
+      "promptTokensDetails": [
+       {
+        "modality": "TEXT",
+        "tokenCount": 3307
+       }
+      ],
+      "serviceTier": "standard"
+     },
+     "modelVersion": "gemini-3.5-flash-lite",
+     "responseId": "6ZwIa-HRGeWrmNMPouaEwAI"
+    }
+   }
+  ],
+  "schema_errors": [],
+  "budget_cap_hit": false
+ }
+}

@@ -1,0 +1,227 @@
+{
+ "client": "gemini",
+ "llm_used": true,
+ "method": "C",
+ "incident_id": "inc-ebbe9277ef",
+ "run_id": "S01-7",
+ "scenario_id": "S01",
+ "split": "dev",
+ "reserve": false,
+ "source": "benchmark",
+ "run_path": "benchmark/S01-7",
+ "telemetry_sha256": "0f9981e433d69613b96e445944857ef49b0949611548e6d4f68d6bca61825d8b",
+ "topology_sha256": "8c14aedf3c4672152e451b5cf72872edff04b68906d1be70fd52fdd6c177c4ac",
+ "status": "ok",
+ "failure": null,
+ "diagnosis": {
+  "run_id": "inc-ebbe9277ef",
+  "abstain": false,
+  "abstain_reason": null,
+  "root_cause_component": "payments",
+  "mechanism": "latency_injection",
+  "affected_components": [
+   "gateway",
+   "orders"
+  ],
+  "confidence": 0.9,
+  "hypotheses": [
+   {
+    "component": "payments",
+    "mechanism": "latency_injection",
+    "likelihood": 0.9,
+    "supporting_eids": [
+     "S:b4e96e704e6e",
+     "M:payments:p95_latency_ms:151",
+     "M:payments:p95_latency_ms:244",
+     "L:payments:66"
+    ],
+    "contradicting_eids": [],
+    "rationale": "payments experienced the earliest latency spike starting at 19:39:43.700 (S:b4e96e704e6e) and metric p95 latency rising significantly at 19:39:45.000 (M:payments:p95_latency_ms:151), which propagated upstream causing timeouts in orders and gateway."
+   }
+  ],
+  "evidence": [
+   {
+    "eid": "S:b4e96e704e6e",
+    "claim": "payments exhibited the earliest slow span anomaly at 19:39:43.700."
+   },
+   {
+    "eid": "M:payments:p95_latency_ms:151",
+    "claim": "payments p95 latency rose from 27.04ms to 1304.14ms at 19:39:45.000."
+   }
+  ],
+  "uncertainties": [],
+  "additional_evidence_needed": [],
+  "proposed_action": {
+   "description": "Inspect recent deployment changes or logs for payments service.",
+   "dry_run_command": "kubectl describe deployment payments",
+   "requires_approval": true
+  },
+  "usage": {
+   "model": "gemini-3.5-flash-lite",
+   "calls": 1,
+   "input_tokens": 7330,
+   "output_tokens": 482,
+   "latency_s": 1.843,
+   "thoughts_tokens": 0,
+   "http_retries": 0,
+   "cost_usd": 0.0,
+   "bundle_tokens_est": 3067,
+   "call_cap": 4,
+   "failed": false
+  },
+  "human_review": {
+   "state": "pending"
+  }
+ },
+ "usage": {
+  "model": "gemini-3.5-flash-lite",
+  "calls": 1,
+  "input_tokens": 7330,
+  "output_tokens": 482,
+  "latency_s": 1.843,
+  "http_retries": 0,
+  "http_429": 0,
+  "cache_hits": 0,
+  "spacing_wait_s": 2.25,
+  "cost_usd": 0.0,
+  "call_cap": 4,
+  "budget_cap_hit": false
+ },
+ "truncation": {
+  "records_offered": 1032,
+  "records_included": 1032,
+  "records_dropped": 0,
+  "truncated": false,
+  "bundle_items_dropped": 0
+ },
+ "raw_responses": [],
+ "config": {
+  "client": "gemini",
+  "model": "gemini-3.5-flash-lite",
+  "price_input_per_1m": 0.0,
+  "price_output_per_1m": 0.0,
+  "max_calls": 4,
+  "max_http_retries": 4,
+  "min_call_interval_s": 4.5,
+  "request_timeout_s": 300.0,
+  "temperature": 0.0,
+  "thinking_level": "(model default)",
+  "max_output_tokens": 8192,
+  "params": {
+   "baseline_frac": 0.25,
+   "metric_k_sigma": 4.0,
+   "metric_rel": 0.5,
+   "metric_floor": {
+    "p95_latency_ms": 50.0,
+    "error_rate": 0.02,
+    "request_rate": 5.0,
+    "cpu_pct": 15.0,
+    "mem_mb": 50.0,
+    "pool_in_use": 2.0,
+    "pool_size": 0.5
+   },
+   "span_slow_factor": 3.0,
+   "span_slow_floor_ms": 100.0,
+   "silence_factor": 2.0,
+   "default_interval_s": 15.0,
+   "onset_tolerance_s": null,
+   "ambiguity_margin": 0.2,
+   "min_confidence": 0.5,
+   "abstain_confidence_cap": 0.4,
+   "verifier_penalty": 0.5,
+   "consistency_penalty": 0.7,
+   "max_suspects": 3,
+   "max_log_templates_per_service": 4,
+   "max_traces": 3,
+   "bundle_token_cap": 6000
+  },
+  "params_sha256": "8ecbc189ad5ff6dfb0cd8fe250cbcb52a28697bb9667b4d134770154e2562b03",
+  "token_cap_A_B": 120000,
+  "call_cap_C": 4,
+  "topology_sha256": "8c14aedf3c4672152e451b5cf72872edff04b68906d1be70fd52fdd6c177c4ac"
+ },
+ "commit": "ca11de79b527e485b8d75aeb183014e3d6abe3e6",
+ "dirty": false,
+ "timestamp": "2026-11-26T20:50:39Z",
+ "wall_s": 4.25,
+ "pipeline": {
+  "verifier": {
+   "first_pass": [],
+   "final": [],
+   "repaired": false,
+   "dropped": [],
+   "consistency": [],
+   "gates_fired": [],
+   "penalties": []
+  },
+  "bundle_stats": {
+   "tokens_est": 3067,
+   "eids": 63,
+   "evidence_items": 42,
+   "traces": 3,
+   "truncated_items": 0
+  },
+  "prompt": {
+   "version": "c-v1",
+   "sha256": "d2041ea61db0b72830d1d4f7f8501e0bc6e44952df0f2e01843779499a07fe1b"
+  },
+  "llm_calls": [
+   {
+    "kind": "diagnose",
+    "ok": true,
+    "model": "gemini-3.5-flash-lite",
+    "input_tokens": 7330,
+    "output_tokens": 482,
+    "thoughts_tokens": 0,
+    "latency_s": 1.843,
+    "http_attempts": 1,
+    "finish_reason": "STOP",
+    "cached": false,
+    "retry_log": [],
+    "thinking_level": "(model default)",
+    "spacing_wait_s": 2.25,
+    "response_text": "{\n \"abstain\": false,\n \"abstain_reason\": null,\n \"root_cause_component\": \"payments\",\n \"mechanism\": \"latency_injection\",\n \"affected_components\": [\n  \"gateway\",\n  \"orders\"\n ],\n \"confidence\": 0.9,\n \"hypotheses\": [\n  {\n   \"component\": \"payments\",\n   \"mechanism\": \"latency_injection\",\n   \"likelihood\": 0.9,\n   \"supporting_eids\": [\n    \"S:b4e96e704e6e\",\n    \"M:payments:p95_latency_ms:151\",\n    \"M:payments:p95_latency_ms:244\",\n    \"L:payments:66\"\n   ],\n   \"contradicting_eids\": [],\n   \"rationale\": \"payments experienced the earliest latency spike starting at 19:39:43.700 (S:b4e96e704e6e) and metric p95 latency rising significantly at 19:39:45.000 (M:payments:p95_latency_ms:151), which propagated upstream causing timeouts in orders and gateway.\"\n  }\n ],\n \"evidence\": [\n  {\n   \"eid\": \"S:b4e96e704e6e\",\n   \"claim\": \"payments exhibited the earliest slow span anomaly at 19:39:43.700.\"\n  },\n  {\n   \"eid\": \"M:payments:p95_latency_ms:151\",\n   \"claim\": \"payments p95 latency rose from 27.04ms to 1304.14ms at 19:39:45.000.\"\n  }\n ],\n \"uncertainties\": [],\n \"additional_evidence_needed\": [],\n \"proposed_action\": {\n  \"description\": \"Inspect recent deployment changes or logs for payments service.\",\n  \"dry_run_command\": \"kubectl describe deployment payments\"\n }\n}",
+    "raw_response": {
+     "candidates": [
+      {
+       "content": {
+        "parts": [
+         {
+          "text": "{\n \"abstain\": false,\n \"abstain_reason\": null,\n \"root_cause_component\": \"payments\",\n \"mechanism\": \"latency_injection\",\n \"affected_components\": [\n  \"gateway\",\n  \"orders\"\n ],\n \"confidence\": 0.9,\n \"hypotheses\": [\n  {\n   \"component\": \"payments\",\n   \"mechanism\": \"latency_injection\",\n   \"likelihood\": 0.9,\n   \"supporting_eids\": [\n    \"S:b4e96e704e6e\",\n    \"M:payments:p95_latency_ms:151\",\n    \"M:payments:p95_latency_ms:244\",\n    \"L:payments:66\"\n   ],\n   \"contradicting_eids\": [],\n   \"rationale\": \"payments experienced the earliest latency spike starting at 19:39:43.700 (S:b4e96e704e6e) and metric p95 latency rising significantly at 19:39:45.000 (M:payments:p95_latency_ms:151), which propagated upstream causing timeouts in orders and gateway.\"\n  }\n ],\n \"evidence\": [\n  {\n   \"eid\": \"S:b4e96e704e6e\",\n   \"claim\": \"payments exhibited the earliest slow span anomaly at 19:39:43.700.\"\n  },\n  {\n   \"eid\": \"M:payments:p95_latency_ms:151\",\n   \"claim\": \"payments p95 latency rose from 27.04ms to 1304.14ms at 19:39:45.000.\"\n  }\n ],\n \"uncertainties\": [],\n \"additional_evidence_needed\": [],\n \"proposed_action\": {\n  \"description\": \"Inspect recent deployment changes or logs for payments service.\",\n  \"dry_run_command\": \"kubectl describe deployment payments\"\n }\n}",
+          "thoughtSignature": "EpYBCpMBAWkUfRN9d99bPZE9/Hbcm12Zrx5HZOO/bCLbGvdGKOmrbyMB0QHb2NI7qUJdr7eAl4B4UOEuizBN/1AH/OmOIQAZ9F2Jq9kIO0lXUwuzp8EaiEHmWiUX3hC2j2MmncZsy56FCxrAemN4SrN6ss3BkbjiA45dZ9btqOzH8TRWYR0KDEm9RhGe3rCOLtPq3G6XaQjF"
+         }
+        ],
+        "role": "model"
+       },
+       "finishReason": "STOP",
+       "index": 0
+      }
+     ],
+     "usageMetadata": {
+      "promptTokenCount": 7330,
+      "candidatesTokenCount": 482,
+      "totalTokenCount": 7812,
+      "cachedContentTokenCount": 5435,
+      "promptTokensDetails": [
+       {
+        "modality": "TEXT",
+        "tokenCount": 7330
+       }
+      ],
+      "cacheTokensDetails": [
+       {
+        "modality": "TEXT",
+        "tokenCount": 5435
+       }
+      ],
+      "serviceTier": "standard"
+     },
+     "modelVersion": "gemini-3.5-flash-lite",
+     "responseId": "nZsIa5jxMMb6694P9oO7qAo"
+    }
+   }
+  ],
+  "schema_errors": [],
+  "budget_cap_hit": false
+ }
+}
