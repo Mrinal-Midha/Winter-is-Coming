@@ -263,10 +263,13 @@ def investigate(run_dir, settings: Settings | None = None, client=None, alert: d
             res = client.generate(SYSTEM, contents, schema)
         except LLMError as e:
             failure = e
-            calls.append({"kind": kind, "ok": False, "error": e.to_dict()})
+            calls.append({"kind": kind, "ok": False, "thinking_level": s.thinking_level or "(model default)",
+                          "error": e.to_dict()})
             break
         results.append(res)
-        calls.append({"kind": kind, "ok": True, **res.usage(), "retry_log": res.retry_log})
+        calls.append({"kind": kind, "ok": True, **res.usage(), "retry_log": res.retry_log,
+                      "thinking_level": s.thinking_level or "(model default)", "response_text": res.text,
+                      "raw_response": res.raw})
         parsed, perr = parse_output(res.text)
         problems = ([Violation("unparsable_output", "output", perr)] if perr else
                     check_output(parsed, services) + check_citations(parsed, tel, b_eids, services))

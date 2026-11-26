@@ -38,6 +38,7 @@ class LLMResult:
     cached: bool = False
     cache_key: str = ""
     retry_log: list[dict] = field(default_factory=list)
+    raw: dict | None = None       # the full API response body (kept for audit)
 
     def usage(self) -> dict:
         return {k: getattr(self, k) for k in ("model", "input_tokens", "output_tokens", "thoughts_tokens",
@@ -102,6 +103,7 @@ class GeminiClient:
         r = LLMResult(**{k: d[k] for k in ("text", "model", "input_tokens", "output_tokens", "thoughts_tokens",
                                             "latency_s", "http_attempts", "finish_reason")})
         r.retry_log = d.get("retry_log", [])
+        r.raw = d.get("raw")
         r.cached, r.cache_key = True, key
         return r
 
@@ -145,18 +147,24 @@ class GeminiClient:
             try:
                 resp = self._http.post(url, headers=headers, json=body)
             except (httpx.TimeoutException, httpx.TransportError) as e:
-                status, msg, delay_hint = None, f"{type(e).__name__}: {e}"[:300], None
+                status, msg, delay_hint, body = None, f"{type(e).__name__}: {e}"[:500], None, None
             else:
                 if resp.status_code == 200:
                     break
                 status, msg, delay_hint = resp.status_code, _error_message(resp), _retry_delay(resp)
+                body = resp.text[:8000]
                 if status not in RETRYABLE:
+                    retry_log.append({"attempt": attempts, "status": status, "message": msg, "body": body,
+                                      "elapsed_s": round(time.monotonic() - t0, 3), "wait_s": 0})
                     raise LLMError("http", msg, status, attempts, retry_log)
+            entry = {"attempt": attempts, "status": status, "message": msg, "body": body,
+                     "elapsed_s": round(time.monotonic() - t0, 3)}
             if attempts > self.s.max_http_retries:
+                retry_log.append({**entry, "wait_s": 0})
                 raise LLMError("retries_exhausted", msg, status, attempts, retry_log)
             delay = delay_hint if delay_hint is not None else self.s.backoff_base_s * 2 ** (attempts - 1)
             delay = min(delay, self.s.backoff_max_s) * (1 + 0.1 * random.random())
-            retry_log.append({"attempt": attempts, "status": status, "message": msg[:200], "wait_s": round(delay, 2)})
+            retry_log.append({**entry, "wait_s": round(delay, 2)})
             self.sleep(delay)
 
         latency = time.monotonic() - t0
@@ -173,6 +181,6 @@ class GeminiClient:
                       input_tokens=int(um.get("promptTokenCount", 0) or 0),
                       output_tokens=int(um.get("candidatesTokenCount", 0) or 0) + thoughts,
                       thoughts_tokens=thoughts, latency_s=round(latency, 3), http_attempts=attempts,
-                      finish_reason=cand.get("finishReason"), cache_key=key, retry_log=retry_log)
+                      finish_reason=cand.get("finishReason"), cache_key=key, retry_log=retry_log, raw=j)
         self._cache_put(key, r)
         return r
