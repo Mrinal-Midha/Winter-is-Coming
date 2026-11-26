@@ -16,6 +16,7 @@ validate_diagnosis, build_eid_index, diagnosis_eid_violations, consistent_pairs,
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import sys
@@ -61,7 +62,8 @@ TELEMETRY_FILES = ("logs.jsonl", "metrics.jsonl", "spans.jsonl")
 FORBIDDEN_WORDS = ["inject"] + sorted(MECHANISMS)
 FORBIDDEN_KEYS = ["scenario_id", "initiating_component", "root_cause", "diagnosability",
                   "evidence_sufficiency", "expected_evidence", "reviewed_by", "consistent_set",
-                  "distinguishing_evidence"]
+                  "distinguishing_evidence", "evaluator_only", "canary-gt"]
+CANARY_RE = re.compile(r"^CANARY-GT-[0-9a-f]{6,}$")
 PATTERN_ID_RE = re.compile(r"(?<![A-Za-z0-9])P(?:10|[1-9])(?![A-Za-z0-9])")
 RUN_ID_RE = re.compile(r"^(?P<scenario_id>[A-Za-z0-9_]+)-(?P<seed>\d+)$")
 
@@ -70,6 +72,15 @@ EID_RE = re.compile(
     r"|M:(?P<m_svc>[a-z][a-z0-9_-]*):(?P<m_name>[a-z0-9_]+):(?P<m_n>[1-9]\d*)"
     r"|S:(?P<s_id>[A-Za-z0-9_.-]+))$"
 )
+# eids cited inline in free text (distinguishing_evidence, docs).
+EID_IN_TEXT_RE = re.compile(
+    r"(?<![A-Za-z0-9_:])(?:L:[a-z][a-z0-9_-]*:[1-9]\d*|M:[a-z][a-z0-9_-]*:[a-z0-9_]+:[1-9]\d*"
+    r"|S:[A-Za-z0-9_.-]*[A-Za-z0-9_])(?![A-Za-z0-9_])"
+)
+
+
+def eids_in_text(text: str) -> list[str]:
+    return EID_IN_TEXT_RE.findall(text)
 
 SCENARIO_FIELDS = {
     "scenario_id": str, "split": str, "pattern": str, "initiating_component": str, "mechanism": str,
@@ -228,6 +239,11 @@ def validate_scenario(sc: dict, where: str = "scenario") -> list[str]:
         e.append(f"{where}: missing field 'reviewed_by' (null until a human reviewer fills it in)")
     elif sc["reviewed_by"] is not None and (not isinstance(sc["reviewed_by"], str) or not sc["reviewed_by"].strip()):
         e.append(f"{where}: reviewed_by must be null or a non-empty string")
+    eo = sc.get("evaluator_only")
+    if eo is None:
+        e.append(f"{where}: missing field 'evaluator_only' (holds the scenario's canary)")
+    elif not isinstance(eo, dict) or not isinstance(eo.get("canary"), str) or not CANARY_RE.match(eo["canary"]):
+        e.append(f"{where}: evaluator_only.canary must match CANARY-GT-<at least 6 lowercase hex chars>")
     if e:
         return e
 
@@ -257,6 +273,9 @@ def validate_scenario(sc: dict, where: str = "scenario") -> list[str]:
         e.append(f"{where}: distinguishing_evidence must be a list of strings")
     elif sc["diagnosability"] in ("diagnosable", "ambiguous") and not sc["distinguishing_evidence"]:
         e.append(f"{where}: distinguishing_evidence must be non-empty for {sc['diagnosability']} scenarios")
+    elif sc["diagnosability"] == "diagnosable" and not any(eids_in_text(x) for x in sc["distinguishing_evidence"]):
+        e.append(f"{where}: diagnosable needs distinguishing_evidence that cites eids inline "
+                 f"(the pattern separating its mechanism from the other four); otherwise label it ambiguous")
     if not sc["expected_evidence"] or not _str_list(sc["expected_evidence"]):
         e.append(f"{where}: expected_evidence must be a non-empty list of strings")
     for k in ("warmup_s", "inject_at_s", "duration_s"):
@@ -313,7 +332,8 @@ def validate_diagnosis(d: dict, where: str = "diagnosis") -> list[str]:
     comp, mech = d["root_cause_component"], d["mechanism"]
     if d["abstain"] is False:
         if comp not in SERVICES: e.append(f"{where}: abstain=false needs root_cause_component in docs/topology.json, got {comp!r}")
-        if mech not in MECHANISMS: e.append(f"{where}: abstain=false needs mechanism in the enum, got {mech!r}")
+        # null mechanism is allowed (method R has none); it never counts as an exact match.
+        if mech is not None and mech not in MECHANISMS: e.append(f"{where}: abstain=false needs mechanism in the enum or null, got {mech!r}")
     else:
         if comp is not None and comp not in SERVICES: e.append(f"{where}: root_cause_component must be null or a known service")
         if mech is not None and mech not in MECHANISMS: e.append(f"{where}: mechanism must be null or in the enum")
@@ -705,7 +725,8 @@ def test_scenario_validator_catches_violations():
     bad = {"scenario_id": "S99", "split": "dev", "pattern": "P5", "initiating_component": "db",
            "mechanism": "pool_exhausted", "affected_services": ["db"], "diagnosability": "maybe",
            "reviewed_by": "", "consistent_set": [], "distinguishing_evidence": [],
-           "expected_evidence": [], "timing": {"warmup_s": 30}, "params": {}}
+           "expected_evidence": [], "timing": {"warmup_s": 30}, "params": {},
+           "evaluator_only": {"canary": "CANARY-GT-0d0d0d"}}
     msgs = "\n".join(validate_scenario(bad))
     assert "reviewed_by must be null or a non-empty string" in msgs
     bad["reviewed_by"] = None
@@ -727,7 +748,8 @@ def _scenario(**over):
                              {"component": "payments", "mechanism": "error_injection"}],
           "distinguishing_evidence": ["payments config reload log line, or per-request error codes"],
           "expected_evidence": ["payments error_rate rises; orders sees 5xx from payments"],
-          "timing": {"warmup_s": 30, "inject_at_s": 30, "duration_s": 60}, "params": {}}
+          "timing": {"warmup_s": 30, "inject_at_s": 30, "duration_s": 60}, "params": {},
+          "evaluator_only": {"canary": "CANARY-GT-0a0a0a"}}
     sc.update(over)
     return sc
 
@@ -780,7 +802,7 @@ def test_pattern_rules(pattern, comp, mech, cls, needle):
     sc = {"scenario_id": "S50", "split": "dev" if pattern in DEV_PATTERNS else "test", "pattern": pattern,
           "initiating_component": comp, "mechanism": mech, "affected_services": [], "diagnosability": cls,
           "reviewed_by": None, "consistent_set": [], "distinguishing_evidence": ["x"], "expected_evidence": ["x"], "timing": {"warmup_s": 1, "inject_at_s": 1, "duration_s": 1},
-          "params": {}}
+          "params": {}, "evaluator_only": {"canary": "CANARY-GT-0c0c0c"}}
     assert needle in "\n".join(validate_scenario(sc))
 
 
@@ -889,6 +911,418 @@ def test_fixture_missing_has_no_payments_telemetry():
     sc = _load(REPO / "fixtures/fixture_missing/scenario.json")
     assert sc["diagnosability"] == "insufficient" and sc["pattern"] == "P8"
     assert sc["consistent_set"] == [] and sc["distinguishing_evidence"]
+
+
+def test_fixture_cascade_pool_saturates_after_latency_onset():
+    """CONVENTIONS: saturation rising only AFTER latency onset supports latency_injection."""
+    metrics = read_jsonl(REPO / "fixtures/fixture_cascade/telemetry/metrics.jsonl")
+    series = lambda name: [(r["ts"], r["value"]) for r in metrics if r["service"] == "payments" and r["name"] == name]
+    lat, pool = series("p95_latency_ms"), series("pool_in_use")
+    lat_onset = next(ts for ts, v in lat if v > 2 * lat[0][1])
+    pool_onset = next(ts for ts, v in pool if v > pool[0][1])
+    assert pool_onset > lat_onset, (lat_onset, pool_onset)
+
+
+def test_null_mechanism_is_valid_for_method_r():
+    d = _diag(mechanism=None, hypotheses=[], confidence=0.0)
+    assert validate_diagnosis(d) == []
+
+
+# ---------------------------------------------------------------- tests: diagnosable needs distinguishing eids
+
+def _diagnosable_cases() -> list[tuple[Path, list[Path]]]:
+    """(scenario file, telemetry runs whose eids it must resolve in). Fixtures use their own
+    telemetry; benchmark scenarios use every benchmark/<scenario_id>-<seed> run."""
+    out = []
+    for f in SCENARIOS:
+        sc = _load(f)
+        if sc.get("diagnosability") != "diagnosable":
+            continue
+        if f.name == "scenario.json" and f.parent in FIXTURES:
+            runs = [f.parent]
+        else:
+            runs = [r for r in BENCH_RUNS if (m := RUN_ID_RE.match(r.name)) and m["scenario_id"] == sc.get("scenario_id")]
+        out.append((f, runs))
+    return out
+
+
+@pytest.mark.parametrize("path,runs", _diagnosable_cases(), ids=lambda x: _rel(x) if isinstance(x, Path) else "")
+def test_diagnosable_distinguishing_evidence_resolves(path, runs):
+    sc = _load(path)
+    cited = [x for entry in sc.get("distinguishing_evidence", []) for x in eids_in_text(entry)]
+    assert cited, f"{_rel(path)}: diagnosable needs distinguishing_evidence citing eids"
+    if not runs:
+        pytest.skip(f"{_rel(path)}: no benchmark run yet to resolve eids against")
+    for run in runs:
+        index = build_eid_index(run)
+        missing = [x for x in cited if x not in index]
+        assert not missing, f"{_rel(path)}: eids not in {_rel(run)}: {missing}"
+
+
+def test_diagnosable_without_eids_is_rejected():
+    sc = {"scenario_id": "S70", "split": "dev", "pattern": "P2", "initiating_component": "payments",
+          "mechanism": "latency_injection", "affected_services": ["orders"], "diagnosability": "diagnosable",
+          "reviewed_by": None, "consistent_set": [{"component": "payments", "mechanism": "latency_injection"}],
+          "distinguishing_evidence": ["payments gets slow first"], "expected_evidence": ["x"],
+          "timing": {"warmup_s": 1, "inject_at_s": 1, "duration_s": 1}, "params": {},
+          "evaluator_only": {"canary": "CANARY-GT-0b0b0b"}}
+    assert "cites eids inline" in "\n".join(validate_scenario(sc))
+    sc["distinguishing_evidence"] = ["M:payments:p95_latency_ms:26 rises before M:payments:pool_in_use:37: latency first"]
+    assert validate_scenario(sc) == []
+
+
+def test_eids_in_text_extraction():
+    text = "M:payments:p95_latency_ms:26 jumps (3 of M:payments:pool_size:10); S:s17 and L:payments:8, at 10:00:30."
+    assert eids_in_text(text) == ["M:payments:p95_latency_ms:26", "M:payments:pool_size:10", "S:s17", "L:payments:8"]
+
+
+def test_contract_example_eids_resolve_against_fixture_cascade():
+    contract = (REPO / "docs" / "CONTRACT.md").read_text(encoding="utf-8")
+    cited = sorted(set(eids_in_text(contract)))
+    assert cited, "CONTRACT examples cite no eids"
+    index = build_eid_index(REPO / "fixtures" / "fixture_cascade")
+    assert [x for x in cited if x not in index] == []
+
+
+# ---------------------------------------------------------------- tests: stored prompt audit (CONTRACT 2.7)
+
+PROMPT_LOG = REPO / "results" / "prompt_log"
+PROMPT_RECORD_KEYS = {"incident_id", "method", "call_index", "sha256", "text"}
+# root_cause is NOT listed: the output schema shown to models contains root_cause_component.
+PROMPT_FORBIDDEN_LITERALS = ["scenario.json", "scenarios/", "scenarios\\", "scenario_id", "initiating_component",
+                             "diagnosability", "consistent_set", "distinguishing_evidence", "expected_evidence",
+                             "reviewed_by", "evidence_sufficiency", "evaluator_only", "canary-gt"]
+MIN_COPIED_TEXT = 20  # shorter scenario strings are too generic to attribute to copying
+
+
+def prompt_forbidden(scenarios: list[dict], run_names: set[str]) -> tuple[set[str], set[str]]:
+    """(whole-token ids, case-insensitive substrings) that must never appear in a stored prompt."""
+    tokens = {s["scenario_id"] for s in scenarios if isinstance(s.get("scenario_id"), str)} | set(run_names)
+    subs = {x.lower() for x in PROMPT_FORBIDDEN_LITERALS}
+    for s in scenarios:
+        for key in ("distinguishing_evidence", "expected_evidence"):
+            subs |= {x.lower() for x in s.get(key, []) if isinstance(x, str) and len(x) >= MIN_COPIED_TEXT}
+        cs = s.get("consistent_set") or []
+        if cs:
+            for sep in ((",", ":"), (", ", ": ")):
+                subs.add(json.dumps(cs, separators=sep).lower())
+                subs |= {json.dumps(p, separators=sep).lower() for p in cs}
+    return tokens, subs
+
+
+def prompt_leakage_errors(prompt_dir: Path, scenarios: list[dict], run_names: set[str]) -> list[str]:
+    tokens, subs = prompt_forbidden(scenarios, run_names)
+    token_res = [(t, re.compile(rf"(?<![A-Za-z0-9]){re.escape(t)}(?![A-Za-z0-9])")) for t in sorted(tokens) if t]
+    errors = []
+    for f in sorted(p for p in Path(prompt_dir).rglob("*") if p.is_file()):
+        where = f.relative_to(prompt_dir).as_posix()
+        for t, rx in token_res:  # folder and file names must be opaque too
+            if rx.search(where):
+                errors.append(f"{where}: path contains {t!r}")
+        if f.suffix != ".json":
+            errors.append(f"{where}: prompt records must be .json files (CONTRACT 2.7)")
+            continue
+        try:
+            rec = _load(f)
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            errors.append(f"{where}: not valid JSON"); continue
+        if not isinstance(rec, dict) or set(rec) != PROMPT_RECORD_KEYS or not isinstance(rec.get("text"), str):
+            errors.append(f"{where}: record must have exactly {sorted(PROMPT_RECORD_KEYS)} with text a string"); continue
+        if hashlib.sha256(rec["text"].encode("utf-8")).hexdigest() != rec["sha256"]:
+            errors.append(f"{where}: sha256 does not match text")
+        blob = "\n".join(str(rec[k]) for k in ("incident_id", "method", "text"))  # raw text, not JSON-escaped
+        low = blob.lower()
+        for t, rx in token_res:
+            if rx.search(blob):
+                errors.append(f"{where}: contains id {t!r}")
+        for s in sorted(subs):
+            if s in low:
+                errors.append(f"{where}: contains forbidden text {s[:60]!r}")
+    return errors
+
+
+def _all_run_names() -> set[str]:
+    return {p.name for p in FIXTURES + GEN_RUNS}
+
+
+def test_stored_prompts_do_not_leak():
+    if not PROMPT_LOG.is_dir() or not any(p.is_file() for p in PROMPT_LOG.rglob("*")):
+        pytest.skip("results/prompt_log/ has no stored prompts yet")
+    errs = prompt_leakage_errors(PROMPT_LOG, [_load(f) for f in SCENARIOS], _all_run_names())
+    assert not errs, "\n".join(errs[:50])
+
+
+def _prompt_record(text, incident="inc-3f9a", method="C", call=0):
+    return {"incident_id": incident, "method": method, "call_index": call,
+            "sha256": hashlib.sha256(text.encode("utf-8")).hexdigest(), "text": text}
+
+
+def test_prompt_audit_allows_schema_enum_and_catches_leaks(tmp_path):
+    log = tmp_path / "prompt_log"
+    sc = _load(REPO / "fixtures/fixture_cascade/scenario.json")
+    runs = {"fixture_cascade", "S01-7"}
+    ok_text = ('Diagnose incident inc-3f9a. Telemetry lines: {"service":"payments","name":"p95_latency_ms"}. '
+               'mechanism must be one of process_crash, latency_injection, error_injection, bad_config_value, '
+               'resource_exhaustion. Output root_cause_component and hypotheses [{"component":...,"mechanism":...}].')
+    (log / "inc-3f9a").mkdir(parents=True)
+    (log / "inc-3f9a" / "C-0.json").write_text(json.dumps(_prompt_record(ok_text)), encoding="utf-8")
+    assert prompt_leakage_errors(log, [sc], runs) == []
+
+    bad = {
+        "C-1.json": _prompt_record("incident FX01 from /tmp/fixture_cascade/telemetry"),
+        "C-2.json": _prompt_record("read runs/S01-7/telemetry/logs.jsonl and scenarios/S01.json"),
+        "C-3.json": _prompt_record("hint: " + sc["distinguishing_evidence"][0]),
+        "C-4.json": _prompt_record("candidates " + json.dumps(sc["consistent_set"])),
+        "C-5.json": _prompt_record("diagnosability: diagnosable"),
+        "C-6.json": {**_prompt_record("fine"), "sha256": "0" * 64},
+    }
+    for name, rec in bad.items():
+        (log / "inc-3f9a" / name).write_text(json.dumps(rec), encoding="utf-8")
+    (log / "inc-3f9a" / "notes.txt").write_text("x", encoding="utf-8")
+    (log / "S01-7").mkdir()
+    (log / "S01-7" / "B-0.json").write_text(json.dumps(_prompt_record("ok", incident="inc-1")), encoding="utf-8")
+    msgs = "\n".join(prompt_leakage_errors(log, [sc], runs))
+    for needle in ("C-1.json: contains id 'FX01'", "C-1.json: contains id 'fixture_cascade'",
+                   "C-2.json: contains id 'S01-7'", "C-2.json: contains forbidden text 'scenarios/'",
+                   "C-3.json: contains forbidden text", "C-4.json: contains forbidden text",
+                   "C-5.json: contains forbidden text 'diagnosability'", "C-6.json: sha256 does not match",
+                   "notes.txt: prompt records must be .json", "S01-7/B-0.json: path contains 'S01-7'"):
+        assert needle in msgs, needle
+
+
+# ---------------------------------------------------------------- tests: canary + file-level isolation (CONTRACT 2.7)
+
+SCAN_PRUNE_DIRS = {".git", ".venv", "venv", "node_modules", "__pycache__", ".pytest_cache"}
+SCENARIO_REF_RE = re.compile(r"""scenarios[/\\]|["']scenarios["']|scenario\.json""")
+TEXT_SUFFIXES = {".py", ".js", ".ts", ".html", ".json", ".jsonl", ".toml", ".yaml", ".yml", ".cfg", ".ini",
+                 ".txt", ".md", ".ps1", ".sh", ".sql"}
+
+
+def scenario_canaries() -> dict[str, str]:
+    """canary -> scenario file (relative path), for every scenario and fixture scenario file."""
+    out = {}
+    for f in SCENARIOS:
+        eo = _load(f).get("evaluator_only")
+        if isinstance(eo, dict) and isinstance(eo.get("canary"), str):
+            out[eo["canary"]] = _rel(f)
+    return out
+
+
+def _canary_allowed(rel: str) -> bool:
+    parts = rel.split("/")
+    return (parts[0] == "scenarios"
+            or (parts[0] == "fixtures" and len(parts) == 3 and parts[2] == "scenario.json")
+            or rel.startswith("eval/audit/"))
+
+
+def _walk_files(root: Path):
+    import os
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = [d for d in dirnames if d not in SCAN_PRUNE_DIRS]
+        for name in filenames:
+            yield Path(dirpath) / name
+
+
+def canary_leaks(root: Path, canaries: dict[str, str]) -> list[str]:
+    """Every file under root (git-ignored ones too) except scenario files and eval/audit/ must be canary-free."""
+    needles = [(c.encode("utf-8"), src) for c, src in canaries.items()]
+    errors = []
+    for f in _walk_files(root):
+        rel = f.relative_to(root).as_posix()
+        if _canary_allowed(rel):
+            continue
+        try:
+            data = f.read_bytes()
+        except OSError as ex:
+            errors.append(f"{rel}: unreadable ({ex})"); continue
+        for c, src in needles:
+            if c in data:
+                errors.append(f"{rel}: contains the canary of {src}")
+    return errors
+
+
+def scenario_reference_errors(root: Path) -> list[str]:
+    """pipeline/ and baseline code must never reference scenarios/ or scenario files."""
+    errors = []
+    for f in _walk_files(root):
+        rel = f.relative_to(root).as_posix()
+        top = rel.split("/")[0]
+        if top in ("tests", "docs", "scenarios", "fixtures", "benchmark", "runs", "results"):
+            continue
+        in_scope = top == "pipeline" or any("baseline" in part.lower() for part in rel.split("/"))
+        if not in_scope or f.suffix.lower() not in TEXT_SUFFIXES:
+            continue
+        for n, line in enumerate(f.read_text(encoding="utf-8", errors="replace").splitlines(), start=1):
+            m = SCENARIO_REF_RE.search(line)
+            if m:
+                errors.append(f"{rel}:{n}: references {m.group()!r} (only the scorer may read scenario files)")
+    return errors
+
+
+def result_client_errors(results_dir: Path) -> list[str]:
+    """Every runner result file (a JSON object holding a 'diagnosis') records which client produced it."""
+    errors = []
+    if not results_dir.is_dir():
+        return errors
+    for f in sorted(results_dir.rglob("*.json")):
+        rel = f.relative_to(results_dir).as_posix()
+        if rel.startswith("prompt_log/"):
+            continue
+        try:
+            rec = _load(f)
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            continue
+        if isinstance(rec, dict) and "diagnosis" in rec and rec.get("client") not in ("gemini", "mock"):
+            errors.append(f"results/{rel}: result file must record \"client\": \"gemini\" or \"mock\"")
+    return errors
+
+
+def test_every_scenario_has_a_unique_canary():
+    found = [(_load(f).get("evaluator_only") or {}).get("canary") for f in SCENARIOS]
+    assert all(isinstance(c, str) and CANARY_RE.match(c) for c in found), found
+    assert len(set(found)) == len(found), "canaries must be unique per scenario file"
+
+
+def test_no_canary_outside_scenario_files():
+    canaries = scenario_canaries()
+    assert canaries, "no canaries found in scenario files"
+    errs = canary_leaks(REPO, canaries)
+    assert not errs, "\n".join(errs[:50])
+
+
+def test_pipeline_and_baselines_never_reference_scenarios():
+    errs = scenario_reference_errors(REPO)
+    assert not errs, "\n".join(errs)
+
+
+def test_result_files_record_client():
+    errs = result_client_errors(REPO / "results")
+    assert not errs, "\n".join(errs)
+
+
+def test_canary_scan_catches_leaks(tmp_path):
+    c = "CANARY-GT-abc123"
+    files = {
+        "scenarios/S01.json": '{"evaluator_only":{"canary":"%s"}}' % c,          # allowed
+        "fixtures/fx/scenario.json": c,                                           # allowed
+        "eval/audit/canary_check.txt": c,                                         # allowed
+        "results/prompt_log/inc-1/C-0.json": "...%s..." % c,                      # stored prompt
+        "results/outputs/inc-1.json": c,                                          # model output
+        ".pipeline/cache/ab12.json": c,                                           # response cache
+        "logs/run.log": c,                                                        # log
+        "results/metrics.json": "clean",
+    }
+    for rel, text in files.items():
+        (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / rel).write_text(text, encoding="utf-8")
+    msgs = canary_leaks(tmp_path, {c: "scenarios/S01.json"})
+    leaked = sorted(m.split(":")[0] for m in msgs)
+    assert leaked == [".pipeline/cache/ab12.json", "logs/run.log", "results/outputs/inc-1.json",
+                      "results/prompt_log/inc-1/C-0.json"], msgs
+
+
+def test_telemetry_with_canary_is_caught(tmp_path):
+    run = _telemetry(tmp_path, logs=_log("debug CANARY-GT-abc123"))
+    assert "'canary-gt'" in "\n".join(leakage_errors(run, set()))
+
+
+def test_scenario_validator_requires_canary():
+    sc = _scenario()
+    del sc["evaluator_only"]
+    assert "missing field 'evaluator_only'" in "\n".join(validate_scenario(sc))
+    assert "evaluator_only.canary must match" in "\n".join(validate_scenario(_scenario(evaluator_only={"canary": "secret"})))
+
+
+def test_static_scan_catches_scenario_references(tmp_path):
+    files = {
+        "pipeline/ok.py": 'TOPOLOGY = "docs/topology.json"\n',
+        "pipeline/bad1.py": 'p = REPO / "scenarios" / "S01.json"\n',
+        "pipeline/sub/bad2.py": 'open("fixtures/x/scenario.json")\n',
+        "eval/baselines/b.py": 'glob("scenarios/*.json")\n',
+        "eval/scorer.py": 'glob("scenarios/*.json")\n',          # the scorer may read them
+        "tests/t.py": 'open("scenarios/S01.json")\n',            # tests are out of scope
+    }
+    for rel, text in files.items():
+        (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / rel).write_text(text, encoding="utf-8")
+    hits = sorted(m.split(":")[0] for m in scenario_reference_errors(tmp_path))
+    assert hits == ["eval/baselines/b.py", "pipeline/bad1.py", "pipeline/sub/bad2.py"], hits
+
+
+def test_result_client_check_catches_missing_client(tmp_path):
+    (tmp_path / "prompt_log").mkdir()
+    (tmp_path / "prompt_log" / "x.json").write_text('{"diagnosis": {}}', encoding="utf-8")   # prompt log: ignored
+    (tmp_path / "ok.json").write_text('{"client": "gemini", "diagnosis": {}}', encoding="utf-8")
+    (tmp_path / "mock.json").write_text('{"client": "mock", "diagnosis": {}}', encoding="utf-8")
+    (tmp_path / "bad.json").write_text('{"diagnosis": {}}', encoding="utf-8")
+    (tmp_path / "bad2.json").write_text('{"client": "real", "diagnosis": {}}', encoding="utf-8")
+    msgs = "\n".join(result_client_errors(tmp_path))
+    assert "results/bad.json" in msgs and "results/bad2.json" in msgs
+    assert "ok.json" not in msgs and "mock.json" not in msgs and "prompt_log" not in msgs
+
+
+# ---------------------------------------------------------------- tests: one seed, resource metrics, doc consistency
+
+RESOURCE_METRICS = ("cpu_pct", "mem_mb")
+
+
+def duplicate_seed_errors(run_dirs: list[Path]) -> list[str]:
+    """benchmark/ holds exactly one seed per scenario (CONTRACT 2.1, CONVENTIONS)."""
+    seen: dict[str, str] = {}
+    errors = []
+    for r in run_dirs:
+        m = RUN_ID_RE.match(r.name)
+        if not m:
+            continue
+        sid = m["scenario_id"]
+        if sid in seen:
+            errors.append(f"{r.name}: scenario {sid!r} already has benchmark run {seen[sid]!r}; one seed per scenario")
+        else:
+            seen[sid] = r.name
+    return errors
+
+
+def resource_metric_errors(run_dir: Path) -> list[str]:
+    """Every service that emits any telemetry in the run also emits cpu_pct and mem_mb."""
+    tdir = Path(run_dir) / "telemetry"
+    present = set()
+    for fname in TELEMETRY_FILES:
+        if (tdir / fname).is_file():
+            present |= {r.get("service") for r in read_jsonl(tdir / fname)}
+    have = {(r.get("service"), r.get("name")) for r in read_jsonl(tdir / "metrics.jsonl")} if (tdir / "metrics.jsonl").is_file() else set()
+    return [f"{Path(run_dir).name}: service {s!r} has no {m} metric"
+            for s in sorted(x for x in present if x) for m in RESOURCE_METRICS if (s, m) not in have]
+
+
+def test_benchmark_has_one_seed_per_scenario():
+    errs = duplicate_seed_errors(BENCH_RUNS)
+    assert not errs, "\n".join(errs)
+
+
+@pytest.mark.parametrize("run_dir", BENCH_RUNS, ids=_rel)
+def test_benchmark_run_emits_cpu_and_memory_per_service(run_dir):
+    errs = resource_metric_errors(run_dir)
+    assert not errs, "\n".join(errs)
+
+
+def test_one_seed_and_resource_checks_catch_violations(tmp_path):
+    assert duplicate_seed_errors([tmp_path / "S01-7", tmp_path / "S02-7"]) == []
+    assert "one seed per scenario" in "\n".join(duplicate_seed_errors([tmp_path / "S01-7", tmp_path / "S01-8"]))
+    m = lambda svc, name: f'{{"ts":"2026-01-01T10:00:00Z","service":"{svc}","name":"{name}","value":1.0}}\n'
+    good = _telemetry(tmp_path / "S01-7", logs=_log("ok"), metrics=m("payments", "cpu_pct") + m("payments", "mem_mb"))
+    assert resource_metric_errors(good) == []
+    bad = _telemetry(tmp_path / "S02-7", logs=_log("ok"), metrics=m("payments", "cpu_pct") + m("db", "p95_latency_ms"))
+    msgs = "\n".join(resource_metric_errors(bad))
+    assert "'payments' has no mem_mb" in msgs and "'db' has no cpu_pct" in msgs and "'db' has no mem_mb" in msgs
+
+
+def test_ambiguous_hypothesis_rule_is_consistent_across_docs():
+    rule = "2 to 3 distinct hypotheses, all inside the scenario's consistent_set"
+    for doc in ("CONVENTIONS.md", "ACCEPTANCE.md"):
+        text = (REPO / "docs" / doc).read_text(encoding="utf-8")
+        assert rule in text, doc
+        assert "at most 3 ranked hypotheses" not in text, doc
+    assert "at least 2 and at most 3 hypotheses" in (REPO / "docs" / "SCORING_SPEC.md").read_text(encoding="utf-8")
 
 
 # ---------------------------------------------------------------- CLI

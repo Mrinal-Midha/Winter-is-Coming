@@ -125,3 +125,111 @@ The prompt was re-issued with revised CONVENTIONS, CONTRACT, SCORING_SPEC and AC
 
     `benchmark/` and `runs/` each have their own parametrized test, which skips when the folder has no runs. A self-test builds bad benchmark runs in a temp dir and confirms every violation is reported. As a manual end-to-end check, a deliberately bad `benchmark/S01-7` made the suite fail, and it was then deleted.
 43. **Size note for env:** benchmark telemetry is committed to git, so keep each run small (fixtures are under 200 lines). Around 22 scenarios × a few seeds of JSONL is fine for git. If runs grow to many MB, raise it with the integrator before committing, rather than switching to Git LFS silently.
+
+## 2026-11-26: reviewer patch (integrator, on main)
+
+An independent reviewer found gaps in scoring, labelling and isolation. Only docs, tests and one fixture value changed; pipeline/, eval/ and env/ were not touched.
+
+44. **Ambiguous-class loophole closed** (SCORING_SPEC §2 and new §2.1). A pass now needs all of: abstain=true; 2–3 hypotheses; distinct (component, mechanism) pairs; every pair inside the consistent_set; every hypothesis with ≥ 1 resolving supporting eid; non-empty additional_evidence_needed.
+    - Zero or one hypothesis fails, and duplicates fail. The insufficient rule is unchanged (abstain=true; hypotheses may be empty).
+    - **Reason:** before, abstaining with one safe hypothesis, or the same pair twice, passed. That rewarded hedging, not recognising real ambiguity.
+    - The spec says "root_cause_component + mechanism", but hypothesis objects have a `component` field, so the scorer compares `(component, mechanism)`.
+    - Reference implementation: `ambiguous_pass()` / `insufficient_pass()` in the new `tests/test_scoring_rules.py`, including the four required cases. The eval scorer must agree with it. It lives in tests/ because eval/ was out of scope for this patch.
+45. **Failures stay in the denominator** (SCORING_SPEC §3). API or transport failures, and invalid output after the retry budget, count as incorrect in every headline end-to-end metric, and are also reported as a per-method failure count. This replaces the earlier "excluded from accuracy" wording.
+    **Reason:** dropping failures inflates accuracy for the method that fails most, which is usually the one making the most calls (C).
+46. **Method R is scored on component localization only** (SCORING_SPEC §4). It is shown in its own row labelled "component localization only" and excluded from the exact-match headline.
+    - R emits `mechanism: null`. `validate_diagnosis()` now accepts a null mechanism with abstain=false (null never counts as an exact match). CONTRACT §2.4 gained one line saying so.
+    - **Reason:** R has no mechanism. Scoring it on exact match would always give 0, which is meaningless, and putting it in the headline would make C look better against a strawman.
+47. **"Resolves" and "supports" are never merged** (SCORING_SPEC §4).
+    **Reason:** "resolves" is automatic and near-certain. "supports" is a sampled human judgment. A blend would hide which one is weak.
+48. **Diagnosable needs mechanism-distinguishing evidence** (CONVENTIONS).
+    - A scenario may be labelled diagnosable only if `distinguishing_evidence` cites eids for a pattern that separates its mechanism from the other four. Otherwise it is ambiguous, and its consistent_set lists every mechanism that can't be ruled out. If that set would exceed 3 pairs, the scenario cannot be in the primary benchmark (SCORING_SPEC §2).
+    - Format, added to CONTRACT §2.3 because the rule needs a place to put the eids: one string per entry, with eids cited inline (2.2 format), then a one-line reason. The §2.3 example now shows this.
+    - `validate_scenario` rejects a diagnosable scenario whose distinguishing_evidence cites no eid. A new test checks that every cited eid resolves in the scenario's telemetry: the fixture's own telemetry, or **every** `benchmark/<scenario_id>-<seed>` run. It skips while a scenario has no benchmark run.
+    - **Consequence for env:** eids are line numbers, so if one scenario has several benchmark seeds, the cited lines must be the same in every seed. Otherwise use one benchmark seed per scenario.
+    - **Reason:** without this, a scenario could be called diagnosable when the telemetry cannot actually tell its mechanism apart from another one.
+49. **fixture_cascade, pool vs latency.**
+    - **Found:** payments `pool_in_use` rose in the same 10:00:30 sample as the latency onset: line 28 went 3 → 9 while line 26 `p95_latency_ms` went 95 → 812. So saturation began *at* the onset and did not separate latency_injection from resource_exhaustion.
+    - **Changed:** one value only. `metrics.jsonl` line 28, `pool_in_use` at 10:00:30, went from 9.0 to 3.0 (baseline). The pool now first rises at line 37 (10:00:45, 10/10), one sample after the latency onset. No line was added or moved, so every eid is unchanged.
+    - **Kept diagnosable**, with 5 eid-backed distinguishing_evidence entries: pool ordering (vs resource_exhaustion), normal pool_size and an idle pool before saturation (vs bad_config_value), slow-but-ok spans and a flat error_rate (vs error_injection), payments still serving (vs process_crash), and flat db/inventory (component).
+    - **Remaining gap:** payments has no `cpu_pct` / `mem_mb` metrics in this fixture, so CPU or memory exhaustion is ruled out only through the pool ordering. A reviewer could reasonably ask for those metrics. Adding them would mean appending lines. That keeps eids stable but puts out-of-order timestamps at the end of the file, so it was not done without a decision.
+    - Test `test_fixture_cascade_pool_saturates_after_latency_onset` guards the ordering. fixture_missing was not changed; it has no payments telemetry.
+50. **Window sizing and truncation** (CONTRACT §2.5). Benchmark windows must fit baseline B's token cap. The runner records `records_offered` / `records_included` / `records_dropped` / `truncated` per incident and per method, and truncated incidents are reported separately.
+    **Reason:** if B silently loses records that C's bundle keeps, B vs C measures truncation, not reasoning.
+51. **Isolation and prompt audit** (new CONTRACT §2.7).
+    - Methods get only an opaque incident id, the telemetry staged into an opaque-named temp folder, topology.json and permitted config. They never get scenario files, scenarios/, or names containing the scenario or run id. Only the scorer reads scenario files.
+    - Every model call is stored as `results/prompt_log/<opaque_incident_id>/<method>-<call_index>.json` = `{incident_id, method, call_index, sha256, text}`. This format is our definition, because the request named only the folder.
+    - `test_stored_prompts_do_not_leak` scans every stored prompt and its path, and verifies each sha256. It looks for:
+      - scenario ids, run ids and fixture folder names (whole tokens);
+      - `scenario.json` and `scenarios/`;
+      - ground-truth keys;
+      - any distinguishing_evidence or expected_evidence string of at least 20 characters;
+      - the serialized consistent_set or its pairs.
+    - Mechanism names are allowed. `root_cause` is deliberately not forbidden in prompts, because the output schema contains `root_cause_component`. The test skips while results/prompt_log/ is empty, and a self-test shows each kind of leak is caught.
+    - **Limitation:** copied text is detected as an exact case-insensitive substring. A paraphrase would not be caught, so the manual audit still matters.
+52. **CONTRACT example eids now resolve against fixtures/fixture_cascade.** §2.4 changed from `M:payments:p95_latency_ms:41` / `L:orders:12` (which did not resolve) to `M:payments:p95_latency_ms:26` / `L:orders:10`, and the new §2.3 example cites lines 26/28/37. A note under §2.4 says so, and `test_contract_example_eids_resolve_against_fixture_cascade` enforces it. Resolving was chosen over marking them illustrative, so a reviewer can follow every example into real data.
+53. **Not changed, but now inconsistent (flagged for the doc owner):**
+    - CONVENTIONS' ambiguous bullet and ACCEPTANCE Check 3 still say "at most 3 ranked hypotheses" without the new minimum of 2 and the distinctness rule. SCORING_SPEC is the binding text ("Full rules: docs/SCORING_SPEC.md"), but ACCEPTANCE Check 3 could pass a 1-hypothesis output that the scorer fails.
+    - SCORING_SPEC keeps "v1.0". It isn't frozen yet, so no bump was made. Bump it if you treat pre-freeze edits as versions.
+    - `docs/VERIFICATION.md` is still referenced but does not exist.
+54. **wt-pipeline was not merged** (another chat is working there). It still needs `git merge main`. Note for that chat: §2.7 defines the prompt-log path and format, and §2.5 the truncation counters.
+
+## 2026-11-26: reviewer patch addendum (integrator, on main)
+
+Follow-up commit to the reviewer patch (#44–#54), which was already committed. Docs, tests and the two fixture scenario files only. No code under pipeline/, eval/ or env/ was changed.
+
+55. **A. Realistic distinguishing evidence** (CONVENTIONS, diagnosable rule). distinguishing_evidence must be ordinary operational behaviour an on-call engineer could see. No metric, log text, field or label may exist only to reveal the injector, and no pattern may be reserved for one mechanism by construction. Faults act on the running service, and telemetry comes from the services themselves. The independent reviewer may reject a label that depends on a simulator fingerprint.
+    **Reason:** otherwise "diagnosable" could be satisfied by an artefact of the simulator rather than by the reasoning we claim to measure.
+    This is enforced by review, not by a test. The existing telemetry leakage test still catches the obvious fingerprints ("inject", mechanism names, ground-truth keys).
+    fixture_cascade's evidence (metric ordering, span status, error rate) is ordinary behaviour of this kind.
+56. **B1. Canary per scenario file.** CONTRACT §2.3 adds `"evaluator_only": {"canary": "CANARY-GT-<hex>"}`. It is required, must match `CANARY-GT-[0-9a-f]{6,}`, and must be unique per scenario file. Both fixtures got a random canary. The values are deliberately not written in any doc or test, because writing them anywhere would itself be a leak.
+    - `test_no_canary_outside_scenario_files` scans every file under the repository root, including git-ignored ones such as stored prompts (results/prompt_log/), model outputs (results/), the pipeline response cache and decision log (.pipeline/, as in the pipeline branch) and logs. It fails on any canary outside the scenario files and eval/audit/. Only `.git`, virtualenvs, `node_modules` and bytecode caches are pruned.
+    - Telemetry leakage and the prompt audit also forbid `canary-gt` and `evaluator_only`. The plain word "canary" is not forbidden, because "canary release" is ordinary ops text.
+    - A self-test plants the canary in a prompt, an output, the cache and a log, and checks that exactly those four files are reported. As a manual end-to-end check, a real fixture canary planted in `results/` made the suite fail, and it was then deleted.
+    - **Limit:** the scan covers the repository tree only. A cache or log written outside the repo (e.g. %TEMP%) is not seen, so all investigator state must stay inside the repo.
+    - **Reason:** a canary is a cheap, unambiguous tripwire. If ground truth reaches a model by any path (prompt, cache, copy-paste), it shows up as an exact string.
+57. **B2. Static scan for scenario references.**
+    - **Scope:** code under `pipeline/`, plus any file whose path contains `baseline`. CONTRACT §2.7 now says baselines must live under such a path, e.g. `eval/baselines/`. tests/, docs/ and data folders are out of scope.
+    - **Rule:** `test_pipeline_and_baselines_never_reference_scenarios` fails on `scenarios/`, `scenarios\`, a quoted `"scenarios"`, or `scenario.json`. The scorer and the runner are not scanned, since they may read scenario files.
+    - **Pre-check:** the current wt-pipeline branch (read-only) is clean under this scan. Its `tests/test_pipeline.py` reads `fixture_cascade/scenario.json` only to assert that prompts don't leak, and tests/ is out of scope.
+    - **Reason:** "only the scorer reads scenario files" was a promise. Now it is checked.
+58. **B3. Read-only staging** (CONTRACT §2.7). Investigators receive telemetry only from the staged opaque temp folder and must not open any path outside it, except docs/topology.json and permitted config. Topology and config are added because §2.5 gives B the topology and every method needs its config.
+59. **C. Model client and mock** (new CONTRACT §2.8).
+    - One client interface for every model call. It matches the pipeline's existing `generate(system, contents, schema) -> LLMResult` / `LLMError`, rather than inventing a second interface.
+    - A deterministic mock returns canned diagnosis JSON and can be scripted per call to produce 429, 503, invalid JSON and invented eids. Tests run on it without Gemini.
+    - Every result file records `"client": "gemini" | "mock"`. The field sits next to the diagnosis, because the §2.4 diagnosis schema is exact and gets no new key. The report builder and `--final` refuse mock results.
+    - **Not implemented here:** the mock is code, and this patch was docs and tests only. The pipeline chat owns it, and the eval chat owns the refusal in the report builder.
+    - **Test added:** `test_result_files_record_client` fails on any JSON under results/ (outside prompt_log/) that holds a `diagnosis` without a valid `client`. It passes vacuously until results exist.
+    - **Reason:** deterministic tests without quota, and no way for canned answers to reach a reported metric.
+60. **D. Two failure kinds** (SCORING_SPEC §3). API failures (HTTP errors, timeouts, quota) and investigation failures (invalid JSON, verifier rejection, wrong answer) are counted separately per method. Both stay in the headline denominator as incorrect results.
+    **Reason:** one merged failure count hides whether a method is unreliable infrastructure or unreliable reasoning.
+61. **Still open (unchanged from #53):**
+    - CONVENTIONS' ambiguous bullet and ACCEPTANCE Check 3 don't state the minimum of 2 distinct hypotheses.
+    - `docs/VERIFICATION.md` does not exist yet.
+    - wt-pipeline still needs `git merge main`. After it merges, its .pipeline/ cache is covered by the canary scan.
+
+## 2026-11-26: consistency follow-up (integrator, on main)
+
+Docs and tests only. Nothing under pipeline/, eval/ or env/ changed. env/.env.example in wt-eval stays untracked.
+
+62. **Ambiguous hypothesis rule aligned** (resolves the first item in #53 and #61). In CONVENTIONS' ambiguous bullet and ACCEPTANCE Check 3, "at most 3 ranked hypotheses" now reads "2 to 3 distinct hypotheses, all inside the scenario's consistent_set, ranked", matching SCORING_SPEC §2.1. "ranked" was kept after the supplied wording so the ranking requirement in SCORING_SPEC §2 is not lost.
+    Every remaining "at most 3" was checked:
+    - the consistent_set size cap (CONTRACT §2.3, CONVENTIONS, SCORING_SPEC §2);
+    - the cap on every output of every class (SCORING_SPEC §3);
+    - SCORING_SPEC §2's own "at least 2 and at most 3";
+    - the matching test assertions;
+    - historical DECISIONS text.
+    None of these is the ambiguous pass rule, so none changed. `test_ambiguous_hypothesis_rule_is_consistent_across_docs` guards against regression.
+63. **SCORING_SPEC is now v1.1**, with a one-line changelog under the status line (2026-11-26, still before the first --final run). The changelog covers the ambiguous 2–3 distinct rule, failures kept in the denominator (split API vs investigation), R scored on component localization only, and resolves/supports kept separate. This supersedes #53's "no bump".
+64. **One benchmark seed per scenario** (CONTRACT §2.1 Run naming, and a new CONVENTIONS bullet). Each scenario has exactly one frozen run `benchmark/<scenario_id>-<seed>`. Other seeds may exist only in runs/ scratch space.
+    **Reason:** eids are line numbers, so the eids cited in a scenario's distinguishing_evidence are only stable within one run. This resolves the consequence flagged in #48.
+    `test_benchmark_has_one_seed_per_scenario` enforces it, with a self-test.
+65. **Resource telemetry requirement for env** (new CONVENTIONS bullet), instead of adding CPU/memory lines to fixture_cascade (per instruction, the fixture is unchanged):
+    - every service emits process `cpu_pct` and `mem_mb` throughout the window;
+    - a resource_exhaustion scenario must show the resource saturating BEFORE the latency or error onset;
+    - a scenario without this ordering, or without the metrics, is labelled ambiguous.
+
+    **Reason:** this makes resource_exhaustion and latency_injection separable by ordering in real benchmark data. That closes the gap noted in #49.
+    `test_benchmark_run_emits_cpu_and_memory_per_service` checks that every service with any telemetry in a benchmark run emits both metrics. A service whose telemetry is entirely missing (P8) is exempt, and fixtures are exempt. There is a self-test.
+    The saturation-before-onset ordering is not machine-checked, because "saturation" depends on the resource and the scenario. The scenario author records it in distinguishing_evidence with eids, which must resolve, and the independent reviewer verifies it.
+66. **Still open:** `docs/VERIFICATION.md` does not exist yet, and wt-pipeline still needs `git merge main`.

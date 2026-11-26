@@ -15,7 +15,7 @@ Passing these gives a foundation. It does not prove accuracy; that comes only fr
 ## Check 3: Uncertainty
 - On every insufficient scenario, C returns abstain=true and no confident component.
 - On S01, C does NOT abstain.
-- On at least one ambiguous scenario, C abstains with at most 3 ranked hypotheses all inside the scenario's consistent_set, each with supporting eids, and a non-empty additional_evidence_needed.
+- On at least one ambiguous scenario, C abstains with 2 to 3 distinct hypotheses, all inside the scenario's consistent_set, ranked, each with supporting eids, and a non-empty additional_evidence_needed.
  
 ## Check 4: Fair, reproducible evaluation
 - B and C read identical incident data (same run folder hash, same telemetry window) and the same topology file; both use the same model and output schema.

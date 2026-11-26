@@ -17,9 +17,11 @@
   }
  ],
  "distinguishing_evidence": [
-  "payments p95_latency_ms onset (10:00:30) precedes the first orders timeout (10:00:38)",
-  "payments spans are slow but status ok (no errors), unlike a crash or error fault",
-  "db and inventory latency stay flat, so the slowdown starts at payments"
+  "M:payments:p95_latency_ms:26 jumps to 812 ms at 10:00:30 while M:payments:pool_in_use:28 is still at baseline (3 of M:payments:pool_size:10); the pool saturates only at M:payments:pool_in_use:37 (10:00:45): saturation follows the latency, so latency_injection, not resource_exhaustion",
+  "M:payments:pool_size:10 is the normal 10 and the pool is idle at M:payments:pool_in_use:19 and M:payments:pool_in_use:28 before saturating: no undersized or misconfigured pool, so not bad_config_value",
+  "S:s17 and S:s23 are slow (990 ms, 1120 ms) but status ok, and M:payments:error_rate:27 and M:payments:error_rate:46 stay at 0.0-0.003: payments is slow, not failing, so not error_injection",
+  "L:payments:8 and L:payments:20 show payments still serving slow charges from 10:00:33 to 10:00:58 and S:s35 completes ok: the process stays up, so not process_crash",
+  "M:db:p95_latency_ms:30 and M:inventory:p95_latency_ms:29 stay flat while payments slows, and L:orders:10 (first orders timeout, 10:00:38) comes after the payments onset: the fault starts at payments"
  ],
  "expected_evidence": [
   "payments p95_latency_ms rises before orders timeouts",
@@ -33,6 +35,9 @@
  },
  "params": {
   "latency_ms": 800
+ },
+ "evaluator_only": {
+  "canary": "CANARY-GT-38c82734"
  },
  "note": "Plumbing fixture, not benchmark data. Mid-chain (payments) latency cascade; gateway has the most error logs but is not the cause."
 }

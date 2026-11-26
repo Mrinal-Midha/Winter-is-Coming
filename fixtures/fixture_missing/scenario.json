@@ -26,5 +26,8 @@
  "params": {
   "latency_ms": 800
  },
+ "evaluator_only": {
+  "canary": "CANARY-GT-fdce2c18"
+ },
  "note": "Plumbing fixture, not benchmark data. Mimics the insufficient-evidence pattern P8: same incident as fixture_cascade with all payments telemetry removed; correct behaviour = abstain."
 }
