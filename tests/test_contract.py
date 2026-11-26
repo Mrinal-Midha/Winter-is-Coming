@@ -1325,6 +1325,79 @@ def test_ambiguous_hypothesis_rule_is_consistent_across_docs():
     assert "at least 2 and at most 3 hypotheses" in (REPO / "docs" / "SCORING_SPEC.md").read_text(encoding="utf-8")
 
 
+# ---------------------------------------------------------------- tests: split composition (CONVENTIONS)
+
+SPLIT_MINIMUMS = {"dev": {"diagnosable": 1, "insufficient": 1, "ambiguous": 1},
+                  "test": {"insufficient": 2, "ambiguous": 2}}
+_GROUND_TRUTH_KEYS = ("pattern", "initiating_component", "mechanism", "affected_services", "params", "timing")
+
+
+def _benchmark_scenarios() -> list[dict]:
+    d = REPO / "scenarios"
+    found = [_load(p) for p in sorted(d.glob("*.json"))] if d.is_dir() else []
+    return [s for s in found if s.get("split") in BENCHMARK_SPLITS]
+
+
+def split_composition_errors(scenarios: list[dict], split: str) -> list[str]:
+    counts: dict[str, int] = {}
+    for s in scenarios:
+        if s.get("split") == split:
+            counts[s.get("diagnosability")] = counts.get(s.get("diagnosability"), 0) + 1
+    return [f"{split} split has {counts.get(cls, 0)} {cls} scenario(s); needs at least {n}"
+            for cls, n in SPLIT_MINIMUMS[split].items() if counts.get(cls, 0) < n]
+
+
+def cross_split_duplicates(scenarios: list[dict]) -> list[str]:
+    """No scenario may be in both splits: a dev and a test scenario must not share the same ground truth."""
+    key = lambda s: json.dumps({k: s.get(k) for k in _GROUND_TRUTH_KEYS}, sort_keys=True)
+    dev = {key(s): s.get("scenario_id") for s in scenarios if s.get("split") == "dev"}
+    return [f"{s.get('scenario_id')} (test) duplicates {dev[key(s)]} (dev)"
+            for s in scenarios if s.get("split") == "test" and key(s) in dev]
+
+
+def _gate_split_minimums():
+    n = len(_benchmark_scenarios())
+    if n < MIX_CHECK_MIN_SCENARIOS:
+        pytest.skip(f"only {n} benchmark scenarios; split minimums are enforced from {MIX_CHECK_MIN_SCENARIOS} "
+                    f"so scenarios can be added incrementally")
+
+
+def test_dev_split_has_insufficient_and_ambiguous():
+    _gate_split_minimums()
+    errs = split_composition_errors(_benchmark_scenarios(), "dev")
+    assert not errs, "\n".join(errs)
+
+
+def test_test_split_has_its_own_insufficient_and_ambiguous():
+    _gate_split_minimums()
+    errs = split_composition_errors(_benchmark_scenarios(), "test")
+    assert not errs, "\n".join(errs)
+
+
+def test_no_scenario_in_both_splits():
+    errs = cross_split_duplicates(_benchmark_scenarios())
+    assert not errs, "\n".join(errs)
+
+
+def test_split_composition_checks_catch_violations():
+    sc = lambda sid, split, cls, comp="payments", mech="latency_injection": {
+        "scenario_id": sid, "split": split, "diagnosability": cls, "pattern": "P2" if split == "dev" else "P8",
+        "initiating_component": comp, "mechanism": mech, "affected_services": [], "params": {}, "timing": {}}
+    only_diag = [sc("S01", "dev", "diagnosable"), sc("S02", "test", "diagnosable")]
+    dev_msgs = "\n".join(split_composition_errors(only_diag, "dev"))
+    assert "0 insufficient" in dev_msgs and "0 ambiguous" in dev_msgs
+    test_msgs = "\n".join(split_composition_errors(only_diag + [sc("S03", "test", "insufficient")], "test"))
+    assert "1 insufficient" in test_msgs and "needs at least 2" in test_msgs
+    full = [sc("S01", "dev", "diagnosable"), sc("S02", "dev", "insufficient"), sc("S03", "dev", "ambiguous"),
+            sc("S04", "test", "insufficient"), sc("S05", "test", "insufficient"),
+            sc("S06", "test", "ambiguous"), sc("S07", "test", "ambiguous")]
+    assert split_composition_errors(full, "dev") == [] and split_composition_errors(full, "test") == []
+    copy = {**sc("S01", "dev", "diagnosable"), "pattern": "P2"}
+    dupe = [sc("S01", "dev", "diagnosable"), {**copy, "scenario_id": "S99", "split": "test"}]
+    assert cross_split_duplicates(dupe) == ["S99 (test) duplicates S01 (dev)"]
+    assert cross_split_duplicates(full) == []
+
+
 # ---------------------------------------------------------------- CLI
 
 def main(argv: list[str]) -> int:
