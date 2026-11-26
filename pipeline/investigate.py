@@ -11,7 +11,6 @@ cannot override them:
 from __future__ import annotations
 
 import hashlib
-import importlib.util
 import json
 import time
 import uuid
@@ -19,8 +18,9 @@ from pathlib import Path
 
 from .bundle import build_bundle, bundle_eids, estimate_tokens
 from .collector import load_run, telemetry_dir, TELEMETRY_FILES
-from .config import MECHANISMS, REPO, Settings, load_topology
+from .config import MECHANISMS, Settings, load_topology
 from .gemini import GeminiClient, LLMError, LLMResult
+from .mock_client import MockClient
 from .graph import build_graph
 from .onset import analyze
 from .prompt import PROMPT_VERSION, SYSTEM, initial_contents, prompt_hash, repair_contents, response_schema
@@ -58,16 +58,27 @@ def _dedupe(xs):
     return out
 
 
-def _schema_errors(diag: dict) -> list[str]:
-    """Self-check against the shared contract validator in tests/test_contract.py (if importable)."""
-    path = REPO / "tests" / "test_contract.py"
-    try:
-        spec = importlib.util.spec_from_file_location("_contract", path)
-        mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
-        return mod.validate_diagnosis(diag)
-    except Exception as e:      # pragma: no cover - validator unavailable
-        return [f"contract validator unavailable: {e}"]
+def schema_errors(diag: dict, services: list[str]) -> list[str]:
+    """Light self-check of the CONTRACT 2.4 shape. Deliberately self-contained: the investigator must not
+    import the test module, because that module reads scenario (ground-truth) files on import (CONTRACT 2.7).
+    The full validator in tests/test_contract.py checks every output in the test suite and in eval."""
+    e = []
+    if list(diag) != DIAGNOSIS_KEYS:
+        e.append(f"keys differ from the contract: {list(diag)}")
+    if not isinstance(diag.get("abstain"), bool):
+        e.append("abstain must be a boolean")
+    if diag.get("abstain") is False and (diag.get("root_cause_component") not in services
+                                         or diag.get("mechanism") not in MECHANISMS):
+        e.append("abstain=false needs a known component and mechanism")
+    if diag.get("abstain") is True and not diag.get("abstain_reason"):
+        e.append("abstain=true needs an abstain_reason")
+    if len(diag.get("hypotheses") or []) > 3:
+        e.append("more than 3 hypotheses")
+    if (diag.get("proposed_action") or {}).get("requires_approval") is not True:
+        e.append("proposed_action.requires_approval must be true")
+    if (diag.get("human_review") or {}).get("state") not in ("pending", "confirmed", "corrected", "rejected"):
+        e.append("bad human_review.state")
+    return e
 
 
 def finalize(out: dict | None, violations: list[Violation], gate, an, g, cands, params: dict,
@@ -190,9 +201,34 @@ def finalize(out: dict | None, violations: list[Violation], gate, an, g, cands, 
     return core, report
 
 
+def client_label(client) -> str:
+    """"gemini" only for the real client; anything else (mock, test fakes) is "mock" (CONTRACT 2.8)."""
+    return "gemini" if isinstance(client, GeminiClient) else "mock"
+
+
+def make_client(s: Settings):
+    if s.client == "gemini":
+        return GeminiClient(s)
+    if s.client == "mock":
+        return MockClient(max_http_retries=s.max_http_retries)
+    raise ValueError(f"PIPELINE_CLIENT must be 'gemini' or 'mock', got {s.client!r}")
+
+
+def _log_prompt(prompt_log_dir, incident_id: str, call_index: int, system: str, contents: list, schema: dict):
+    """CONTRACT 2.7 prompt log: results/prompt_log/<incident_id>/C-<call_index>.json"""
+    if not prompt_log_dir:
+        return
+    text = json.dumps({"system": system, "contents": contents, "response_schema": schema}, ensure_ascii=False)
+    d = Path(prompt_log_dir) / incident_id
+    d.mkdir(parents=True, exist_ok=True)
+    rec = {"incident_id": incident_id, "method": "C", "call_index": call_index,
+           "sha256": hashlib.sha256(text.encode("utf-8")).hexdigest(), "text": text}
+    (d / f"C-{call_index}.json").write_text(json.dumps(rec, ensure_ascii=False), encoding="utf-8")
+
+
 def investigate(run_dir, settings: Settings | None = None, client=None, alert: dict | None = None,
                 window: tuple[float, float] | None = None, run_id: str | None = None,
-                investigation_id: str | None = None) -> dict:
+                investigation_id: str | None = None, prompt_log_dir=None) -> dict:
     s = settings or Settings.load()
     t_wall = time.monotonic()
     run_dir = Path(run_dir)
@@ -210,7 +246,8 @@ def investigate(run_dir, settings: Settings | None = None, client=None, alert: d
     services = list(g.services)
     schema = response_schema(services)
 
-    client = client or GeminiClient(s)
+    client = client or make_client(s)
+    label = client_label(client)
     calls: list[dict] = []
     results: list[LLMResult] = []
     out, final_v, first_v, failure = None, [], [], None
@@ -221,6 +258,7 @@ def investigate(run_dir, settings: Settings | None = None, client=None, alert: d
             budget_hit = True
             break
         kind = "diagnose" if attempt == 0 else "repair"
+        _log_prompt(prompt_log_dir, incident_id, len(calls) + 1, SYSTEM, contents, schema)
         try:
             res = client.generate(SYSTEM, contents, schema)
         except LLMError as e:
@@ -247,7 +285,7 @@ def investigate(run_dir, settings: Settings | None = None, client=None, alert: d
     in_tok = sum(r.input_tokens for r in results)
     out_tok = sum(r.output_tokens for r in results)
     usage = {
-        "model": s.model,
+        "model": s.model if label == "gemini" else "mock",
         "calls": len(calls),
         "input_tokens": in_tok,
         "output_tokens": out_tok,
@@ -268,6 +306,7 @@ def investigate(run_dir, settings: Settings | None = None, client=None, alert: d
         "id": investigation_id or uuid.uuid4().hex[:12],
         "run_id": run_id,
         "incident_id": incident_id,
+        "client": label,                 # "gemini" or "mock"; mock results never go into reported metrics
         "status": status,
         "created_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "alert": alert,
@@ -296,9 +335,10 @@ def investigate(run_dir, settings: Settings | None = None, client=None, alert: d
         "cache_hits": sum(1 for r in results if r.cached),
         "prompt": {"version": PROMPT_VERSION, "sha256": prompt_hash()},
         "settings": s.public(),
-        "actions": [{"aid": "a1", **diagnosis["proposed_action"], "status": "proposed", "executed": False}],
+        "actions": ([{"aid": "a1", **diagnosis["proposed_action"], "status": "proposed", "executed": False}]
+                    if diagnosis["proposed_action"]["dry_run_command"].strip() else []),
         "decisions": [],
         "wall_s": round(time.monotonic() - t_wall, 3),
     }
-    rec["schema_errors"] = _schema_errors(diagnosis)
+    rec["schema_errors"] = schema_errors(diagnosis, services)
     return rec

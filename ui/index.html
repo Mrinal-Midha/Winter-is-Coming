@@ -79,12 +79,14 @@ function render(rec) {
   const d = rec.diagnosis;
   if (!d) { $("#out").innerHTML = `<div class="banner failed">Failed: ${esc(JSON.stringify(rec.failure))}</div>`; return; }
   const m = recordMap(rec), u = d.usage, b = rec.bundle_stats || {};
-  const head = rec.status === "failed"
+  const mockBanner = rec.client === "mock"
+    ? `<div class="banner failed"><b>MOCK CLIENT</b>: canned answer for plumbing tests, not a model result. Never use in metrics.</div>` : "";
+  const head = mockBanner + (rec.status === "failed"
     ? `<div class="banner failed"><b>Failed</b>: ${esc(d.abstain_reason)}</div>`
     : d.abstain
       ? `<div class="banner abstain"><b>Abstained</b> (confidence ${d.confidence}): ${esc(d.abstain_reason)}</div>`
       : `<div class="banner answer"><b>Hypothesis</b>: <b>${esc(d.root_cause_component)}</b> / <b>${esc(d.mechanism)}</b>
-           confidence ${d.confidence}; affected: ${esc(d.affected_components.join(", ") || "none")}</div>`;
+           confidence ${d.confidence}; affected: ${esc(d.affected_components.join(", ") || "none")}</div>`);
   const hyps = d.hypotheses.map((h, i) => `<tr><td>${i + 1}</td><td>${esc(h.component)}<br>${esc(h.mechanism)}</td>
       <td>${h.likelihood}</td><td>${esc(h.rationale)}</td><td>${eidList(h.supporting_eids, m)}</td><td>${eidList(h.contradicting_eids, m)}</td></tr>`).join("");
   const ev = d.evidence.map(e => `<tr><td><code>${esc(e.eid)}</code></td><td>${esc(e.claim)}</td><td class="muted">${esc(m[e.eid] || "")}</td></tr>`).join("");
@@ -108,14 +110,14 @@ function render(rec) {
   <h2>Verifier</h2>
   <p>First pass: ${viol ? `<ul>${viol}</ul>` : "no problems"}; repaired: ${rec.verifier?.repaired}; gates fired: ${esc((rec.verifier?.gates_fired || []).join(", ") || "none")}</p>
   <h2>Proposed action (dry run, needs approval)</h2>
-  <table><tr><th>id</th><th>action</th><th>status</th><th></th></tr>${acts}</table>
+  <table><tr><th>id</th><th>action</th><th>status</th><th></th></tr>${acts || "<tr><td colspan=4>no action proposed</td></tr>"}</table>
   <h2>Human review</h2>
   <p>State: <b>${esc(d.human_review.state)}</b> ${d.human_review.reviewer ? "by " + esc(d.human_review.reviewer) : ""}</p>
   <label>Reviewer <input id="who" size="12"></label> <label>Note <input id="note" size="30"></label><br>
   <label>Correction: component <input id="ccomp" size="10"></label><label>mechanism <input id="cmech" size="18"></label><br>
   <button onclick="review('confirm')">Confirm</button><button onclick="review('correct')">Correct</button><button onclick="review('reject')">Reject</button>
   <h2>Usage</h2>
-  <p class="muted">model ${esc(u.model)} · calls ${u.calls}/${u.call_cap} · tokens in ${u.input_tokens} / out ${u.output_tokens}
+  <p class="muted">client ${esc(rec.client)} · model ${esc(u.model)} · calls ${u.calls}/${u.call_cap} · tokens in ${u.input_tokens} / out ${u.output_tokens}
    · latency ${u.latency_s}s · HTTP retries ${u.http_retries} · cache hits ${rec.cache_hits} · bundle ≈${b.tokens_est} tokens (${b.eids} eids)</p>`;
 }
 

@@ -67,6 +67,7 @@ def _env(name: str, default=None):
 
 @dataclass
 class Settings:
+    client: str = "gemini"              # "gemini" (real) or "mock" (deterministic, never in metrics)
     model: str = ""
     api_key: str | None = field(default=None, repr=False)   # never printed, logged or cached
     price_input_per_1m: float = 0.0
@@ -89,6 +90,7 @@ class Settings:
     @classmethod
     def load(cls, **overrides) -> "Settings":
         s = cls(
+            client=str(_env("PIPELINE_CLIENT", "gemini")).strip().lower(),
             model=_env("GEMINI_MODEL", ""),
             api_key=_env("GEMINI_API_KEY"),
             price_input_per_1m=float(_env("PRICE_INPUT_PER_1M_TOKENS", 0.0)),
@@ -107,7 +109,7 @@ class Settings:
 
     def public(self) -> dict:
         """Everything except the key (safe to log / store in a manifest)."""
-        return {"model": self.model, "price_input_per_1m": self.price_input_per_1m,
+        return {"client": self.client, "model": self.model, "price_input_per_1m": self.price_input_per_1m,
                 "price_output_per_1m": self.price_output_per_1m, "max_calls": self.max_calls,
                 "max_http_retries": self.max_http_retries,
                 "request_timeout_s": self.request_timeout_s, "temperature": self.temperature,

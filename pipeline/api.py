@@ -9,6 +9,7 @@ Investigation is read-only. Proposed actions are dry runs: approving one records
 NOTHING in this service executes an action. Every decision is appended to .pipeline/decisions.jsonl.
 
 Run:  python -m uvicorn pipeline.api:app --port 8000      then open http://127.0.0.1:8000/
+      set PIPELINE_CLIENT=mock to use the deterministic mock client (no API key; results labelled "mock").
 """
 from __future__ import annotations
 
@@ -140,14 +141,15 @@ def create_app(store: Store | None = None, settings_factory=Settings.load, clien
 
     @app.get("/investigations")
     def investigations():
-        return [{"id": r["id"], "run_id": r.get("run_id"), "status": r["status"], "created_at": r.get("created_at")}
+        return [{"id": r["id"], "run_id": r.get("run_id"), "client": r.get("client"), "status": r["status"],
+                 "created_at": r.get("created_at")}
                 for r in sorted(app.state.store.items.values(), key=lambda r: r.get("created_at", ""), reverse=True)]
 
     @app.post("/investigate", status_code=202)
     def start(req: InvestigateRequest, bg: BackgroundTasks):
         run_dir = resolve_run(req.run)
         iid = uuid.uuid4().hex[:12]
-        stub = {"id": iid, "run_id": run_dir.name, "status": "running", "alert": req.alert,
+        stub = {"id": iid, "run_id": run_dir.name, "client": None, "status": "running", "alert": req.alert,
                 "created_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "decisions": [], "actions": []}
         app.state.store.save(stub)
         if req.sync:

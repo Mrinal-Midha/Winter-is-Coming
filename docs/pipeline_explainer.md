@@ -143,6 +143,8 @@ Abstaining is never scored as a correct diagnosis. The report always includes an
 - **Budget.** At most 4 Gemini calls per incident (configurable), counting repair retries; in practice it is 1, or 2 with a repair. Tokens, calls, latency, HTTP retries and cost (prices come from config) are reported in `usage`.
 - **Robustness.** Temporary API errors (429, 5xx, timeouts) get bounded retries with exponential backoff. After that the investigation is marked `failed` with the exact error. There is no silent fallback to a different model.
 - **Reproducibility.** Answers are cached on disk, keyed by a hash of the prompt. Re-running from the cache gives identical output, including the original token counts.
+- **Isolation.** The pipeline opens only the telemetry folder it is given, `docs/topology.json` and `env/.env`. It never reads scenario (ground-truth) files, not even indirectly; a test watches every file it opens. Every prompt can be stored in `results/prompt_log/` (`--prompt-log`) so a reviewer can audit exactly what the model saw.
+- **Mock client.** `pipeline/mock_client.py` has the same `generate` interface as the real Gemini client. It returns canned answers and can simulate HTTP 429/503, invalid JSON and invented eids, so every stage is tested without an API key. Every result records `"client": "gemini"` or `"client": "mock"`, and mock results never count in reported metrics.
 
 ## Settings you can name in a defence
 

@@ -21,7 +21,8 @@ from pipeline.collector import load_run, redact_text
 from pipeline.config import Settings, load_topology
 from pipeline.gemini import GeminiClient, LLMError, LLMResult
 from pipeline.graph import build_graph
-from pipeline.investigate import investigate
+from pipeline.investigate import client_label, investigate
+from pipeline.mock_client import MockClient
 from pipeline.onset import analyze
 from pipeline.ranking import error_count_ranking, missing_data_gate, rank_candidates
 from pipeline.verifier import check_citations
@@ -50,18 +51,9 @@ def stages(run_dir):
     return s, tel, g, an, c, missing_data_gate(c, an, g)
 
 
-class FakeLLM:
-    """Returns canned outputs in order and records every prompt it was sent."""
-    def __init__(self, *outputs):
-        self.outputs = list(outputs)
-        self.prompts = []
-
-    def generate(self, system, contents, schema):
-        self.prompts.append({"system": system, "contents": contents})
-        out = self.outputs.pop(0)
-        text = out if isinstance(out, str) else json.dumps(out)
-        return LLMResult(text=text, model="fake", input_tokens=1000, output_tokens=200, thoughts_tokens=50,
-                         latency_s=0.5, http_attempts=1, finish_reason="STOP")
+def FakeLLM(*outputs):
+    """The deterministic mock client (pipeline.mock_client) scripted with exact outputs."""
+    return MockClient([{"output": o} for o in outputs])
 
 
 def cascade_answer(**over) -> dict:
@@ -180,7 +172,7 @@ def test_diagnosis_on_cascade_is_valid_and_correct_with_good_answer():
     d = rec["diagnosis"]
     assert validate_diagnosis(d) == [] and rec["schema_errors"] == []
     assert (d["abstain"], d["root_cause_component"], d["mechanism"]) == (False, "payments", "latency_injection")
-    assert d["usage"]["calls"] == 1 and d["usage"]["input_tokens"] == 1000
+    assert d["usage"]["calls"] == 1 and d["usage"]["input_tokens"] > 0 and rec["client"] == "mock"
     assert rec["verifier"]["consistency"] == []
     assert d["proposed_action"]["requires_approval"] is True
 
@@ -190,8 +182,8 @@ def test_prompt_never_contains_ground_truth_or_run_id():
     investigate(CASCADE, settings=settings(), client=llm, run_id="S01-7")
     # The user content (the bundle) must be clean. The system prompt legitimately names the mechanism enum
     # (e.g. latency_injection) because the output schema requires it; it contains no run or scenario data.
-    text = json.dumps([p["contents"] for p in llm.prompts]).lower()
-    assert "fixture" not in llm.prompts[0]["system"].lower() and "s01" not in llm.prompts[0]["system"].lower()
+    text = json.dumps([p["contents"] for p in llm.calls]).lower()
+    assert "fixture" not in llm.calls[0]["system"].lower() and "s01" not in llm.calls[0]["system"].lower()
     scenario = json.loads((CASCADE / "scenario.json").read_text())
     for needle in ["fixture_cascade", "s01-7", scenario["scenario_id"].lower(), "scenario", "inject",
                    "initiating_component", "consistent_set", "distinguishing_evidence", "expected_evidence"]:
@@ -226,13 +218,13 @@ def test_call_cap_includes_repair_retry():
     llm = FakeLLM(bad, bad)
     rec = investigate(CASCADE, settings=settings(max_calls=1), client=llm)
     assert rec["diagnosis"]["usage"]["calls"] == 1 and rec["budget_cap_hit"]
-    assert len(llm.prompts) == 1
+    assert len(llm.calls) == 1
 
 
 def test_unparsable_output_gets_one_repair_then_abstains():
     llm = FakeLLM("not json", "still not json")
     rec = investigate(CASCADE, settings=settings(), client=llm)
-    assert len(llm.prompts) == 2
+    assert len(llm.calls) == 2
     assert rec["diagnosis"]["abstain"] and validate_diagnosis(rec["diagnosis"]) == []
 
 
@@ -348,3 +340,103 @@ def test_consistency_flags_root_whose_onset_is_after_an_affected_service():
     an.services["orders"].onset_t = an.services["gateway"].onset_t + 5
     assert "onset_after_affected" in {v.kind for v in check_consistency("orders", ["gateway"], an, g)}
     assert "root_without_anomaly" in {v.kind for v in check_consistency("db", [], an, g)}
+
+
+# ------------------------------------------------------------------ mock client (CONTRACT 2.8) and isolation (2.7)
+
+def test_mock_ok_is_deterministic_and_labelled_mock():
+    a = investigate(CASCADE, settings=settings(), client=MockClient())
+    b = investigate(CASCADE, settings=settings(), client=MockClient())
+    assert a["client"] == "mock" and a["diagnosis"]["usage"]["model"] == "mock"
+    assert json.dumps(a["diagnosis"]) == json.dumps(b["diagnosis"])
+    assert a["diagnosis"]["root_cause_component"] == "payments" and validate_diagnosis(a["diagnosis"]) == []
+
+
+@pytest.mark.parametrize("step,status", [("429", 429), ("503", 503)])
+def test_mock_simulated_http_failures_give_clear_failure_state(step, status):
+    rec = investigate(CASCADE, settings=settings(), client=MockClient([step]))
+    assert rec["status"] == "failed" and rec["failure"]["status"] == status
+    assert rec["failure"]["kind"] == "retries_exhausted" and rec["diagnosis"]["usage"]["http_retries"] == 4
+    assert rec["diagnosis"]["abstain"] and validate_diagnosis(rec["diagnosis"]) == []
+
+
+def test_mock_transient_503_then_ok_reports_retries():
+    rec = investigate(CASCADE, settings=settings(), client=MockClient(["503_then_ok"]))
+    assert rec["status"] == "completed" and rec["diagnosis"]["usage"]["http_retries"] == 2
+    assert rec["llm_calls"][0]["retry_log"][0]["status"] == 503
+
+
+def test_mock_invalid_json_is_repaired():
+    rec = investigate(CASCADE, settings=settings(), client=MockClient(["invalid_json", "ok"]))
+    assert [v["kind"] for v in rec["verifier"]["first_pass"]] == ["unparsable_output"]
+    assert rec["verifier"]["final"] == [] and rec["diagnosis"]["usage"]["calls"] == 2
+    assert rec["diagnosis"]["root_cause_component"] == "payments"
+
+
+def test_mock_invented_eids_are_caught_then_repaired():
+    rec = investigate(CASCADE, settings=settings(), client=MockClient(["invented_eids", "ok"]))
+    flagged = {v["eid"] for v in rec["verifier"]["first_pass"] if v["kind"] == "unresolved_eid"}
+    assert {"L:payments:99999", "M:nosuch:p95_latency_ms:1"} <= flagged
+    assert rec["verifier"]["final"] == [] and diagnosis_eid_violations(rec["diagnosis"], CASCADE) == []
+
+
+def test_mock_on_missing_abstains():
+    d = investigate(MISSING, settings=settings(), client=MockClient())["diagnosis"]
+    assert d["abstain"] and "payments" in d["abstain_reason"]
+
+
+def test_client_label_is_gemini_only_for_the_real_client(tmp_path):
+    assert client_label(GeminiClient(settings(tmp_path, api_key="k"))) == "gemini"
+    assert client_label(MockClient()) == "mock"
+    assert client_label(object()) == "mock"            # anything that is not the real client counts as mock
+
+
+def test_cli_result_file_records_client(tmp_path):
+    from pipeline.cli import main
+    out = tmp_path / "result.json"
+    assert main([str(CASCADE), "--mock-script", "ok", "--out", str(out), "--no-cache"]) == 0
+    res = json.loads(out.read_text())
+    assert res["client"] == "mock" and "diagnosis" in res and validate_diagnosis(res["diagnosis"]) == []
+
+
+def test_prompt_log_matches_contract_format(tmp_path):
+    rec = investigate(CASCADE, settings=settings(), client=MockClient(["invalid_json", "ok"]),
+                      prompt_log_dir=tmp_path / "prompt_log")
+    files = sorted((tmp_path / "prompt_log" / rec["incident_id"]).glob("*.json"))
+    assert [f.name for f in files] == ["C-1.json", "C-2.json"]
+    import hashlib
+    for f in files:
+        r = json.loads(f.read_text(encoding="utf-8"))
+        assert set(r) == {"incident_id", "method", "call_index", "sha256", "text"} and r["method"] == "C"
+        assert r["sha256"] == hashlib.sha256(r["text"].encode("utf-8")).hexdigest()
+        assert "fixture_cascade" not in r["text"] and "scenario" not in r["text"].lower()
+
+
+def test_investigator_reads_only_the_staged_folder_topology_and_config(tmp_path, monkeypatch):
+    """CONTRACT 2.7: stage telemetry in an opaque folder; the pipeline may open nothing else except
+    docs/topology.json and configuration (env/.env)."""
+    import builtins
+    import io
+    import shutil
+    staged = tmp_path / "inc-3f9a"
+    shutil.copytree(CASCADE / "telemetry", staged / "telemetry")
+    s = settings()
+    opened = []
+    real_open, real_io_open = builtins.open, io.open
+
+    def spy(f, *a, **k):
+        opened.append(str(f))
+        return real_open(f, *a, **k)
+
+    def spy_io(f, *a, **k):
+        opened.append(str(f))
+        return real_io_open(f, *a, **k)
+    monkeypatch.setattr(builtins, "open", spy)
+    monkeypatch.setattr(io, "open", spy_io)
+    rec = investigate(staged, settings=s, client=MockClient())
+    monkeypatch.undo()
+    allowed = (str(staged), str(Path(s.topology_path)), str(REPO / "env" / ".env"))
+    bad = [p for p in opened if not p.startswith(allowed)]
+    assert not bad, bad
+    assert any(p.endswith("logs.jsonl") for p in opened)      # the spy really saw the reads
+    assert rec["run_id"] == "inc-3f9a" and rec["diagnosis"]["root_cause_component"] == "payments"
