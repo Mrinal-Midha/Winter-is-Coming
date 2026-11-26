@@ -125,7 +125,15 @@ def git_dirty() -> bool:
     """True if tracked files have uncommitted changes, ignoring the append-only audit logs (they change on
     every run by design)."""
     lines = git("status", "--porcelain", "--untracked-files=no").splitlines()
-    return any(line[3:].strip() not in APPEND_ONLY_LOGS for line in lines if line.strip())
+    return any(changed_path(line) not in APPEND_ONLY_LOGS for line in lines if line.strip())
+
+
+def changed_path(porcelain_line: str) -> str:
+    """Path from one `git status --porcelain` line. Robust to the leading status space having been stripped
+    (git() strips its output, which used to cut the first character of the first path)."""
+    parts = porcelain_line.strip().split(None, 1)
+    path = parts[1] if len(parts) == 2 else parts[0]
+    return path.split(" -> ")[-1].strip().strip('"')
 
 
 def now_iso() -> str:

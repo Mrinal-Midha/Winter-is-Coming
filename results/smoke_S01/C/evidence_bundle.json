@@ -1,0 +1,538 @@
+{
+ "incident": {
+  "id": "inc-ebbe9277ef",
+  "window": {
+   "start": "2026-11-26T19:39:22.993Z",
+   "end": "2026-11-26T19:40:22.487Z"
+  },
+  "baseline_until": "19:39:37.866",
+  "alert": null
+ },
+ "topology": {
+  "edges": [
+   "gateway -> orders",
+   "orders -> payments",
+   "orders -> inventory",
+   "payments -> db",
+   "inventory -> db"
+  ],
+  "direction": "A -> B means A calls B; B is DOWNSTREAM of A. Faults spread UPSTREAM to callers."
+ },
+ "data_coverage": {
+  "services_with_no_telemetry": [],
+  "services_without_spans": [],
+  "silent_services": {},
+  "orphan_spans": [
+   {
+    "eid": "S:b0a73bc111e5",
+    "service": "inventory",
+    "likely_parent_services": [
+     "orders"
+    ]
+   },
+   {
+    "eid": "S:1bea3401e9d2",
+    "service": "payments",
+    "likely_parent_services": [
+     "orders"
+    ]
+   }
+  ],
+  "orphan_span_count": 2,
+  "metric_series_without_baseline": [],
+  "deterministic_missing_data_check": "no critical telemetry gap found"
+ },
+ "first_anomaly_per_service": [
+  {
+   "service": "gateway",
+   "first_anomaly": "19:39:43.679",
+   "signal": "span",
+   "eid": "S:d433dee46e7e",
+   "by_signal": {
+    "metric": "19:39:45.000 M:gateway:p95_latency_ms:134 p95_latency_ms 82.4157 -> 1332.52",
+    "span": "19:39:43.679 S:d433dee46e7e status=timeout",
+    "log": "19:39:46.693 L:gateway:46 new ERROR x24: call to orders failed: timeout calling orders after 3014ms"
+   }
+  },
+  {
+   "service": "orders",
+   "first_anomaly": "19:39:43.682",
+   "signal": "span",
+   "eid": "S:c43f8e950e1a",
+   "by_signal": {
+    "metric": "19:39:45.000 M:orders:p95_latency_ms:146 p95_latency_ms 72.5693 -> 1329.52",
+    "span": "19:39:43.682 S:c43f8e950e1a status=timeout",
+    "log": "19:39:45.207 L:orders:44 new WARN x25: retrying call to payments: timeout calling payments after 1510ms"
+   }
+  },
+  {
+   "service": "payments",
+   "first_anomaly": "19:39:43.700",
+   "signal": "span",
+   "eid": "S:b4e96e704e6e",
+   "by_signal": {
+    "metric": "19:39:45.000 M:payments:p95_latency_ms:151 p95_latency_ms 27.0413 -> 1304.14",
+    "span": "19:39:43.700 S:b4e96e704e6e slow 1778.9ms vs baseline median 19.65ms",
+    "log": "19:39:52.792 L:payments:66 new ERROR x1: unhandled error while processing charge"
+   }
+  },
+  {
+   "service": "inventory",
+   "first_anomaly": "19:39:56.521",
+   "signal": "span",
+   "eid": "S:5037cd96cedd",
+   "by_signal": {
+    "span": "19:39:56.521 S:5037cd96cedd status=error",
+    "log": "19:39:56.521 L:inventory:83 new ERROR x1: unhandled error while processing get_stock"
+   }
+  },
+  {
+   "service": "db",
+   "first_anomaly": "19:40:06.971",
+   "signal": "span",
+   "eid": "S:79dcf103b85b",
+   "by_signal": {
+    "span": "19:40:06.971 S:79dcf103b85b slow 576.9ms vs baseline median 12.35ms",
+    "log": "19:40:07.548 L:db:117 new WARN x1: slow query: UPDATE stock took 571ms"
+   }
+  }
+ ],
+ "services_without_anomaly": [],
+ "time_aware_ranking": [
+  {
+   "rank": 1,
+   "service": "payments",
+   "first_anomaly": "19:39:43.700",
+   "reason": "first anomaly 19:39:43.700 (span); call depth 2; no anomalous downstream dependency started before it; callers that degraded at/after it: gateway, orders"
+  },
+  {
+   "rank": 2,
+   "service": "inventory",
+   "first_anomaly": "19:39:56.521",
+   "reason": "first anomaly 19:39:56.521 (span); call depth 2; no anomalous downstream dependency started before it; callers that degraded BEFORE it: gateway, orders"
+  },
+  {
+   "rank": 3,
+   "service": "db",
+   "first_anomaly": "19:40:06.971",
+   "reason": "first anomaly 19:40:06.971 (span); call depth 3; no anomalous downstream dependency started before it; callers that degraded BEFORE it: gateway, inventory, orders, payments"
+  }
+ ],
+ "onset_tolerance_s": 5.0,
+ "error_span_chains": [
+  [
+   {
+    "eid": "S:d433dee46e7e",
+    "depth": 0,
+    "service": "gateway",
+    "operation": "POST /api/checkout",
+    "duration_ms": 3014.1,
+    "status": "timeout"
+   },
+   {
+    "eid": "S:c43f8e950e1a",
+    "depth": 1,
+    "service": "orders",
+    "operation": "create_order",
+    "duration_ms": 3081.8,
+    "status": "timeout"
+   },
+   {
+    "eid": "S:a4be801f0952",
+    "depth": 2,
+    "service": "inventory",
+    "operation": "reserve",
+    "duration_ms": 11.0,
+    "status": "ok"
+   },
+   {
+    "eid": "S:07e3de366387",
+    "depth": 3,
+    "service": "db",
+    "operation": "UPDATE stock",
+    "duration_ms": 7.0,
+    "status": "ok"
+   },
+   {
+    "eid": "S:b4e96e704e6e",
+    "depth": 2,
+    "service": "payments",
+    "operation": "charge",
+    "duration_ms": 1778.9,
+    "status": "ok"
+   },
+   {
+    "eid": "S:fd8053f5ad80",
+    "depth": 2,
+    "service": "payments",
+    "operation": "charge",
+    "duration_ms": 1570.5,
+    "status": "ok"
+   },
+   {
+    "eid": "S:6e5ef6012b76",
+    "depth": 3,
+    "service": "db",
+    "operation": "INSERT charge",
+    "duration_ms": 12.0,
+    "status": "ok"
+   },
+   {
+    "eid": "S:8a090a40a459",
+    "depth": 3,
+    "service": "db",
+    "operation": "INSERT charge",
+    "duration_ms": 14.0,
+    "status": "ok"
+   }
+  ],
+  [
+   {
+    "eid": "S:9631cd46c616",
+    "depth": 0,
+    "service": "gateway",
+    "operation": "POST /api/checkout",
+    "duration_ms": 3006.2,
+    "status": "timeout"
+   },
+   {
+    "eid": "S:f1adc58e1e07",
+    "depth": 1,
+    "service": "orders",
+    "operation": "create_order",
+    "duration_ms": 3130.4,
+    "status": "timeout"
+   },
+   {
+    "eid": "S:3084f4cd0bff",
+    "depth": 2,
+    "service": "inventory",
+    "operation": "reserve",
+    "duration_ms": 10.5,
+    "status": "ok"
+   },
+   {
+    "eid": "S:7096dafec6f5",
+    "depth": 3,
+    "service": "db",
+    "operation": "UPDATE stock",
+    "duration_ms": 7.5,
+    "status": "ok"
+   },
+   {
+    "eid": "S:d38667de6f5c",
+    "depth": 2,
+    "service": "payments",
+    "operation": "charge",
+    "duration_ms": 1689.9,
+    "status": "ok"
+   },
+   {
+    "eid": "S:d45c95304dd4",
+    "depth": 2,
+    "service": "payments",
+    "operation": "charge",
+    "duration_ms": 1600.9,
+    "status": "ok"
+   },
+   {
+    "eid": "S:df4b6f7f045b",
+    "depth": 3,
+    "service": "db",
+    "operation": "INSERT charge",
+    "duration_ms": 12.0,
+    "status": "ok"
+   },
+   {
+    "eid": "S:4b92f87c4e98",
+    "depth": 3,
+    "service": "db",
+    "operation": "INSERT charge",
+    "duration_ms": 19.0,
+    "status": "ok"
+   }
+  ],
+  [
+   {
+    "eid": "S:61596f7c6ad0",
+    "depth": 0,
+    "service": "gateway",
+    "operation": "POST /api/checkout",
+    "duration_ms": 2990.9,
+    "status": "timeout"
+   },
+   {
+    "eid": "S:fd49185463ad",
+    "depth": 1,
+    "service": "orders",
+    "operation": "create_order",
+    "duration_ms": 3115.0,
+    "status": "timeout"
+   },
+   {
+    "eid": "S:f6ceec9c616e",
+    "depth": 2,
+    "service": "inventory",
+    "operation": "reserve",
+    "duration_ms": 27.0,
+    "status": "ok"
+   },
+   {
+    "eid": "S:a31713c1e0f4",
+    "depth": 3,
+    "service": "db",
+    "operation": "UPDATE stock",
+    "duration_ms": 24.0,
+    "status": "ok"
+   },
+   {
+    "eid": "S:87481be2a236",
+    "depth": 2,
+    "service": "payments",
+    "operation": "charge",
+    "duration_ms": 1795.1,
+    "status": "ok"
+   },
+   {
+    "eid": "S:c2d777a0875b",
+    "depth": 2,
+    "service": "payments",
+    "operation": "charge",
+    "duration_ms": 1651.6,
+    "status": "ok"
+   },
+   {
+    "eid": "S:4c8acbbc31f2",
+    "depth": 3,
+    "service": "db",
+    "operation": "INSERT charge",
+    "duration_ms": 14.0,
+    "status": "ok"
+   },
+   {
+    "eid": "S:4410d8f637e7",
+    "depth": 3,
+    "service": "db",
+    "operation": "INSERT charge",
+    "duration_ms": 13.0,
+    "status": "ok"
+   }
+  ]
+ ],
+ "evidence": [
+  {
+   "eid": "S:d433dee46e7e",
+   "record": "19:39:43.679 gateway span POST /api/checkout 3014.1ms status=timeout",
+   "note": "first span anomaly of gateway"
+  },
+  {
+   "eid": "S:c43f8e950e1a",
+   "record": "19:39:43.682 orders span create_order 3081.8ms status=timeout",
+   "note": "first span anomaly of orders"
+  },
+  {
+   "eid": "S:b4e96e704e6e",
+   "record": "19:39:43.700 payments span charge 1778.9ms status=ok",
+   "note": "first span anomaly of payments"
+  },
+  {
+   "eid": "M:gateway:p95_latency_ms:134",
+   "record": "19:39:45.000 gateway p95_latency_ms=1332.52",
+   "note": "first metric anomaly of gateway"
+  },
+  {
+   "eid": "M:orders:p95_latency_ms:146",
+   "record": "19:39:45.000 orders p95_latency_ms=1329.52",
+   "note": "first metric anomaly of orders"
+  },
+  {
+   "eid": "M:payments:p95_latency_ms:151",
+   "record": "19:39:45.000 payments p95_latency_ms=1304.14",
+   "note": "first metric anomaly of payments; payments p95_latency_ms first anomalous sample"
+  },
+  {
+   "eid": "L:orders:44",
+   "record": "19:39:45.207 orders WARN \"retrying call to payments: timeout calling payments after 1510ms\"",
+   "note": "first log anomaly of orders; new WARN message in orders, seen 25x"
+  },
+  {
+   "eid": "L:gateway:46",
+   "record": "19:39:46.693 gateway ERROR \"call to orders failed: timeout calling orders after 3014ms\"",
+   "note": "first log anomaly of gateway; new ERROR message in gateway, seen 24x"
+  },
+  {
+   "eid": "L:payments:66",
+   "record": "19:39:52.792 payments ERROR \"unhandled error while processing charge\"",
+   "note": "first log anomaly of payments; new ERROR message in payments, seen 1x"
+  },
+  {
+   "eid": "L:inventory:83",
+   "record": "19:39:56.521 inventory ERROR \"unhandled error while processing get_stock\"",
+   "note": "first log anomaly of inventory; new ERROR message in inventory, seen 1x"
+  },
+  {
+   "eid": "S:5037cd96cedd",
+   "record": "19:39:56.521 inventory span get_stock 0ms status=error",
+   "note": "first span anomaly of inventory"
+  },
+  {
+   "eid": "S:79dcf103b85b",
+   "record": "19:40:06.971 db span UPDATE stock 576.9ms status=ok",
+   "note": "first span anomaly of db"
+  },
+  {
+   "eid": "L:db:117",
+   "record": "19:40:07.548 db WARN \"slow query: UPDATE stock took 571ms\"",
+   "note": "first log anomaly of db; new WARN message in db, seen 1x"
+  },
+  {
+   "eid": "M:payments:p95_latency_ms:89",
+   "record": "19:39:35.000 payments p95_latency_ms=26.007",
+   "note": "payments p95_latency_ms baseline (mean 27.0413)"
+  },
+  {
+   "eid": "M:payments:p95_latency_ms:244",
+   "record": "19:40:00.000 payments p95_latency_ms=2084.34",
+   "note": "payments p95_latency_ms peak (up)"
+  },
+  {
+   "eid": "M:db:cpu_pct:345",
+   "record": "19:40:20.000 db cpu_pct=1.3",
+   "note": "db cpu_pct stayed within its baseline band"
+  },
+  {
+   "eid": "M:db:error_rate:343",
+   "record": "19:40:20.000 db error_rate=0",
+   "note": "db error_rate stayed within its baseline band"
+  },
+  {
+   "eid": "M:db:mem_mb:346",
+   "record": "19:40:20.000 db mem_mb=59.406",
+   "note": "db mem_mb stayed within its baseline band"
+  },
+  {
+   "eid": "M:db:p95_latency_ms:344",
+   "record": "19:40:20.000 db p95_latency_ms=23.401",
+   "note": "db p95_latency_ms stayed within its baseline band"
+  },
+  {
+   "eid": "M:db:pool_in_use:347",
+   "record": "19:40:20.000 db pool_in_use=1",
+   "note": "db pool_in_use stayed within its baseline band"
+  },
+  {
+   "eid": "M:db:pool_size:348",
+   "record": "19:40:20.000 db pool_size=20",
+   "note": "db pool_size stayed within its baseline band"
+  },
+  {
+   "eid": "M:db:request_rate:342",
+   "record": "19:40:20.000 db request_rate=3.8",
+   "note": "db request_rate stayed within its baseline band"
+  },
+  {
+   "eid": "M:inventory:cpu_pct:357",
+   "record": "19:40:20.000 inventory cpu_pct=1.3",
+   "note": "inventory cpu_pct stayed within its baseline band"
+  },
+  {
+   "eid": "M:inventory:error_rate:355",
+   "record": "19:40:20.000 inventory error_rate=0",
+   "note": "inventory error_rate stayed within its baseline band"
+  },
+  {
+   "eid": "M:inventory:mem_mb:358",
+   "record": "19:40:20.000 inventory mem_mb=59.812",
+   "note": "inventory mem_mb stayed within its baseline band"
+  },
+  {
+   "eid": "M:inventory:p95_latency_ms:356",
+   "record": "19:40:20.000 inventory p95_latency_ms=28.493",
+   "note": "inventory p95_latency_ms stayed within its baseline band"
+  },
+  {
+   "eid": "M:inventory:pool_in_use:359",
+   "record": "19:40:20.000 inventory pool_in_use=2",
+   "note": "inventory pool_in_use stayed within its baseline band"
+  },
+  {
+   "eid": "M:inventory:pool_size:360",
+   "record": "19:40:20.000 inventory pool_size=10",
+   "note": "inventory pool_size stayed within its baseline band"
+  },
+  {
+   "eid": "M:inventory:request_rate:354",
+   "record": "19:40:20.000 inventory request_rate=2.2",
+   "note": "inventory request_rate stayed within its baseline band"
+  },
+  {
+   "eid": "M:payments:cpu_pct:369",
+   "record": "19:40:20.000 payments cpu_pct=2.5",
+   "note": "payments cpu_pct stayed within its baseline band"
+  },
+  {
+   "eid": "M:payments:error_rate:367",
+   "record": "19:40:20.000 payments error_rate=0",
+   "note": "payments error_rate stayed within its baseline band"
+  },
+  {
+   "eid": "M:payments:mem_mb:370",
+   "record": "19:40:20.000 payments mem_mb=61.254",
+   "note": "payments mem_mb stayed within its baseline band"
+  },
+  {
+   "eid": "M:payments:pool_in_use:371",
+   "record": "19:40:20.000 payments pool_in_use=1",
+   "note": "payments pool_in_use stayed within its baseline band"
+  },
+  {
+   "eid": "M:payments:pool_size:372",
+   "record": "19:40:20.000 payments pool_size=10",
+   "note": "payments pool_size stayed within its baseline band"
+  },
+  {
+   "eid": "M:payments:request_rate:366",
+   "record": "19:40:20.000 payments request_rate=2",
+   "note": "payments request_rate stayed within its baseline band"
+  },
+  {
+   "eid": "S:b0a73bc111e5",
+   "record": "19:40:22.457 inventory span reserve 22.5ms status=ok",
+   "note": "parent span a874ea15abf9 missing; likely parent: orders"
+  },
+  {
+   "eid": "S:1bea3401e9d2",
+   "record": "19:40:22.487 payments span charge 1811.7ms status=ok",
+   "note": "parent span a874ea15abf9 missing; likely parent: orders"
+  },
+  {
+   "eid": "L:orders:48",
+   "record": "19:39:46.763 orders ERROR \"call to payments failed: timeout calling payments after 1509ms\"",
+   "note": "new ERROR message in orders, seen 24x"
+  },
+  {
+   "eid": "L:orders:84",
+   "record": "19:39:56.521 orders WARN \"retrying call to inventory: inventory returned 500\"",
+   "note": "new WARN message in orders, seen 1x"
+  },
+  {
+   "eid": "L:gateway:179",
+   "record": "19:40:21.098 gateway ERROR \"call to orders failed: timeout calling orders after 3010ms\"",
+   "note": "last of 24 similar gateway lines"
+  },
+  {
+   "eid": "L:orders:182",
+   "record": "19:40:21.225 orders ERROR \"call to payments failed: timeout calling payments after 1524ms\"",
+   "note": "last of 24 similar orders lines"
+  },
+  {
+   "eid": "L:orders:183",
+   "record": "19:40:21.469 orders WARN \"retrying call to payments: timeout calling payments after 1508ms\"",
+   "note": "last of 25 similar orders lines"
+  }
+ ],
+ "truncation": {
+  "items_dropped": 0,
+  "token_cap": 6000
+ }
+}

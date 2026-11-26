@@ -1,0 +1,62 @@
+{
+ "B": [
+  {
+   "eid": "L:db:117",
+   "resolves": true,
+   "file": "telemetry/logs.jsonl",
+   "line": 117,
+   "text": "{\"ts\":\"2026-11-26T19:40:07.548Z\",\"service\":\"db\",\"level\":\"WARN\",\"msg\":\"slow query: UPDATE stock took 571ms\",\"trace_id\":\"32814ad2984c1da4\",\"request_id\":\"req-6321fe44ca01\",\"extra\":{\"stmt\":\"UPDATE stock\",\"duration_ms\":571}}"
+  },
+  {
+   "eid": "M:db:p95_latency_ms:282",
+   "resolves": true,
+   "file": "telemetry/metrics.jsonl",
+   "line": 282,
+   "text": "{\"ts\":\"2026-11-26T19:40:10.000Z\",\"service\":\"db\",\"name\":\"p95_latency_ms\",\"value\":576.908}"
+  },
+  {
+   "eid": "M:inventory:p95_latency_ms:294",
+   "resolves": true,
+   "file": "telemetry/metrics.jsonl",
+   "line": 294,
+   "text": "{\"ts\":\"2026-11-26T19:40:10.000Z\",\"service\":\"inventory\",\"name\":\"p95_latency_ms\",\"value\":587.904}"
+  },
+  {
+   "eid": "M:inventory:pool_in_use:359",
+   "resolves": true,
+   "file": "telemetry/metrics.jsonl",
+   "line": 359,
+   "text": "{\"ts\":\"2026-11-26T19:40:20.000Z\",\"service\":\"inventory\",\"name\":\"pool_in_use\",\"value\":2.0}"
+  },
+  {
+   "eid": "S:79dcf103b85b",
+   "resolves": true,
+   "file": "telemetry/spans.jsonl",
+   "line": 323,
+   "text": "{\"trace_id\":\"32814ad2984c1da4\",\"span_id\":\"79dcf103b85b\",\"parent_span_id\":\"c61e52a845dd\",\"service\":\"db\",\"operation\":\"UPDATE stock\",\"start_ts\":\"2026-11-26T19:40:06.971Z\",\"duration_ms\":576.9,\"status\":\"ok\"}"
+  }
+ ],
+ "C": [
+  {
+   "eid": "L:payments:66",
+   "resolves": true,
+   "file": "telemetry/logs.jsonl",
+   "line": 66,
+   "text": "{\"ts\":\"2026-11-26T19:39:52.792Z\",\"service\":\"payments\",\"level\":\"ERROR\",\"msg\":\"unhandled error while processing charge\",\"trace_id\":\"007bfe35bdf66b92\",\"request_id\":\"req-48ffa990a99c\",\"extra\":{\"status\":500,\"exc\":\"RuntimeError\"}}"
+  },
+  {
+   "eid": "M:payments:p95_latency_ms:151",
+   "resolves": true,
+   "file": "telemetry/metrics.jsonl",
+   "line": 151,
+   "text": "{\"ts\":\"2026-11-26T19:39:45.000Z\",\"service\":\"payments\",\"name\":\"p95_latency_ms\",\"value\":1304.136}"
+  },
+  {
+   "eid": "S:b4e96e704e6e",
+   "resolves": true,
+   "file": "telemetry/spans.jsonl",
+   "line": 173,
+   "text": "{\"trace_id\":\"fe099858c4d6b164\",\"span_id\":\"b4e96e704e6e\",\"parent_span_id\":\"c43f8e950e1a\",\"service\":\"payments\",\"operation\":\"charge\",\"start_ts\":\"2026-11-26T19:39:43.700Z\",\"duration_ms\":1778.9,\"status\":\"ok\"}"
+  }
+ ]
+}

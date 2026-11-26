@@ -1,0 +1,64 @@
+{
+  "abstain": false,
+  "abstain_reason": null,
+  "root_cause_component": "db",
+  "mechanism": "latency_injection",
+  "affected_components": [
+    "gateway",
+    "orders",
+    "inventory",
+    "payments"
+  ],
+  "confidence": 0.95,
+  "hypotheses": [
+    {
+      "component": "db",
+      "mechanism": "latency_injection",
+      "likelihood": 0.95,
+      "supporting_eids": [
+        "L:db:117",
+        "M:db:p95_latency_ms:282",
+        "M:inventory:p95_latency_ms:294",
+        "S:79dcf103b85b"
+      ],
+      "contradicting_eids": [],
+      "rationale": "Database operations show a sudden high latency spike on 'UPDATE stock' queries around 19:40:10 (L:db:117, M:db:p95_latency_ms:282), causing downstream inventory reserve spans and orders checkout requests to time out across the system."
+    },
+    {
+      "component": "inventory",
+      "mechanism": "resource_exhaustion",
+      "likelihood": 0.05,
+      "supporting_eids": [
+        "M:inventory:pool_in_use:359"
+      ],
+      "contradicting_eids": [
+        "M:inventory:p95_latency_ms:294"
+      ],
+      "rationale": "Inventory pool in use increased slightly, but inventory latency tracks database latency directly, making DB the root cause."
+    }
+  ],
+  "evidence": [
+    {
+      "eid": "L:db:117",
+      "claim": "Database slow query warning: UPDATE stock took 571ms"
+    },
+    {
+      "eid": "M:db:p95_latency_ms:282",
+      "claim": "Database p95 latency rose to 576.908ms at 19:40:10"
+    },
+    {
+      "eid": "S:79dcf103b85b",
+      "claim": "Span UPDATE stock took 576.9ms"
+    }
+  ],
+  "uncertainties": [
+    "Whether the slow query was caused by an expensive lock contention or an unoptimized query execution."
+  ],
+  "additional_evidence_needed": [
+    "Database active connection lock and query execution plan logs."
+  ],
+  "proposed_action": {
+    "description": "Examine active database queries and lock states to identify the source of query slowness.",
+    "dry_run_command": "SELECT pid, query, state, age(clock_timestamp(), query_start) FROM pg_stat_activity WHERE state != 'idle';"
+  }
+}

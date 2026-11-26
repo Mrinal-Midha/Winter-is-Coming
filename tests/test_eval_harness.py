@@ -269,3 +269,18 @@ def test_every_llm_method_uses_the_pipelines_machine_wide_spacer(tmp_path, monke
     # A 1, B 1, C 1 (+ the 503 retry); C0 is C's first output and makes no request of its own
     assert len(turns) == http_attempts == 4, (len(turns), http_attempts)     # one turn per HTTP attempt
     assert "spacing_wait_s" in recs["B"]["usage"] and "spacing_wait_s" in recs["C"]["usage"]
+
+
+def test_dirty_check_ignores_only_the_append_only_logs(monkeypatch):
+    import eval.common as common
+    cases = {
+        "M results/attempts.log": False,             # first line, leading space stripped by git()
+        " M results/attempts.log\n M eval/final_runs.log": False,
+        " M results/attempts.log\n M eval/report.py": True,
+        "M eval/report.py": True,
+        "R  old.py -> eval/run.py": True,
+        "": False,
+    }
+    for out, dirty in cases.items():
+        monkeypatch.setattr(common, "git", lambda *a, _o=out, **k: _o)
+        assert common.git_dirty() is dirty, out
