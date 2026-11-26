@@ -207,3 +207,29 @@ Follow-up commit to the reviewer patch (#44–#54), which was already committed.
     - CONVENTIONS' ambiguous bullet and ACCEPTANCE Check 3 don't state the minimum of 2 distinct hypotheses.
     - `docs/VERIFICATION.md` does not exist yet.
     - wt-pipeline still needs `git merge main`. After it merges, its .pipeline/ cache is covered by the canary scan.
+
+## 2026-11-26: consistency follow-up (integrator, on main)
+
+Docs and tests only. Nothing under pipeline/, eval/ or env/ changed. env/.env.example in wt-eval stays untracked.
+
+62. **Ambiguous hypothesis rule aligned** (resolves the first item in #53 and #61). In CONVENTIONS' ambiguous bullet and ACCEPTANCE Check 3, "at most 3 ranked hypotheses" now reads "2 to 3 distinct hypotheses, all inside the scenario's consistent_set, ranked", matching SCORING_SPEC §2.1. "ranked" was kept after the supplied wording so the ranking requirement in SCORING_SPEC §2 is not lost.
+    Every remaining "at most 3" was checked:
+    - the consistent_set size cap (CONTRACT §2.3, CONVENTIONS, SCORING_SPEC §2);
+    - the cap on every output of every class (SCORING_SPEC §3);
+    - SCORING_SPEC §2's own "at least 2 and at most 3";
+    - the matching test assertions;
+    - historical DECISIONS text.
+    None of these is the ambiguous pass rule, so none changed. `test_ambiguous_hypothesis_rule_is_consistent_across_docs` guards against regression.
+63. **SCORING_SPEC is now v1.1**, with a one-line changelog under the status line (2026-11-26, still before the first --final run). The changelog covers the ambiguous 2–3 distinct rule, failures kept in the denominator (split API vs investigation), R scored on component localization only, and resolves/supports kept separate. This supersedes #53's "no bump".
+64. **One benchmark seed per scenario** (CONTRACT §2.1 Run naming, and a new CONVENTIONS bullet). Each scenario has exactly one frozen run `benchmark/<scenario_id>-<seed>`. Other seeds may exist only in runs/ scratch space.
+    **Reason:** eids are line numbers, so the eids cited in a scenario's distinguishing_evidence are only stable within one run. This resolves the consequence flagged in #48.
+    `test_benchmark_has_one_seed_per_scenario` enforces it, with a self-test.
+65. **Resource telemetry requirement for env** (new CONVENTIONS bullet), instead of adding CPU/memory lines to fixture_cascade (per instruction, the fixture is unchanged):
+    - every service emits process `cpu_pct` and `mem_mb` throughout the window;
+    - a resource_exhaustion scenario must show the resource saturating BEFORE the latency or error onset;
+    - a scenario without this ordering, or without the metrics, is labelled ambiguous.
+
+    **Reason:** this makes resource_exhaustion and latency_injection separable by ordering in real benchmark data. That closes the gap noted in #49.
+    `test_benchmark_run_emits_cpu_and_memory_per_service` checks that every service with any telemetry in a benchmark run emits both metrics. A service whose telemetry is entirely missing (P8) is exempt, and fixtures are exempt. There is a self-test.
+    The saturation-before-onset ordering is not machine-checked, because "saturation" depends on the resource and the scenario. The scenario author records it in distinguishing_evidence with eids, which must resolve, and the independent reviewer verifies it.
+66. **Still open:** `docs/VERIFICATION.md` does not exist yet, and wt-pipeline still needs `git merge main`.

@@ -1,6 +1,7 @@
-# Scoring Specification v1.0
+# Scoring Specification v1.1
  
 Status: FROZEN before the first --final run. Any later change needs a version bump, is logged in docs/DECISIONS.md, and invalidates earlier test results.
+Changelog: v1.1 (2026-11-26, before the first --final run): ambiguous class needs 2 to 3 distinct hypotheses inside the consistent_set (2.1); failures stay in the denominator, split into API and investigation failures (3); R scored on component localization only and resolves/supports reported separately (4).
  
 ## 1. Methods scored
 A (raw logs), B (raw telemetry + topology), C (our pipeline), optional C0 (bundle, one call, no verifier), R (no-LLM "most errors"), and the always-abstain reference. All emit the diagnosis schema in docs/CONTRACT.md section 2.4.

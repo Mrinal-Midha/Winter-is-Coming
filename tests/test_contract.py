@@ -1261,6 +1261,70 @@ def test_result_client_check_catches_missing_client(tmp_path):
     assert "ok.json" not in msgs and "mock.json" not in msgs and "prompt_log" not in msgs
 
 
+# ---------------------------------------------------------------- tests: one seed, resource metrics, doc consistency
+
+RESOURCE_METRICS = ("cpu_pct", "mem_mb")
+
+
+def duplicate_seed_errors(run_dirs: list[Path]) -> list[str]:
+    """benchmark/ holds exactly one seed per scenario (CONTRACT 2.1, CONVENTIONS)."""
+    seen: dict[str, str] = {}
+    errors = []
+    for r in run_dirs:
+        m = RUN_ID_RE.match(r.name)
+        if not m:
+            continue
+        sid = m["scenario_id"]
+        if sid in seen:
+            errors.append(f"{r.name}: scenario {sid!r} already has benchmark run {seen[sid]!r}; one seed per scenario")
+        else:
+            seen[sid] = r.name
+    return errors
+
+
+def resource_metric_errors(run_dir: Path) -> list[str]:
+    """Every service that emits any telemetry in the run also emits cpu_pct and mem_mb."""
+    tdir = Path(run_dir) / "telemetry"
+    present = set()
+    for fname in TELEMETRY_FILES:
+        if (tdir / fname).is_file():
+            present |= {r.get("service") for r in read_jsonl(tdir / fname)}
+    have = {(r.get("service"), r.get("name")) for r in read_jsonl(tdir / "metrics.jsonl")} if (tdir / "metrics.jsonl").is_file() else set()
+    return [f"{Path(run_dir).name}: service {s!r} has no {m} metric"
+            for s in sorted(x for x in present if x) for m in RESOURCE_METRICS if (s, m) not in have]
+
+
+def test_benchmark_has_one_seed_per_scenario():
+    errs = duplicate_seed_errors(BENCH_RUNS)
+    assert not errs, "\n".join(errs)
+
+
+@pytest.mark.parametrize("run_dir", BENCH_RUNS, ids=_rel)
+def test_benchmark_run_emits_cpu_and_memory_per_service(run_dir):
+    errs = resource_metric_errors(run_dir)
+    assert not errs, "\n".join(errs)
+
+
+def test_one_seed_and_resource_checks_catch_violations(tmp_path):
+    assert duplicate_seed_errors([tmp_path / "S01-7", tmp_path / "S02-7"]) == []
+    assert "one seed per scenario" in "\n".join(duplicate_seed_errors([tmp_path / "S01-7", tmp_path / "S01-8"]))
+    m = lambda svc, name: f'{{"ts":"2026-01-01T10:00:00Z","service":"{svc}","name":"{name}","value":1.0}}\n'
+    good = _telemetry(tmp_path / "S01-7", logs=_log("ok"), metrics=m("payments", "cpu_pct") + m("payments", "mem_mb"))
+    assert resource_metric_errors(good) == []
+    bad = _telemetry(tmp_path / "S02-7", logs=_log("ok"), metrics=m("payments", "cpu_pct") + m("db", "p95_latency_ms"))
+    msgs = "\n".join(resource_metric_errors(bad))
+    assert "'payments' has no mem_mb" in msgs and "'db' has no cpu_pct" in msgs and "'db' has no mem_mb" in msgs
+
+
+def test_ambiguous_hypothesis_rule_is_consistent_across_docs():
+    rule = "2 to 3 distinct hypotheses, all inside the scenario's consistent_set"
+    for doc in ("CONVENTIONS.md", "ACCEPTANCE.md"):
+        text = (REPO / "docs" / doc).read_text(encoding="utf-8")
+        assert rule in text, doc
+        assert "at most 3 ranked hypotheses" not in text, doc
+    assert "at least 2 and at most 3 hypotheses" in (REPO / "docs" / "SCORING_SPEC.md").read_text(encoding="utf-8")
+
+
 # ---------------------------------------------------------------- CLI
 
 def main(argv: list[str]) -> int:
