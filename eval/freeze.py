@@ -103,37 +103,41 @@ def compare(manifest: dict, current: dict) -> list[str]:
     return problems
 
 
-def manifest_sha256(path: Path = MANIFEST) -> str | None:
-    return sha256_file(path) if Path(path).is_file() else None
+def manifest_sha256(path: Path | None = None) -> str | None:
+    path = Path(path or MANIFEST)
+    return sha256_file(path) if path.is_file() else None
 
 
-def read_final_log(path: Path = FINAL_LOG) -> list[dict]:
-    if not Path(path).is_file():
+def read_final_log(path: Path | None = None) -> list[dict]:
+    path = Path(path or FINAL_LOG)
+    if not path.is_file():
         return []
     return [json.loads(x) for x in Path(path).read_text(encoding="utf-8").splitlines() if x.strip()]
 
 
 def log_final(event: str, problems: list[str], reserve: bool = False, manifest: dict | None = None,
-              path: Path = FINAL_LOG, **fields):
+              path: Path | None = None, **fields):
     """Append one line per --final use (refused / started / completed). Never rewrites the log."""
     entry = {"timestamp": now_iso(), "event": event, "final_set": "reserve" if reserve else "test",
              "commit": git_commit(), "dirty": git_dirty(), "manifest_sha256": manifest_sha256(),
              "problems": problems, **fields}
-    Path(path).parent.mkdir(parents=True, exist_ok=True)
-    with Path(path).open("a", encoding="utf-8") as f:
+    path = Path(path or FINAL_LOG)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8") as f:
         f.write(json.dumps(entry, ensure_ascii=False, sort_keys=True) + "\n")
     return entry
 
 
-def completed_final_runs(reserve: bool = False, path: Path = FINAL_LOG) -> list[dict]:
+def completed_final_runs(reserve: bool = False, path: Path | None = None) -> list[dict]:
     want = "reserve" if reserve else "test"
     return [e for e in read_final_log(path) if e.get("event") == "completed" and e.get("final_set") == want]
 
 
 def final_guard(cfg: EvalConfig, methods=None, reserve: bool = False, repo: Path = REPO,
-                manifest_path: Path = MANIFEST, final_log: Path = FINAL_LOG) -> tuple[list[str], dict | None]:
+                manifest_path: Path | None = None, final_log: Path | None = None) -> tuple[list[str], dict | None]:
     """Problems that forbid a --final run (empty list = allowed)."""
     problems = []
+    manifest_path = Path(manifest_path or MANIFEST)
     if not Path(manifest_path).is_file():
         return [f"{Path(manifest_path).name} does not exist: run `python -m eval.freeze --commit-and-tag` first"], None
     manifest = read_json(manifest_path)

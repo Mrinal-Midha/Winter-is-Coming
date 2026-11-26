@@ -1,0 +1,74 @@
+"""Helpers shared by the eval tests and tests/acceptance/. Offline: mock client or a mocked HTTP transport."""
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[1]
+for p in (REPO, REPO / "tests"):
+    if str(p) not in sys.path:
+        sys.path.insert(0, str(p))
+
+import httpx  # noqa: E402
+
+from eval.common import EvalConfig  # noqa: E402
+from eval.run import run_incident  # noqa: E402
+from eval.scoring.truth import fixture_runs  # noqa: E402
+from pipeline.config import Settings  # noqa: E402
+from pipeline.gemini import GeminiClient  # noqa: E402
+from pipeline.mock_client import MockClient  # noqa: E402
+
+FX = {r.scenario_id: r for r in fixture_runs()}
+CASCADE, MISSING = FX["FX01"], FX["FX02"]
+
+
+def cfg(client: str = "mock", tmp: Path | None = None, **over) -> EvalConfig:
+    s = Settings.load(use_cache=False, **over)
+    s.model = s.model or "test-model"
+    if tmp is not None:
+        s.cache_dir = Path(tmp) / "cache"
+    s.client = client
+    return EvalConfig(settings=s, client=client, token_cap=120_000)
+
+
+def run(ref, methods, tmp: Path, client=None, c=None, keep=None) -> dict:
+    """Run methods on one fixture into tmp; returns {method: result record}."""
+    tmp = Path(tmp)
+    recs = run_incident(ref, list(methods), c or cfg(tmp=tmp), tmp / "results",
+                        prompt_log_dir=tmp / "prompt_log", attempts_log=tmp / "attempts.log",
+                        client=client if client is not None else MockClient(), keep=keep)
+    return {r["method"]: r for r in recs}
+
+
+def confident(component="payments", mechanism="latency_injection", eids=("M:payments:p95_latency_ms:26",)) -> dict:
+    """A schema-valid confident diagnosis as a model would return it (no run_id/usage/human_review)."""
+    return {"abstain": False, "abstain_reason": None, "root_cause_component": component, "mechanism": mechanism,
+            "affected_components": ["orders", "gateway"], "confidence": 0.9,
+            "hypotheses": [{"component": component, "mechanism": mechanism, "likelihood": 0.9,
+                            "supporting_eids": list(eids), "contradicting_eids": [], "rationale": f"{component} slow"}],
+            "evidence": [{"eid": e, "claim": f"{component} record"} for e in eids],
+            "uncertainties": [], "additional_evidence_needed": [],
+            "proposed_action": {"description": "inspect", "dry_run_command": "kubectl describe deploy payments"}}
+
+
+def gemini_transport(text: str, counter: list | None = None) -> httpx.MockTransport:
+    """A fake Gemini HTTP endpoint that always answers `text` (used to exercise the REAL client + cache)."""
+    def handler(request: httpx.Request) -> httpx.Response:
+        if counter is not None:
+            counter.append(json.loads(request.content))
+        return httpx.Response(200, json={
+            "candidates": [{"content": {"parts": [{"text": text}]}, "finishReason": "STOP"}],
+            "usageMetadata": {"promptTokenCount": 100, "candidatesTokenCount": 20}, "modelVersion": "test-model"})
+    return httpx.MockTransport(handler)
+
+
+def failing_transport() -> httpx.MockTransport:
+    def handler(request):
+        raise AssertionError("network must not be used: the response cache should answer")
+    return httpx.MockTransport(handler)
+
+
+def real_client(c: EvalConfig, transport) -> GeminiClient:
+    c.settings.api_key = "test-key-not-real"
+    return GeminiClient(c.settings, transport=transport, sleep=lambda s: None)
