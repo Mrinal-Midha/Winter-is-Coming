@@ -11,7 +11,7 @@ Discovered automatically:
   scenarios/**/*.json                          (including scenarios/reserve/)
 Services and edges come from docs/topology.json (the same file baseline B and the pipeline read).
 Pipeline/eval code may import the helpers here: validate_run, validate_scenario,
-validate_diagnosis, build_eid_index, diagnosis_eid_violations, EID_RE, load_topology.
+validate_diagnosis, build_eid_index, diagnosis_eid_violations, consistent_pairs, EID_RE, load_topology.
 """
 from __future__ import annotations
 
@@ -59,7 +59,8 @@ TELEMETRY_FILES = ("logs.jsonl", "metrics.jsonl", "spans.jsonl")
 # Ground-truth vocabulary that must never appear in telemetry.
 FORBIDDEN_WORDS = ["inject"] + sorted(MECHANISMS)
 FORBIDDEN_KEYS = ["scenario_id", "initiating_component", "root_cause", "diagnosability",
-                  "evidence_sufficiency", "expected_evidence", "reviewed_by"]
+                  "evidence_sufficiency", "expected_evidence", "reviewed_by", "consistent_set",
+                  "distinguishing_evidence"]
 PATTERN_ID_RE = re.compile(r"(?<![A-Za-z0-9])P(?:10|[1-9])(?![A-Za-z0-9])")
 RUN_ID_RE = re.compile(r"^(?P<scenario_id>[A-Za-z0-9_]+)-(?P<seed>\d+)$")
 
@@ -71,9 +72,10 @@ EID_RE = re.compile(
 
 SCENARIO_FIELDS = {
     "scenario_id": str, "split": str, "pattern": str, "initiating_component": str, "mechanism": str,
-    "affected_services": list, "diagnosability": str, "expected_evidence": list,
-    "timing": dict, "params": dict,
+    "affected_services": list, "diagnosability": str, "consistent_set": list,
+    "distinguishing_evidence": list, "expected_evidence": list, "timing": dict, "params": dict,
 }
+MAX_CONSISTENT_SET = 3
 # Class each held-out pattern must have (docs/CONVENTIONS.md).
 PATTERN_CLASS = {"P8": "insufficient", "P9": "diagnosable", "P10": "ambiguous"}
 
@@ -249,11 +251,40 @@ def validate_scenario(sc: dict, where: str = "scenario") -> list[str]:
     if pat == "P3" and (mech != "process_crash" or comp in ENTRY_SERVICES): e.append(f"{where}: P3 must be process_crash of a non-gateway service")
     if pat == "P4" and (mech != "bad_config_value" or comp not in MID_SERVICES): e.append(f"{where}: P4 must be bad_config_value at a mid-chain service")
     if pat == "P5" and comp not in SHARED_DEPS: e.append(f"{where}: P5 root must be a shared dependency {sorted(SHARED_DEPS)}")
+    e += _validate_consistent_set(sc, where)
+    if not _str_list(sc["distinguishing_evidence"]):
+        e.append(f"{where}: distinguishing_evidence must be a list of strings")
+    elif sc["diagnosability"] in ("diagnosable", "ambiguous") and not sc["distinguishing_evidence"]:
+        e.append(f"{where}: distinguishing_evidence must be non-empty for {sc['diagnosability']} scenarios")
     if not sc["expected_evidence"] or not _str_list(sc["expected_evidence"]):
         e.append(f"{where}: expected_evidence must be a non-empty list of strings")
     for k in ("warmup_s", "inject_at_s", "duration_s"):
         if not _is_num(sc["timing"].get(k)) or sc["timing"][k] < 0:
             e.append(f"{where}: timing.{k} must be a number >= 0")
+    return e
+
+
+def consistent_pairs(sc: dict) -> set[tuple[str, str]]:
+    """The scenario's consistent_set as {(component, mechanism)} (for the eval scorer)."""
+    return {(p["component"], p["mechanism"]) for p in sc.get("consistent_set", []) if isinstance(p, dict)}
+
+
+def _validate_consistent_set(sc: dict, where: str) -> list[str]:
+    e, cs = [], sc["consistent_set"]
+    truth = (sc["initiating_component"], sc["mechanism"])
+    pairs = []
+    for i, p in enumerate(cs):
+        if not isinstance(p, dict) or set(p) != {"component", "mechanism"}:
+            e.append(f"{where}: consistent_set[{i}] must be {{component, mechanism}}"); continue
+        if p["component"] not in SERVICES: e.append(f"{where}: consistent_set[{i}].component {p['component']!r} not in docs/topology.json")
+        if p["mechanism"] not in MECHANISMS: e.append(f"{where}: consistent_set[{i}].mechanism {p['mechanism']!r} not in the enum")
+        pairs.append((p["component"], p["mechanism"]))
+    if len(cs) > MAX_CONSISTENT_SET: e.append(f"{where}: consistent_set has {len(cs)} pairs; at most {MAX_CONSISTENT_SET} allowed")
+    if len(set(pairs)) != len(pairs): e.append(f"{where}: consistent_set has duplicate pairs")
+    if cs and truth not in pairs: e.append(f"{where}: consistent_set must contain the true cause {truth}")
+    cls = sc["diagnosability"]
+    if cls == "diagnosable" and pairs != [truth]: e.append(f"{where}: diagnosable consistent_set must be exactly the true cause")
+    if cls == "ambiguous" and len(pairs) < 2: e.append(f"{where}: ambiguous consistent_set needs at least 2 pairs")
     return e
 
 
@@ -568,9 +599,10 @@ def _log(msg, extra="{}"):
 
 def test_leakage_check_catches_violations(tmp_path):
     run = _telemetry(tmp_path, logs=_log("Injecting fault for S07") + _log("mode=latency_injection")
-                     + _log("ok", '{"pattern":"P3"}') + _log("phase P10 started") + _log("diagnosability=high"))
+                     + _log("ok", '{"pattern":"P3"}') + _log("phase P10 started") + _log("diagnosability=high")
+                     + _log("ok", '{"consistent_set":[]}'))
     msgs = "\n".join(leakage_errors(run, {"S07"}))
-    for needle in ("'inject'", "'S07'", "latency_injection", "(P3)", "(P10)", "'diagnosability'"):
+    for needle in ("'inject'", "'S07'", "latency_injection", "(P3)", "(P10)", "'diagnosability'", "'consistent_set'"):
         assert needle in msgs, needle
 
 
@@ -609,7 +641,8 @@ def test_orphan_parent_span_is_allowed(tmp_path):
 def test_scenario_validator_catches_violations():
     bad = {"scenario_id": "S99", "split": "dev", "pattern": "P5", "initiating_component": "db",
            "mechanism": "pool_exhausted", "affected_services": ["db"], "diagnosability": "maybe",
-           "reviewed_by": "", "expected_evidence": [], "timing": {"warmup_s": 30}, "params": {}}
+           "reviewed_by": "", "consistent_set": [], "distinguishing_evidence": [],
+           "expected_evidence": [], "timing": {"warmup_s": 30}, "params": {}}
     msgs = "\n".join(validate_scenario(bad))
     assert "reviewed_by must be null or a non-empty string" in msgs
     bad["reviewed_by"] = None
@@ -618,7 +651,56 @@ def test_scenario_validator_catches_violations():
                    "expected_evidence", "timing.inject_at_s"):
         assert needle in msgs, needle
     assert "missing field 'reviewed_by'" in "\n".join(validate_scenario({k: v for k, v in bad.items() if k != "reviewed_by"}))
+    for f in ("consistent_set", "distinguishing_evidence"):
+        assert f"missing field '{f}'" in "\n".join(validate_scenario({k: v for k, v in bad.items() if k != f}))
     assert "missing field 'evidence_sufficiency'" not in msgs  # old field is gone
+
+
+def _scenario(**over):
+    sc = {"scenario_id": "S60", "split": "test", "pattern": "P10", "initiating_component": "payments",
+          "mechanism": "bad_config_value", "affected_services": ["orders", "gateway"], "diagnosability": "ambiguous",
+          "reviewed_by": None,
+          "consistent_set": [{"component": "payments", "mechanism": "bad_config_value"},
+                             {"component": "payments", "mechanism": "error_injection"}],
+          "distinguishing_evidence": ["payments config reload log line, or per-request error codes"],
+          "expected_evidence": ["payments error_rate rises; orders sees 5xx from payments"],
+          "timing": {"warmup_s": 30, "inject_at_s": 30, "duration_s": 60}, "params": {}}
+    sc.update(over)
+    return sc
+
+
+def test_valid_ambiguous_scenario_passes():
+    assert validate_scenario(_scenario()) == []
+    assert consistent_pairs(_scenario()) == {("payments", "bad_config_value"), ("payments", "error_injection")}
+
+
+def test_insufficient_scenario_may_have_empty_consistent_set():
+    sc = _scenario(pattern="P8", diagnosability="insufficient", consistent_set=[], distinguishing_evidence=[])
+    assert validate_scenario(sc) == []
+
+
+PAY_CFG = {"component": "payments", "mechanism": "bad_config_value"}
+PAY_ERR = {"component": "payments", "mechanism": "error_injection"}
+
+
+@pytest.mark.parametrize("over,needle", [
+    ({"consistent_set": [PAY_ERR, {"component": "orders", "mechanism": "error_injection"}]}, "must contain the true cause"),
+    ({"consistent_set": [PAY_CFG, PAY_ERR, {"component": "orders", "mechanism": "error_injection"},
+                         {"component": "db", "mechanism": "error_injection"}]}, "at most 3 allowed"),
+    ({"consistent_set": [PAY_CFG, PAY_CFG]}, "duplicate pairs"),
+    ({"consistent_set": [PAY_CFG]}, "ambiguous consistent_set needs at least 2"),
+    ({"consistent_set": []}, "ambiguous consistent_set needs at least 2"),
+    ({"consistent_set": [PAY_CFG, {"component": "billing", "mechanism": "error_injection"}]}, "not in docs/topology.json"),
+    ({"consistent_set": [PAY_CFG, {"component": "payments", "mechanism": "pool_exhausted"}]}, "not in the enum"),
+    ({"consistent_set": [PAY_CFG, ["payments", "error_injection"]]}, "must be {component, mechanism}"),
+    ({"distinguishing_evidence": []}, "distinguishing_evidence must be non-empty"),
+    ({"distinguishing_evidence": "logs"}, "'distinguishing_evidence' must be list"),
+    ({"pattern": "P2", "split": "dev", "diagnosability": "diagnosable"}, "diagnosable consistent_set must be exactly the true cause"),
+    ({"pattern": "P8", "diagnosability": "insufficient", "consistent_set": [PAY_ERR]}, "must contain the true cause"),
+])
+def test_consistent_set_rules(over, needle):
+    msgs = "\n".join(validate_scenario(_scenario(**over)))
+    assert needle in msgs, msgs
 
 
 @pytest.mark.parametrize("pattern,comp,mech,cls,needle", [
@@ -634,7 +716,7 @@ def test_scenario_validator_catches_violations():
 def test_pattern_rules(pattern, comp, mech, cls, needle):
     sc = {"scenario_id": "S50", "split": "dev" if pattern in DEV_PATTERNS else "test", "pattern": pattern,
           "initiating_component": comp, "mechanism": mech, "affected_services": [], "diagnosability": cls,
-          "reviewed_by": None, "expected_evidence": ["x"], "timing": {"warmup_s": 1, "inject_at_s": 1, "duration_s": 1},
+          "reviewed_by": None, "consistent_set": [], "distinguishing_evidence": ["x"], "expected_evidence": ["x"], "timing": {"warmup_s": 1, "inject_at_s": 1, "duration_s": 1},
           "params": {}}
     assert needle in "\n".join(validate_scenario(sc))
 
@@ -728,6 +810,7 @@ def test_fixture_cascade_story():
     sc = _load(REPO / "fixtures/fixture_cascade/scenario.json")
     assert (sc["initiating_component"], sc["mechanism"], sc["pattern"]) == ("payments", "latency_injection", "P2")
     assert sc["diagnosability"] == "diagnosable"
+    assert consistent_pairs(sc) == {("payments", "latency_injection")}
     assert errs["gateway"] > errs[sc["initiating_component"]], errs  # ACCEPTANCE check-1 precondition shape
     assert max(errs, key=errs.get) == "gateway", errs
     metrics = read_jsonl(REPO / "fixtures/fixture_cascade/telemetry/metrics.jsonl")
@@ -742,6 +825,7 @@ def test_fixture_missing_has_no_payments_telemetry():
         assert all(r["service"] != "payments" for r in read_jsonl(run / fname)), fname
     sc = _load(REPO / "fixtures/fixture_missing/scenario.json")
     assert sc["diagnosability"] == "insufficient" and sc["pattern"] == "P8"
+    assert sc["consistent_set"] == [] and sc["distinguishing_evidence"]
 
 
 # ---------------------------------------------------------------- CLI

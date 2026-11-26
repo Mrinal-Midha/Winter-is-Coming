@@ -28,12 +28,14 @@ Include benign noise in healthy runs (cache misses, occasional retries, slow req
  "affected_services": ["orders","gateway"],
  "diagnosability": "diagnosable",
  "reviewed_by": null,
+ "consistent_set": [{"component":"payments","mechanism":"latency_injection"}],
+ "distinguishing_evidence": ["payments p95_latency_ms onset precedes orders timeouts"],
  "expected_evidence": ["payments p95_latency_ms rises before orders timeouts"],
  "timing": {"warmup_s": 30, "inject_at_s": 30, "duration_s": 60},
  "params": {"latency_ms": 800}
 }
 ```
-split: dev | test | fixture (fixtures are plumbing tests, never benchmark data). diagnosability: diagnosable | ambiguous | insufficient (see conventions). reviewed_by is filled in by the human reviewer who checked the label from telemetry only.
+split: dev | test | fixture (fixtures are plumbing tests, never benchmark data). diagnosability: diagnosable | ambiguous | insufficient (see conventions). reviewed_by is filled in by the human reviewer who checked the label from telemetry only. consistent_set = the (component, mechanism) pairs the telemetry cannot tell apart (at most 3, always includes the truth; just the truth for diagnosable scenarios; may be empty for insufficient ones). distinguishing_evidence = which telemetry would separate them.
  
 ### 2.4 Diagnosis output (every method A, B, C must emit exactly this)
 ```json

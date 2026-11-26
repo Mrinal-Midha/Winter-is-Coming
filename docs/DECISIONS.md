@@ -81,3 +81,24 @@ Driven by the updated conventions and contract and by the answers to the five op
     CLI: `python tests/test_contract.py diagnosis <file.json> [<run_dir>]`.
 30. **Kept:** the `.gitattributes` LF rule (#20), unique span ids, no blank lines in JSONL, and the `check.ps1` runner.
 31. **Order:** this entry was written before the commit and the worktree merges (same reason as #19), so all three branches receive it.
+
+## 2026-11-26: contract v2.1, consistent_set (integrator, on main)
+
+The prompt was re-issued with revised CONVENTIONS, CONTRACT, SCORING_SPEC and ACCEPTANCE texts. The ambiguous class is now scored against an author-declared `consistent_set`, and the freeze now hashes every scenario and benchmark telemetry file.
+
+32. **Docs re-overwritten verbatim** (all four). Each differs from v2 only where the supplied text changed. ACCEPTANCE Check 4 now has two bullets that both start "eval/manifest.json documents the configuration". This was kept exactly as supplied. Merging them is the author's call. `docs/topology.json` was unchanged and verified byte-identical to the spec.
+33. **Fixtures gained `consistent_set` and `distinguishing_evidence`:**
+    - `fixture_cascade`: the set is just the truth, `[(payments, latency_injection)]`. The distinguishing evidence has three points: payments onset precedes the orders timeout; payments spans are slow but ok; db and inventory stay flat.
+    - `fixture_missing`: the set is `[]`. Its distinguishing evidence names the missing payments metrics, spans and logs.
+    - Key order follows CONTRACT §2.3, with `note` last.
+34. **consistent_set rules** in `validate_scenario`:
+    - Required, at most 3 pairs, each exactly `{component, mechanism}` with a known service and a known mechanism, no duplicates.
+    - When non-empty, it must contain the true cause.
+    - Per class:
+      - diagnosable: exactly `[truth]` ("just the truth").
+      - ambiguous: at least 2 pairs. That is our reading of "several causes fit", because a 1-pair set would make it diagnosable.
+      - insufficient: may be empty. If filled in, it still has to include the truth.
+35. **distinguishing_evidence** is required and must be a list of strings. It must be non-empty for diagnosable and ambiguous, because the manual review of `additional_evidence_needed` is checked against it. It may be empty for insufficient.
+36. **Leakage keys** now also include `consistent_set` and `distinguishing_evidence`.
+37. **`consistent_pairs(scenario)`** is exported for the eval scorer. With it, the scorer can check "every hypothesis is in the consistent_set" without re-parsing. Supersedes part of #29: whether the true cause is among the hypotheses is now a *secondary* diagnostic (SCORING_SPEC §2/§4), not a pass condition. The schema validator still checks neither. Both remain the scorer's job.
+38. **Not created (owned elsewhere):** `eval/manifest.json` and its hashing of every scenario and benchmark telemetry file, `--final`, `tests/acceptance/`, `docs/VERIFICATION.md`, `scenarios/reserve/`. Note for env: SCORING_SPEC §5 says benchmark telemetry is generated once and stored. Because `runs/` is git-ignored, the eval chat must decide where the stored, hashed benchmark telemetry lives. Options are a tracked folder, or keeping it in `runs/` and relying on the manifest hashes alone.

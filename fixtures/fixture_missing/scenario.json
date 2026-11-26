@@ -10,6 +10,11 @@
  ],
  "diagnosability": "insufficient",
  "reviewed_by": null,
+ "consistent_set": [],
+ "distinguishing_evidence": [
+  "payments p95_latency_ms, error_rate and pool_in_use for 10:00:30-10:01:30",
+  "payments charge spans (duration and status) and payments logs"
+ ],
  "expected_evidence": [
   "payments telemetry is absent; orders timeouts point at payments but its own behaviour cannot be observed"
  ],
