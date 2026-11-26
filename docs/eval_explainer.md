@@ -1,0 +1,108 @@
+# How the evaluation works (plain language)
+
+This is the "how do you know it works?" part of the project, written so you can explain it live.
+
+## What we compare
+
+Every method gets the same incident: the same telemetry files, under a random-looking name such as
+`inc-3f9a01b2c4`, so no method can see which test scenario it is looking at. Every method answers in the same
+JSON format: a root-cause component, a mechanism (one of five fault types), or "I abstain" with reasons.
+
+| Method | What it gets | Why it is there |
+|---|---|---|
+| **C** | our pipeline: deterministic pre-analysis (when did each service go wrong, who calls whom), an evidence bundle, Gemini, then a verifier and abstention rules | the thing we built |
+| **B** | the same raw telemetry and the same service map as C, in one Gemini prompt | **the fair baseline: the headline is B vs C** |
+| **A** | raw logs only, one Gemini prompt | a simple reference |
+| **C0** | C's evidence bundle, one Gemini call, no verifier | shows whether gains come from the bundle or from the checking steps |
+| **R** | no model: "blame the service with the most error logs" | what basic monitoring does |
+| **always-abstain** | always says "I don't know" | shows that abstaining alone cannot win |
+
+A, B, C and C0 use the same Gemini model, the same temperature and the same output format. The only
+difference between B and C is the processing C does. That processing is exactly the thing we claim helps.
+
+## The three kinds of scenario
+
+Each scenario is labelled by its author before any method runs, and then a second person checks the label:
+
+- **diagnosable**: the telemetry contains a clue that pins down both where the fault started and what kind of
+  fault it was.
+- **ambiguous**: two or three explanations fit equally well, and nothing in the telemetry separates them.
+- **insufficient**: the telemetry needed to decide is missing (for example, the faulty service's own data is
+  gone).
+
+At least 70% of scenarios are diagnosable, so a method that abstains a lot cannot look good.
+
+## When an answer counts as correct
+
+- **Diagnosable:** correct only if the method commits to an answer **and** gets both the component **and**
+  the mechanism right. Getting only the service right is not enough for the headline number. Abstaining here
+  is wrong, and we count it separately as an *unnecessary abstain*.
+- **Ambiguous:** correct only if the method abstains **and** lists **2 to 3 different** candidate causes, all
+  from the scenario's declared set of indistinguishable causes. Each candidate must cite at least one real
+  record, and the method must say what extra telemetry would settle it. Listing many causes, listing causes
+  outside the set, or giving one confident answer all count as wrong. Whether the true cause is among the
+  candidates is reported on the side. It is not required, because by definition the telemetry cannot tell.
+- **Insufficient:** correct only if the method abstains.
+- **Failures:** if the API call fails (a rate limit, say) or the output is broken JSON, the result is
+  **wrong** and stays in the count. We report two kinds separately: *API failures* (the service failed us)
+  and *investigation failures* (bad output, rejected by the verifier, or simply a wrong answer). Failures
+  never quietly disappear from a denominator.
+
+## The numbers in the report
+
+- **Exact match** (headline): share of diagnosable scenarios with both component and mechanism right.
+- **Component only / mechanism only**: partial credit, shown separately and never as the headline.
+- **Top-3 (weak)**: is the true service among the method's first three named services? There are only
+  **five services**, so naming three of them covers 60% of the system. Even a random guess would score 60%
+  on average, which is why we label it weak and never lead with it.
+- **Affected-components F1**: how well the method lists the services that were hit by the fault (precision
+  and recall combined into one number from 0 to 1).
+- **Coverage**: how often the method commits to an answer instead of abstaining.
+- **Accuracy on answered**: of the answers it committed to, how many were right.
+- **correct_abstain**: on ambiguous and insufficient scenarios, how often it abstained.
+- **unnecessary_abstain**: on diagnosable scenarios, how often it abstained when it should have answered.
+- **Evidence "resolves"**: does every cited record id (for example `L:payments:12` = line 12 of the logs,
+  a payments record) actually exist? Checked automatically. For our pipeline, any non-resolving id is a bug.
+- **Evidence "supports"**: does the cited record really back the claim made about it? A person checks this on
+  a random sample (`results/supports_sample.csv`). It is reported separately and never merged with "resolves".
+- **Cost**: tokens, number of calls (C makes extra calls when it repairs an answer), time, money from the
+  price settings, retries and HTTP 429 (rate-limit) errors.
+- Every percentage is shown as **k/n** with a 95% **Wilson interval**. With about 20 scenarios the intervals
+  are wide. Say so, and do not over-claim small differences.
+
+## Why R and the signature scenario matter
+
+In scenario S01 a slow `payments` service makes `orders` time out, and the `gateway` then returns many
+errors. The gateway is the loudest service but not the cause. R (most errors) blames the gateway. That is
+the trap the project exists to avoid. R is scored on the component only, because it never names a mechanism.
+
+## Keeping ourselves honest
+
+- **Dev vs test.** Dev scenarios (patterns P1-P4) may be used for tuning. Test scenarios (P5-P10) are held
+  out. Their numbers are printed only by a logged `--final` run. Say "held-out scenarios", not "unknown
+  patterns": we designed the patterns ourselves.
+- **Freeze.** Before the final run, `eval/manifest.json` records fingerprints (SHA-256 hashes) of the scoring
+  rules, the scorer code, the prompts, the settings, every scenario file and every telemetry file. The commit
+  is tagged `eval-freeze`. `--final` refuses to run if anything has changed. Every use is written to
+  `eval/final_runs.log`. A second final run is allowed only on new sealed scenarios.
+- **No peeking.** Only the scorer reads the answers (scenario files). The methods get a staged copy of the
+  telemetry and nothing else, and every prompt sent to Gemini is stored in `results/prompt_log/`. Tests
+  check that no prompt contains scenario names, file paths or answer text.
+- **Mock vs real.** Tests use a fake model so they run without an API key. Fake results carry
+  `"client": "mock"`, and the report builder refuses them.
+- **Smoke test.** `python -m eval.smoke` runs S01 and one insufficient scenario through A, B, C and R. It
+  checks that the plumbing works. **It is not evidence of higher accuracy.**
+- **Second pair of eyes.** A teammate who did not write the code follows `docs/VERIFICATION.md`: they
+  re-label scenarios from telemetry alone, re-score five by hand and sign off.
+
+## Commands
+
+```powershell
+python -m eval.probe                      # one tiny real call: does GEMINI_MODEL work?
+python -m eval.run --dev                  # dev split, all methods; writes results/summary.md
+python -m eval.smoke                      # smoke test + results/smoke_S01/ evidence package
+python -m eval.audit                      # hand-scoring sheets in eval/audit/dev/
+python -m eval.freeze --commit-and-tag    # freeze before the final run
+python -m eval.run --final                # the one held-out run (refuses if anything changed)
+.\check.ps1                               # every test
+```

@@ -233,3 +233,32 @@ Docs and tests only. Nothing under pipeline/, eval/ or env/ changed. env/.env.ex
     `test_benchmark_run_emits_cpu_and_memory_per_service` checks that every service with any telemetry in a benchmark run emits both metrics. A service whose telemetry is entirely missing (P8) is exempt, and fixtures are exempt. There is a self-test.
     The saturation-before-onset ordering is not machine-checked, because "saturation" depends on the resource and the scenario. The scenario author records it in distinguishing_evidence with eids, which must resolve, and the independent reviewer verifies it.
 66. **Still open:** `docs/VERIFICATION.md` does not exist yet, and wt-pipeline still needs `git merge main`.
+
+## 2026-11-26: evaluation harness (eval chat, branch dev-eval)
+
+E1. **dev-pipeline merged into dev-eval** (no edits to pipeline/). Before the merge, the pipeline existed only on dev-pipeline. C is called only through `pipeline.investigate.investigate(run_dir, settings, client, run_id, prompt_log_dir)`. C0 builds the bundle through the same functions the pipeline's offline CLI path uses. The pipeline's own `MockClient` is the mock for every offline test.
+E2. **Staging and ids.** The runner copies `telemetry/*.jsonl` byte for byte into `<tmp>/<random>/<inc-id>/`. `inc-id` is the pipeline's `opaque_incident_id` (a hash of the telemetry bytes). It is identical for every method and every re-run, which cache replay (ACCEPTANCE check 4) needs.
+E3. **B's prompt.** Every raw record is prefixed by its eid (its line number, CONTRACT 2.2) so B can cite evidence. This is not a derived feature. B also gets docs/topology.json verbatim.
+    - Token cap: `EVAL_TOKEN_CAP`, default 120000, estimated at 4 characters per token. If the prompt is over the cap, the oldest records are dropped first.
+    - Counts are recorded per incident and per method (`records_offered/included/dropped/truncated`).
+    - A gets the same cap, on logs only.
+    - A/B prompt version `ab-v1`, hashed into the manifest.
+    - A, B and C0 make one call each, with no repair. A schema-invalid output is an investigation failure.
+E4. **Result files.**
+    - Location: `results/<bucket>/<method>/<inc-id>.json`. Buckets: dev, fixture, smoke, final, final_reserve, acceptance.
+    - `client` is the pipeline's `client_label` ("gemini" only for the real GeminiClient). R and always-abstain carry the run's client label and `llm_used: false`, so a mock run is excluded as a whole.
+    - The runner (not an investigator) validates every diagnosis with `tests/test_contract.validate_diagnosis`.
+E5. **Scoring choices not fixed by the spec.**
+    - top-3 = the true component is among the first three distinct components (stated root, then hypotheses). It is labelled weak.
+    - Affected F1 is averaged over answered diagnosable outputs; both sides empty counts as 1.0.
+    - A crash inside a method gets status `error` and counts as an investigation failure.
+    - Invalid outputs are treated as abstain=false with no credit (SCORING_SPEC 3), so they never count as appropriate abstention.
+E6. **Acceptance check 3 vs split discipline.** Insufficient (P8) and ambiguous (P10) scenarios are test-split.
+    - Their data checks read only dev results or the results of a logged --final run, and skip before that.
+    - The insufficient gate is also checked offline on fixture_missing, with a mock model that answers confidently.
+    - The smoke test uses fixture_missing as the insufficient stand-in when no dev-split insufficient scenario exists. It never runs a test scenario.
+E7. **Audit logs are tracked**: `.gitignore` now un-ignores `results/attempts.log` and `eval/final_runs.log`. Both are append-only, never contain the key, and never contain a canary.
+E8. **Gemini status on 2026-11-26.**
+    - The pipeline client's retry sent the previous error text as the request body, which produced HTTP 400 "Root element must be a message". That is fixed on dev-pipeline (b023094) and merged.
+    - Both `gemini-4-hydrogen` and `gemini-3.8-flash` then returned HTTP 429 RESOURCE_EXHAUSTED: the free-tier daily limit of 20 requests per model.
+    - No real evaluation run exists yet. Everything was built and tested on fixtures with the mock.
