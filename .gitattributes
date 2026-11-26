@@ -1,0 +1,6 @@
+# Keep data and code byte-identical across machines (eids are line numbers).
+*.jsonl text eol=lf
+*.json  text eol=lf
+*.py    text eol=lf
+*.md    text eol=lf
+*.ps1   text eol=crlf
