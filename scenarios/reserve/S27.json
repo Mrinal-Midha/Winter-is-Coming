@@ -16,7 +16,11 @@
    "mechanism": "bad_config_value"
   }
  ],
- "distinguishing_evidence": [],
+ "distinguishing_evidence": [
+  "payments logs timeouts calling db after ~8 ms while the db spans of the same requests complete ok in normal time: payments' own timeout is set too short, so bad_config_value and not a db fault",
+  "payments p95 does not grow beyond retry backoff and failures are timeouts at a fixed short limit, not random generic 500s: not latency_injection or error_injection; resources flat, process keeps reporting",
+  "inventory's feed-sync errors are present at the same pace before and after the onset with error_rate ~0: decoy"
+ ],
  "expected_evidence": [
   "inventory logs harmless stock feed errors throughout",
   "payments times out calling db after ~8 ms while the db spans complete ok"
@@ -36,5 +40,7 @@
  },
  "evaluator_only": {
   "canary": "CANARY-GT-df014d9a77"
- }
+ },
+ "reserve": true,
+ "eids_pending": true
 }

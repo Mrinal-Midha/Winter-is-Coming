@@ -16,7 +16,10 @@
    "mechanism": "latency_injection"
   }
  ],
- "distinguishing_evidence": [],
+ "distinguishing_evidence": [
+  "inventory p95 creeps up over ~50 s while its db query spans stay fast and inventory cpu_pct, mem_mb and pool_in_use stay at baseline: slowness inside inventory and no resource saturating first, so latency_injection",
+  "inventory error_rate stays near 0 and the process keeps reporting: not error_injection, bad_config_value or process_crash"
+ ],
  "expected_evidence": [
   "inventory latency creeps up without errors while its pool, cpu and memory stay flat"
  ],
@@ -34,5 +37,7 @@
  },
  "evaluator_only": {
   "canary": "CANARY-GT-b29770bf0b"
- }
+ },
+ "reserve": true,
+ "eids_pending": true
 }

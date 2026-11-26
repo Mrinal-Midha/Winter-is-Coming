@@ -22,7 +22,10 @@
    "mechanism": "resource_exhaustion"
   }
  ],
- "distinguishing_evidence": [],
+ "distinguishing_evidence": [
+  "what the telemetry shows: db stops reporting abruptly with no final log line and normal memory at its last sample",
+  "what would separate process_crash from resource_exhaustion (fast memory growth killed by the memory limit): the process exit reason (OOM kill vs exit code), a kernel or container OOM event, or memory sampled every second"
+ ],
  "expected_evidence": [
   "db telemetry stops abruptly with no final log line and normal memory at the last sample"
  ],
@@ -39,5 +42,7 @@
  },
  "evaluator_only": {
   "canary": "CANARY-GT-1b06927031"
- }
+ },
+ "reserve": true,
+ "eids_pending": true
 }

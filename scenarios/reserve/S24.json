@@ -18,7 +18,11 @@
    "mechanism": "error_injection"
   }
  ],
- "distinguishing_evidence": [],
+ "distinguishing_evidence": [
+  "db error_rate jumps with failing spans that end within a few ms while db p95 stays normal: not latency_injection",
+  "failures are generic 500s, not timeouts at a fixed short duration, and db pool_size is unchanged: not bad_config_value; cpu, memory and pool are at baseline when errors start: not resource_exhaustion; db keeps reporting: not process_crash",
+  "db request_rate rises above its baseline while user load is unchanged: retries from payments, inventory and orders"
+ ],
  "expected_evidence": [
   "db error_rate rises with fast failures; retries raise db request_rate"
  ],
@@ -36,5 +40,7 @@
  },
  "evaluator_only": {
   "canary": "CANARY-GT-e70d801ff8"
- }
+ },
+ "reserve": true,
+ "eids_pending": true
 }

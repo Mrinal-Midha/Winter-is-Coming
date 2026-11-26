@@ -18,7 +18,10 @@
    "mechanism": "latency_injection"
   }
  ],
- "distinguishing_evidence": [],
+ "distinguishing_evidence": [
+  "db statement spans and db p95 slow down while db cpu_pct and mem_mb stay at baseline and db pool_in_use rises only after the slowdown: latency first, so latency_injection, not resource_exhaustion",
+  "db error_rate stays near 0 and its spans end ok (no fast failures, no timeouts at a short fixed limit): not error_injection or bad_config_value; db keeps reporting to the end: not process_crash"
+ ],
  "expected_evidence": [
   "db query spans slow for both payments and inventory; db cpu, memory flat; pool fills after the slowdown"
  ],
@@ -35,5 +38,7 @@
  },
  "evaluator_only": {
   "canary": "CANARY-GT-cc77402c80"
- }
+ },
+ "reserve": true,
+ "eids_pending": true
 }

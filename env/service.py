@@ -448,7 +448,8 @@ async def ctl_apply(request: Request):
         loop.create_task(memory_loop(float(a.get("mb_per_s", 4.0))))
     elif action == "cpu":
         STATE.update(cpu_target=float(a.get("target", 0.95)), cpu_ramp_s=float(a.get("ramp_s", 0)), cpu_since=now)
-        threading.Thread(target=cpu_thread, daemon=True).start()
+        for _ in range(int(a.get("threads", 6))):  # several busy workers compete with request handling
+            threading.Thread(target=cpu_thread, daemon=True).start()
     elif action == "halt":
         if a.get("mode") == "logged":
             tel.log("CRITICAL", "fatal error in request worker, process exiting",

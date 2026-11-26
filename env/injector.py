@@ -35,7 +35,7 @@ def action_for(mechanism: str, params: dict) -> tuple[str, dict]:
         if kind == "memory":
             return "memory", {"mb_per_s": p.get("mb_per_s", 4.0)}
         if kind == "cpu":
-            return "cpu", {"target": p.get("target", 0.95), "ramp_s": p.get("ramp_s", 0)}
+            return "cpu", {"target": p.get("target", 0.95), "ramp_s": p.get("ramp_s", 0), "threads": p.get("threads", 2)}
         raise ValueError(f"unknown resource kind {kind!r}")
     if mechanism == "process_crash":
         return "halt", {"mode": p.get("mode", "logged")}

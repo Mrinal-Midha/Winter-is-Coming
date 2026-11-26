@@ -28,8 +28,9 @@
  },
  "params": {
   "kind": "cpu",
-  "target": 0.97,
-  "ramp_s": 25
+  "target": 0.95,
+  "ramp_s": 40,
+  "threads": 2
  },
  "run": {
   "seed": 7

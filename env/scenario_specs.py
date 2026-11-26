@@ -93,7 +93,7 @@ SPECS = [
      ["payments latency creeps up gradually without errors",
       "pool, cpu and memory stay flat; db stays fast"], None),
     ("S16", "test", "P7", "payments", "resource_exhaustion", ["orders", "gateway"], "diagnosable",
-     {"kind": "cpu", "target": 0.97, "ramp_s": 25}, W_LONG, {},
+     {"kind": "cpu", "target": 0.95, "ramp_s": 40, "threads": 2}, W_LONG, {},
      ["payments cpu_pct climbs to saturation first",
       "payments latency rises only after cpu is saturated, without errors"], None),
     ("S17", "test", "P8", "inventory", "error_injection", ["orders", "gateway"], "insufficient",
@@ -141,27 +141,57 @@ RESERVE = [
 ]
 
 
-def to_doc(spec) -> dict:
+RESERVE_EVIDENCE = {
+    "S23": ["db statement spans and db p95 slow down while db cpu_pct and mem_mb stay at baseline and db pool_in_use "
+            "rises only after the slowdown: latency first, so latency_injection, not resource_exhaustion",
+            "db error_rate stays near 0 and its spans end ok (no fast failures, no timeouts at a short fixed limit): "
+            "not error_injection or bad_config_value; db keeps reporting to the end: not process_crash"],
+    "S24": ["db error_rate jumps with failing spans that end within a few ms while db p95 stays normal: not latency_injection",
+            "failures are generic 500s, not timeouts at a fixed short duration, and db pool_size is unchanged: not bad_config_value; "
+            "cpu, memory and pool are at baseline when errors start: not resource_exhaustion; db keeps reporting: not process_crash",
+            "db request_rate rises above its baseline while user load is unchanged: retries from payments, inventory and orders"],
+    "S25": ["inventory p95 creeps up over ~50 s while its db query spans stay fast and inventory cpu_pct, mem_mb and "
+            "pool_in_use stay at baseline: slowness inside inventory and no resource saturating first, so latency_injection",
+            "inventory error_rate stays near 0 and the process keeps reporting: not error_injection, bad_config_value or process_crash"],
+    "S26": ["orders logs, metrics and spans for the whole window (to see whether orders failed fast, timed out, "
+            "or stopped reporting)"],
+    "S27": ["payments logs timeouts calling db after ~8 ms while the db spans of the same requests complete ok in normal "
+            "time: payments' own timeout is set too short, so bad_config_value and not a db fault",
+            "payments p95 does not grow beyond retry backoff and failures are timeouts at a fixed short limit, not random "
+            "generic 500s: not latency_injection or error_injection; resources flat, process keeps reporting",
+            "inventory's feed-sync errors are present at the same pace before and after the onset with error_rate ~0: decoy"],
+    "S28": ["what the telemetry shows: db stops reporting abruptly with no final log line and normal memory at its last sample",
+            "what would separate process_crash from resource_exhaustion (fast memory growth killed by the memory limit): "
+            "the process exit reason (OOM kill vs exit code), a kernel or container OOM event, or memory sampled every second"],
+}
+
+
+def to_doc(spec, reserve: bool = False) -> dict:
     sid, split, pat, comp, mech, affected, cls, params, timing, run, expected, cs = spec
     if cs is None:
         cs = [{"component": comp, "mechanism": mech}]
-    return {
+    doc = {
         "scenario_id": sid, "split": split, "pattern": pat, "initiating_component": comp, "mechanism": mech,
         "affected_services": affected, "diagnosability": cls, "reviewed_by": None, "consistent_set": cs,
         "distinguishing_evidence": [], "expected_evidence": expected, "timing": dict(timing), "params": params,
         "run": {"seed": 7, **run},
         "evaluator_only": {"canary": f"CANARY-GT-{secrets.token_hex(5)}"},
     }
+    if reserve:  # spec-only until activated (CONVENTIONS, DECISIONS #68): prose evidence, eids filled after its first run
+        doc["distinguishing_evidence"] = RESERVE_EVIDENCE[sid]
+        doc["reserve"] = True
+        doc["eids_pending"] = True
+    return doc
 
 
 def main():
-    for specs, d in ((SPECS, REPO / "scenarios"), (RESERVE, REPO / "scenarios" / "reserve")):
+    for specs, d, reserve in ((SPECS, REPO / "scenarios", False), (RESERVE, REPO / "scenarios" / "reserve", True)):
         d.mkdir(parents=True, exist_ok=True)
         for spec in specs:
             p = d / f"{spec[0]}.json"
             if p.exists():
                 continue
-            p.write_bytes((json.dumps(to_doc(spec), indent=1) + "\n").encode("utf-8"))  # LF, as .gitattributes pins
+            p.write_bytes((json.dumps(to_doc(spec, reserve), indent=1) + "\n").encode("utf-8"))  # LF, as .gitattributes pins
             print("wrote", p.relative_to(REPO).as_posix())
 
 

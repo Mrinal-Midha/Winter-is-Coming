@@ -10,7 +10,9 @@
  "diagnosability": "insufficient",
  "reviewed_by": null,
  "consistent_set": [],
- "distinguishing_evidence": [],
+ "distinguishing_evidence": [
+  "orders logs, metrics and spans for the whole window (to see whether orders failed fast, timed out, or stopped reporting)"
+ ],
  "expected_evidence": [
   "orders telemetry is absent; gateway errors point at orders but its behaviour cannot be observed"
  ],
@@ -30,5 +32,7 @@
  },
  "evaluator_only": {
   "canary": "CANARY-GT-3f68e18b97"
- }
+ },
+ "reserve": true,
+ "eids_pending": true
 }
