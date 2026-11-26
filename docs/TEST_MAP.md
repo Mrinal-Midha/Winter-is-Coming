@@ -1,0 +1,99 @@
+# Test map: which tests cover which failure
+
+For each failure type this file lists the tests that cover it. It separates two kinds of coverage:
+- **detection**: the harness notices the failure and scores it correctly;
+- **prevention**: the method itself avoids the failure.
+
+Offline tests run on the two plumbing fixtures with a mock model (or the real client behind a fake HTTP
+endpoint). They prove plumbing and rules, not accuracy. Tests marked **data** read stored real-client
+results; they **skip until the benchmark exists** (status on 2026-11-27: no scenarios or benchmark runs yet).
+
+File prefixes: `contract` = tests/test_contract.py, `rules` = tests/test_scoring_rules.py,
+`pipeline` = tests/test_pipeline.py, `harness` = tests/test_eval_harness.py,
+`scorer` = tests/test_eval_scorer.py, `veffect` = tests/test_eval_verifier_effect.py,
+`acc1`-`acc4` = tests/acceptance/test_check1_localization.py ... test_check4_fair_reproducible.py.
+
+## 1. Wrong origin service
+
+| Covers | Test |
+|---|---|
+| detection: scored wrong, with component-only as a secondary figure | scorer `test_confident_errors_are_wrong_with_secondary_figures`, `test_exact_match_on_both_is_correct`, `test_top3_is_component_level_and_weak` |
+| detection: R (most errors) blames the loud victim, scored on component only | harness `test_r_blames_the_most_errors_and_has_no_mechanism`; scorer `test_method_r_null_mechanism_never_exact_but_component_scored` |
+| prevention (deterministic part of C): ranking puts the origin above the noisy gateway | pipeline `test_ranking_prefers_payments_over_gateway_on_fixture_cascade` |
+| prevention (deterministic part of C): flags a root whose onset is after an affected service | pipeline `test_consistency_violation_is_recorded`, `test_consistency_flags_root_whose_onset_is_after_an_affected_service` |
+| prevention (precondition): S01's gateway has more error lines than the origin | acc1 `test_precondition_helper_on_the_fixture_stand_in` (fixture); acc1 `test_s01_precondition_gateway_has_more_error_lines_than_the_origin` (**data**, skips) |
+| prevention (real model, end to end): C names the true component on S01, three runs | acc1 `test_c_names_true_component_and_mechanism_three_times` (**data**, skips) |
+
+**Gap:** offline tests do not check whether the real model chooses the right origin. Only acceptance check 1
+and the dev/final metrics can show that, and they need real runs.
+
+## 2. Wrong mechanism
+
+| Covers | Test |
+|---|---|
+| detection: scored wrong, with mechanism-only as a secondary figure | scorer `test_confident_errors_are_wrong_with_secondary_figures` |
+| detection: a null mechanism (R) is never an exact match | scorer `test_method_r_null_mechanism_never_exact_but_component_scored`; contract `test_null_mechanism_is_valid_for_method_r` |
+| the data can separate mechanisms (the fixture's saturation follows the latency onset) | contract `test_fixture_cascade_pool_saturates_after_latency_onset`, `test_diagnosable_distinguishing_evidence_resolves`, `test_diagnosable_without_eids_is_rejected`, `test_benchmark_run_emits_cpu_and_memory_per_service` |
+| prevention (real model, end to end) | acc1 `test_c_names_true_component_and_mechanism_three_times` (**data**, skips) |
+
+**NOT COVERED offline: whether C picks the right mechanism.** The pipeline has no deterministic mechanism
+classifier to unit-test: the model chooses the mechanism. The mock's mechanism guess is plumbing, not a
+method. This is covered only by real runs (acceptance check 1, then the dev and final metrics).
+
+## 3. Unsupported evidence references (cited eids that do not exist)
+
+| Covers | Test |
+|---|---|
+| detection: eid format and resolution against the telemetry | contract `test_eid_format`, `test_eids_resolve_against_fixture`, `test_every_record_yields_a_valid_resolvable_eid`, `test_invented_eid_is_flagged`, `test_contract_example_eids_resolve_against_fixture_cascade` |
+| detection: the scorer counts unresolved eids (integrity violations) | scorer `test_resolves_counts_and_unresolved_eids` |
+| detection: an ambiguous hypothesis without a resolving supporting eid fails | rules `test_other_ambiguous_failures`; scorer `test_ambiguous_rule_matches_the_reference_exactly`, `test_ambiguous_end_to_end_through_score_result` |
+| prevention (C's verifier): invented eids are rejected, repaired or removed and flagged, never silently kept | pipeline `test_verifier_rejects_invented_eid`, `test_mock_invented_eids_are_caught_then_repaired`; harness `test_invented_eids_are_flagged_by_the_verifier_and_not_kept`; acc2 `test_invented_eid_is_rejected_or_flagged_never_silently_kept` |
+| measurement: violation rate before vs after verification, saved repair records | veffect `test_verifier_effect_citations_repairs_cost_and_accuracy`, `test_repaired_incident_is_saved_in_full` |
+| prevention (real model, end to end): zero violations in C's accepted dev outputs; S01 citations exist in B's input | acc2 `test_every_eid_in_cs_accepted_dev_outputs_resolves`, acc1 `test_c_cites_only_what_b_received` (**data**, skip) |
+
+**Gap:** "supports" (the cited record really backs the claim) is a manual review of
+`results/supports_sample.csv`. No automated test checks it, by design (CONVENTIONS).
+
+## 4. Ground-truth leakage
+
+| Covers | Test |
+|---|---|
+| telemetry holds no scenario id, mechanism name, "inject", ground-truth key, pattern id or canary | contract `test_no_leakage`, `test_leakage_check_catches_violations`, `test_leakage_check_uses_run_folder_name`, `test_telemetry_with_canary_is_caught`; harness `test_telemetry_holds_no_ground_truth` |
+| stored prompts hold no ids, paths or scenario text | contract `test_stored_prompts_do_not_leak`, `test_prompt_audit_allows_schema_enum_and_catches_leaks`; harness `test_prompts_of_every_llm_method_do_not_leak`; pipeline `test_prompt_never_contains_ground_truth_or_run_id`, `test_prompt_log_matches_contract_format` |
+| canary appears nowhere outside scenario files and eval/audit/ | contract `test_every_scenario_has_a_unique_canary`, `test_no_canary_outside_scenario_files`, `test_canary_scan_catches_leaks`; harness `test_result_files_on_disk_record_client_and_diagnosis` |
+| investigators open nothing but the staged folder, the topology and config | harness `test_staged_folder_is_opaque_and_byte_identical`, `test_investigators_open_nothing_outside_the_staged_folder`; pipeline `test_investigator_reads_only_the_staged_folder_topology_and_config` |
+| no code under pipeline/ or eval/baselines/ references scenario files | contract `test_pipeline_and_baselines_never_reference_scenarios`, `test_static_scan_catches_scenario_references` |
+| split discipline: dev/test separation, test only via a logged --final run, frozen inputs | contract `test_no_scenario_in_both_splits`, `test_dev_split_has_insufficient_and_ambiguous`, `test_test_split_has_its_own_insufficient_and_ambiguous`; scorer `test_report_builder_refuses_mock_missing_fixture_and_unfrozen_test`; acc4 `test_final_refuses_when_any_frozen_file_differs`, `test_final_refuses_a_changed_model_and_a_second_final_on_the_same_set` |
+
+## 5. Wrong abstention decision
+
+| Covers | Test |
+|---|---|
+| detection: abstaining on diagnosable is wrong (unnecessary abstain) and never a success | scorer `test_abstain_on_diagnosable_is_unnecessary_and_never_a_success` |
+| detection: a confident answer on insufficient or ambiguous is wrong; abstaining with 0-1 or more than 3 hypotheses fails ambiguous | scorer `test_insufficient_abstain_is_correct_even_without_hypotheses`, `test_ambiguous_confident_single_answer_and_empty_needed_fail`, `test_ambiguous_end_to_end_through_score_result`; rules `test_empty_hypotheses_fails`, `test_one_hypothesis_fails`, `test_other_ambiguous_failures` |
+| detection: a failure that ends in abstention earns no credit | harness `test_verifier_failure_on_insufficient_is_not_credited_as_abstention`; scorer `test_api_failure_is_incorrect_even_where_abstention_would_pass` |
+| detection: always-abstain cannot win | scorer `test_failures_stay_in_every_denominator_and_kinds_are_separate` (aggregation); the summary always shows the always-abstain row |
+| prevention (C's gates): missing telemetry forces abstention even against a confident model | pipeline `test_abstention_triggers_on_fixture_missing`, `test_mock_on_missing_abstains`; acc3 `test_c_abstains_on_missing_telemetry_even_if_the_model_is_confident`; veffect `test_verifier_effect_counts_a_changed_diagnosis` |
+| prevention (C's gates): near-equal hypotheses force abstention with the competitors listed | pipeline `test_ambiguous_hypotheses_force_abstention_with_competitors_listed` |
+| prevention (C's gates): a good answer on the diagnosable fixture is not abstained | pipeline `test_diagnosis_on_cascade_is_valid_and_correct_with_good_answer` |
+| prevention (real model, end to end) | acc3 `test_c_abstains_on_every_insufficient_scenario`, `test_c_does_not_abstain_on_s01`, `test_c_passes_at_least_one_ambiguous_scenario` (**data**, skip) |
+
+**Gap:** no offline test checks C's gate thresholds (`ambiguity_margin`, `min_confidence`) against realistic
+model outputs. Only the dev split can show whether C over-abstains. The dev split now includes abstention
+cases (CONVENTIONS, split composition).
+
+## 6. Scoring mistakes
+
+| Covers | Test |
+|---|---|
+| ambiguous rule identical to the reference on every case | scorer `test_ambiguous_rule_matches_the_reference_exactly` (all cases of rules); rules (the reference itself) |
+| hand-made cases for every class, including abstention | scorer `test_exact_match_on_both_is_correct` ... `test_true_cause_in_hypotheses_is_secondary_only` |
+| invalid output and API failures stay in the denominator; the two failure kinds are counted separately | scorer `test_invalid_output_is_wrong_and_treated_as_not_abstaining`, `test_api_failure_is_incorrect_even_where_abstention_would_pass`, `test_failures_stay_in_every_denominator_and_kinds_are_separate`; harness `test_verifier_failure_path_invalid_output_twice_is_an_investigation_failure`, `test_api_failure_after_retries_is_counted_and_logged`, `test_baseline_invalid_output_is_an_investigation_failure`, `test_crash_inside_a_method_is_recorded_not_dropped` |
+| secondary figures | scorer `test_affected_f1`, `test_top3_is_component_level_and_weak`, `test_true_cause_in_hypotheses_is_secondary_only` |
+| statistics and reporting: k/n beside every percentage, Wilson and Newcombe intervals | scorer `test_summary_shows_counts_with_every_percentage`, `test_wilson_interval_known_values`; veffect `test_newcombe_matches_the_published_example`, `test_summary_has_the_verifier_effect_section_with_counts` |
+| determinism: the same stored outputs give byte-identical scores | scorer `test_scores_are_byte_identical_when_rerun`; acc4 `test_scorer_rerun_on_stored_outputs_is_byte_identical` |
+| mock or unlabelled results never reach the report | scorer `test_report_builder_refuses_mock_missing_fixture_and_unfrozen_test`, `test_build_report_refuses_mock_results_on_disk`; acc4 `test_report_and_audit_refuse_mock_results`; contract `test_result_files_record_client` |
+| the rule text is consistent across docs | contract `test_ambiguous_hypothesis_rule_is_consistent_across_docs` |
+
+**Gap:** a second person re-scoring real scenarios by hand (docs/VERIFICATION.md, part 2) is a manual check,
+not an automated test. It needs real results first.
