@@ -458,3 +458,17 @@ def test_retry_resends_the_identical_request_body(tmp_path):
     assert len(seen) == 3 and seen[0] == seen[1] == seen[2]
     assert json.loads(seen[2])["contents"][0]["parts"][0]["text"] == "hi"
     assert r.retry_log[0]["body"] and "busy" in r.retry_log[0]["body"]
+
+
+def test_daily_quota_429_fails_fast_without_burning_retries(tmp_path):
+    n = {"n": 0}
+
+    def h(r):
+        n["n"] += 1
+        return httpx.Response(429, json={"error": {"message": "per day limit", "details": [
+            {"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": "67366s"}]}})
+    slept = []
+    c = GeminiClient(settings(tmp_path, api_key="k"), transport=httpx.MockTransport(h), sleep=slept.append)
+    with pytest.raises(LLMError) as ei:
+        c.generate("s", [{"role": "user", "parts": [{"text": "x"}]}], None)
+    assert ei.value.kind == "quota_exhausted" and n["n"] == 1 and slept == []

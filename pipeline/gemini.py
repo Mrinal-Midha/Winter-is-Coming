@@ -159,6 +159,10 @@ class GeminiClient:
                     raise LLMError("http", msg, status, attempts, retry_log)
             entry = {"attempt": attempts, "status": status, "message": msg, "body": err_body,
                      "elapsed_s": round(time.monotonic() - t0, 3)}
+            if delay_hint is not None and delay_hint > self.s.backoff_max_s:
+                # e.g. a per-day quota: the server asks for hours. Retrying sooner only burns attempts.
+                retry_log.append({**entry, "wait_s": 0, "server_retry_delay_s": delay_hint})
+                raise LLMError("quota_exhausted", msg, status, attempts, retry_log)
             if attempts > self.s.max_http_retries:
                 retry_log.append({**entry, "wait_s": 0})
                 raise LLMError("retries_exhausted", msg, status, attempts, retry_log)
