@@ -249,9 +249,11 @@ def test_every_llm_method_uses_the_pipelines_machine_wide_spacer(tmp_path, monke
     c = cfg("gemini", tmp=tmp_path)
     c.settings.api_key = "test-key-not-real"
     client = make_client(c)
-    assert isinstance(client.spacer, CallSpacer)
-    assert client.spacer.dir == state and client.spacer.interval >= 4.5      # the pipeline's floor
-    assert client.spacer.stamp.name.startswith(c.settings.model.replace("/", "_"))
+    inner = client.spacer.inner                                               # token-aware wrapper (E18)
+    assert isinstance(inner, CallSpacer)
+    assert inner.dir == state and inner.interval >= 4.5                      # the pipeline's floor
+    assert inner.stamp.name.startswith(c.settings.model.replace("/", "_"))
+    assert client.spacer.budget.dir == state                                  # one machine-wide state folder
 
     turns = []
     client.spacer.wait_turn = lambda: turns.append(1) or 0.0                 # count turns, skip real waiting

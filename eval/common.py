@@ -65,7 +65,10 @@ class EvalConfig:
     def public(self) -> dict:
         p = self.settings.public()          # excludes the API key by construction
         p.pop("topology_path", None)        # a local path; the topology is identified by its hash instead
-        return {**p, "client": self.client, "token_cap_A_B": self.token_cap,
+        spacing = {"input_tokens_per_window": int(float(_env("EVAL_INPUT_TOKENS_PER_MIN", 150_000))),
+                   "window_s": float(_env("EVAL_TOKEN_WINDOW_S", 65.0)),
+                   "est_chars_per_token": float(_env("EVAL_TOKEN_EST_CHARS_PER_TOKEN", 2.0))}
+        return {**p, "client": self.client, "token_cap_A_B": self.token_cap, "token_spacing": spacing,
                 "call_cap_C": self.settings.max_calls, "topology_sha256": sha256_file(TOPOLOGY_FILE)}
 
     def cost(self, input_tokens: int, output_tokens: int) -> float:
