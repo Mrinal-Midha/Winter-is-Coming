@@ -1,0 +1,38 @@
+{
+ "scenario_id": "S05",
+ "split": "dev",
+ "pattern": "P2",
+ "initiating_component": "orders",
+ "mechanism": "error_injection",
+ "affected_services": [
+  "gateway"
+ ],
+ "diagnosability": "diagnosable",
+ "reviewed_by": null,
+ "consistent_set": [
+  {
+   "component": "orders",
+   "mechanism": "error_injection"
+  }
+ ],
+ "distinguishing_evidence": [],
+ "expected_evidence": [
+  "orders error_rate jumps; its failing spans are fast",
+  "payments and inventory stay healthy",
+  "gateway logs upstream orders errors"
+ ],
+ "timing": {
+  "warmup_s": 20,
+  "inject_at_s": 20,
+  "duration_s": 40
+ },
+ "params": {
+  "rate": 0.4
+ },
+ "run": {
+  "seed": 7
+ },
+ "evaluator_only": {
+  "canary": "CANARY-GT-bb9786ec9b"
+ }
+}

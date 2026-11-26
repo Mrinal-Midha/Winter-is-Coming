@@ -1,0 +1,40 @@
+{
+ "scenario_id": "S14",
+ "split": "test",
+ "pattern": "P6",
+ "initiating_component": "db",
+ "mechanism": "error_injection",
+ "affected_services": [
+  "payments",
+  "inventory",
+  "orders",
+  "gateway"
+ ],
+ "diagnosability": "diagnosable",
+ "reviewed_by": null,
+ "consistent_set": [
+  {
+   "component": "db",
+   "mechanism": "error_injection"
+  }
+ ],
+ "distinguishing_evidence": [],
+ "expected_evidence": [
+  "db error_rate rises to ~30% with fast failures",
+  "retry storm: db request_rate rises well above its baseline"
+ ],
+ "timing": {
+  "warmup_s": 20,
+  "inject_at_s": 20,
+  "duration_s": 40
+ },
+ "params": {
+  "rate": 0.3
+ },
+ "run": {
+  "seed": 7
+ },
+ "evaluator_only": {
+  "canary": "CANARY-GT-9e91ca6de1"
+ }
+}

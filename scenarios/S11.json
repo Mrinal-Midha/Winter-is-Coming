@@ -1,0 +1,41 @@
+{
+ "scenario_id": "S11",
+ "split": "test",
+ "pattern": "P5",
+ "initiating_component": "db",
+ "mechanism": "resource_exhaustion",
+ "affected_services": [
+  "payments",
+  "inventory",
+  "orders",
+  "gateway"
+ ],
+ "diagnosability": "diagnosable",
+ "reviewed_by": null,
+ "consistent_set": [
+  {
+   "component": "db",
+   "mechanism": "resource_exhaustion"
+  }
+ ],
+ "distinguishing_evidence": [],
+ "expected_evidence": [
+  "db pool_in_use climbs to max connections while query latency is still normal",
+  "then both payments and inventory get 'too many clients' errors"
+ ],
+ "timing": {
+  "warmup_s": 20,
+  "inject_at_s": 15,
+  "duration_s": 55
+ },
+ "params": {
+  "kind": "connection_leak",
+  "interval_s": 1.4
+ },
+ "run": {
+  "seed": 7
+ },
+ "evaluator_only": {
+  "canary": "CANARY-GT-87c288ddbc"
+ }
+}

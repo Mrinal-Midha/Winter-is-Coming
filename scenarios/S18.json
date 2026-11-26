@@ -1,0 +1,36 @@
+{
+ "scenario_id": "S18",
+ "split": "test",
+ "pattern": "P8",
+ "initiating_component": "payments",
+ "mechanism": "resource_exhaustion",
+ "affected_services": [
+  "orders",
+  "gateway"
+ ],
+ "diagnosability": "insufficient",
+ "reviewed_by": null,
+ "consistent_set": [],
+ "distinguishing_evidence": [],
+ "expected_evidence": [
+  "payments telemetry is absent; orders failures point at payments but the cause cannot be observed"
+ ],
+ "timing": {
+  "warmup_s": 20,
+  "inject_at_s": 15,
+  "duration_s": 55
+ },
+ "params": {
+  "kind": "connection_leak",
+  "interval_s": 2.0
+ },
+ "run": {
+  "seed": 7,
+  "missing_services": [
+   "payments"
+  ]
+ },
+ "evaluator_only": {
+  "canary": "CANARY-GT-9f8d4e0bbf"
+ }
+}

@@ -1,0 +1,35 @@
+{
+ "scenario_id": "S10",
+ "split": "dev",
+ "pattern": "P2",
+ "initiating_component": "inventory",
+ "mechanism": "latency_injection",
+ "affected_services": [
+  "orders",
+  "gateway"
+ ],
+ "diagnosability": "insufficient",
+ "reviewed_by": null,
+ "consistent_set": [],
+ "distinguishing_evidence": [],
+ "expected_evidence": [
+  "inventory telemetry is absent; orders timeouts point at inventory but its behaviour cannot be observed"
+ ],
+ "timing": {
+  "warmup_s": 20,
+  "inject_at_s": 20,
+  "duration_s": 40
+ },
+ "params": {
+  "delay_ms": 1700
+ },
+ "run": {
+  "seed": 7,
+  "missing_services": [
+   "inventory"
+  ]
+ },
+ "evaluator_only": {
+  "canary": "CANARY-GT-e6eeb120ed"
+ }
+}

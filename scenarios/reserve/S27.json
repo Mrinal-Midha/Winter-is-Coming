@@ -1,0 +1,40 @@
+{
+ "scenario_id": "S27",
+ "split": "test",
+ "pattern": "P9",
+ "initiating_component": "payments",
+ "mechanism": "bad_config_value",
+ "affected_services": [
+  "orders",
+  "gateway"
+ ],
+ "diagnosability": "diagnosable",
+ "reviewed_by": null,
+ "consistent_set": [
+  {
+   "component": "payments",
+   "mechanism": "bad_config_value"
+  }
+ ],
+ "distinguishing_evidence": [],
+ "expected_evidence": [
+  "inventory logs harmless stock feed errors throughout",
+  "payments times out calling db after ~8 ms while the db spans complete ok"
+ ],
+ "timing": {
+  "warmup_s": 20,
+  "inject_at_s": 20,
+  "duration_s": 40
+ },
+ "params": {
+  "key": "db_timeout_ms",
+  "value": 8
+ },
+ "run": {
+  "seed": 7,
+  "noisy_service": "inventory"
+ },
+ "evaluator_only": {
+  "canary": "CANARY-GT-df014d9a77"
+ }
+}

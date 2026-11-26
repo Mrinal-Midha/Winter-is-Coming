@@ -1,0 +1,40 @@
+{
+ "scenario_id": "S16",
+ "split": "test",
+ "pattern": "P7",
+ "initiating_component": "payments",
+ "mechanism": "resource_exhaustion",
+ "affected_services": [
+  "orders",
+  "gateway"
+ ],
+ "diagnosability": "diagnosable",
+ "reviewed_by": null,
+ "consistent_set": [
+  {
+   "component": "payments",
+   "mechanism": "resource_exhaustion"
+  }
+ ],
+ "distinguishing_evidence": [],
+ "expected_evidence": [
+  "payments cpu_pct climbs to saturation first",
+  "payments latency rises only after cpu is saturated, without errors"
+ ],
+ "timing": {
+  "warmup_s": 20,
+  "inject_at_s": 15,
+  "duration_s": 55
+ },
+ "params": {
+  "kind": "cpu",
+  "target": 0.97,
+  "ramp_s": 25
+ },
+ "run": {
+  "seed": 7
+ },
+ "evaluator_only": {
+  "canary": "CANARY-GT-a68451807d"
+ }
+}

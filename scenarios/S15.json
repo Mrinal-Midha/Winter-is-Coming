@@ -1,0 +1,39 @@
+{
+ "scenario_id": "S15",
+ "split": "test",
+ "pattern": "P7",
+ "initiating_component": "payments",
+ "mechanism": "latency_injection",
+ "affected_services": [
+  "orders",
+  "gateway"
+ ],
+ "diagnosability": "diagnosable",
+ "reviewed_by": null,
+ "consistent_set": [
+  {
+   "component": "payments",
+   "mechanism": "latency_injection"
+  }
+ ],
+ "distinguishing_evidence": [],
+ "expected_evidence": [
+  "payments latency creeps up gradually without errors",
+  "pool, cpu and memory stay flat; db stays fast"
+ ],
+ "timing": {
+  "warmup_s": 20,
+  "inject_at_s": 15,
+  "duration_s": 55
+ },
+ "params": {
+  "delay_ms": 1300,
+  "ramp_s": 50
+ },
+ "run": {
+  "seed": 7
+ },
+ "evaluator_only": {
+  "canary": "CANARY-GT-f68721e025"
+ }
+}

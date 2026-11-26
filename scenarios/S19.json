@@ -1,0 +1,39 @@
+{
+ "scenario_id": "S19",
+ "split": "test",
+ "pattern": "P9",
+ "initiating_component": "payments",
+ "mechanism": "latency_injection",
+ "affected_services": [
+  "orders",
+  "gateway"
+ ],
+ "diagnosability": "diagnosable",
+ "reviewed_by": null,
+ "consistent_set": [
+  {
+   "component": "payments",
+   "mechanism": "latency_injection"
+  }
+ ],
+ "distinguishing_evidence": [],
+ "expected_evidence": [
+  "inventory logs stock feed errors all the time, before and after the onset (harmless)",
+  "payments charge spans become slow; orders times out calling payments"
+ ],
+ "timing": {
+  "warmup_s": 20,
+  "inject_at_s": 20,
+  "duration_s": 40
+ },
+ "params": {
+  "delay_ms": 1800
+ },
+ "run": {
+  "seed": 7,
+  "noisy_service": "inventory"
+ },
+ "evaluator_only": {
+  "canary": "CANARY-GT-4054b43a4e"
+ }
+}

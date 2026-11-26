@@ -1,0 +1,41 @@
+{
+ "scenario_id": "S12",
+ "split": "test",
+ "pattern": "P5",
+ "initiating_component": "db",
+ "mechanism": "bad_config_value",
+ "affected_services": [
+  "payments",
+  "inventory",
+  "orders",
+  "gateway"
+ ],
+ "diagnosability": "diagnosable",
+ "reviewed_by": null,
+ "consistent_set": [
+  {
+   "component": "db",
+   "mechanism": "bad_config_value"
+  }
+ ],
+ "distinguishing_evidence": [],
+ "expected_evidence": [
+  "db cancels statements after ~9 ms; failing db spans cluster at that duration",
+  "both payments and inventory see db 500s and retry"
+ ],
+ "timing": {
+  "warmup_s": 20,
+  "inject_at_s": 20,
+  "duration_s": 40
+ },
+ "params": {
+  "key": "statement_timeout_ms",
+  "value": 9
+ },
+ "run": {
+  "seed": 7
+ },
+ "evaluator_only": {
+  "canary": "CANARY-GT-5813c373db"
+ }
+}

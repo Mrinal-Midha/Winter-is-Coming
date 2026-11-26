@@ -1,0 +1,39 @@
+{
+ "scenario_id": "S08",
+ "split": "dev",
+ "pattern": "P4",
+ "initiating_component": "orders",
+ "mechanism": "bad_config_value",
+ "affected_services": [
+  "gateway"
+ ],
+ "diagnosability": "diagnosable",
+ "reviewed_by": null,
+ "consistent_set": [
+  {
+   "component": "orders",
+   "mechanism": "bad_config_value"
+  }
+ ],
+ "distinguishing_evidence": [],
+ "expected_evidence": [
+  "orders times out calling inventory and payments after ~40 ms",
+  "inventory and payments spans complete ok in their normal time",
+  "gateway errors follow"
+ ],
+ "timing": {
+  "warmup_s": 20,
+  "inject_at_s": 20,
+  "duration_s": 40
+ },
+ "params": {
+  "key": "call_timeout_ms",
+  "value": 40
+ },
+ "run": {
+  "seed": 7
+ },
+ "evaluator_only": {
+  "canary": "CANARY-GT-4216bdff6e"
+ }
+}

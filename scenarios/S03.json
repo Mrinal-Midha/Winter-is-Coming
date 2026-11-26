@@ -1,0 +1,41 @@
+{
+ "scenario_id": "S03",
+ "split": "dev",
+ "pattern": "P1",
+ "initiating_component": "db",
+ "mechanism": "error_injection",
+ "affected_services": [
+  "payments",
+  "inventory",
+  "orders",
+  "gateway"
+ ],
+ "diagnosability": "diagnosable",
+ "reviewed_by": null,
+ "consistent_set": [
+  {
+   "component": "db",
+   "mechanism": "error_injection"
+  }
+ ],
+ "distinguishing_evidence": [],
+ "expected_evidence": [
+  "db error_rate jumps with fast failing query spans",
+  "payments and inventory retry db calls; db request_rate rises from the retries",
+  "gateway shows the most error logs"
+ ],
+ "timing": {
+  "warmup_s": 20,
+  "inject_at_s": 20,
+  "duration_s": 40
+ },
+ "params": {
+  "rate": 0.5
+ },
+ "run": {
+  "seed": 7
+ },
+ "evaluator_only": {
+  "canary": "CANARY-GT-ae0348b9c1"
+ }
+}

@@ -1,0 +1,39 @@
+{
+ "scenario_id": "S01",
+ "split": "dev",
+ "pattern": "P2",
+ "initiating_component": "payments",
+ "mechanism": "latency_injection",
+ "affected_services": [
+  "orders",
+  "gateway"
+ ],
+ "diagnosability": "diagnosable",
+ "reviewed_by": null,
+ "consistent_set": [
+  {
+   "component": "payments",
+   "mechanism": "latency_injection"
+  }
+ ],
+ "distinguishing_evidence": [],
+ "expected_evidence": [
+  "payments charge spans become slow (~1.8 s) while its db queries stay fast",
+  "orders times out calling payments after 1500 ms and retries",
+  "gateway logs the most errors (upstream orders errors) although it is only a victim"
+ ],
+ "timing": {
+  "warmup_s": 20,
+  "inject_at_s": 20,
+  "duration_s": 40
+ },
+ "params": {
+  "delay_ms": 1800
+ },
+ "run": {
+  "seed": 7
+ },
+ "evaluator_only": {
+  "canary": "CANARY-GT-fa26ae9dd2"
+ }
+}

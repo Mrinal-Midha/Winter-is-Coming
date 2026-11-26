@@ -1,0 +1,43 @@
+{
+ "scenario_id": "S22",
+ "split": "test",
+ "pattern": "P10",
+ "initiating_component": "inventory",
+ "mechanism": "resource_exhaustion",
+ "affected_services": [
+  "orders",
+  "gateway"
+ ],
+ "diagnosability": "ambiguous",
+ "reviewed_by": null,
+ "consistent_set": [
+  {
+   "component": "inventory",
+   "mechanism": "resource_exhaustion"
+  },
+  {
+   "component": "inventory",
+   "mechanism": "process_crash"
+  }
+ ],
+ "distinguishing_evidence": [],
+ "expected_evidence": [
+  "inventory telemetry stops abruptly with no final log line; memory grew within one metric interval"
+ ],
+ "timing": {
+  "warmup_s": 20,
+  "inject_at_s": 20,
+  "duration_s": 40
+ },
+ "params": {
+  "kind": "memory",
+  "mb_per_s": 400
+ },
+ "run": {
+  "seed": 7,
+  "mem_limit_mb": 200
+ },
+ "evaluator_only": {
+  "canary": "CANARY-GT-d5b2da209d"
+ }
+}

@@ -1,0 +1,40 @@
+{
+ "scenario_id": "S04",
+ "split": "dev",
+ "pattern": "P2",
+ "initiating_component": "inventory",
+ "mechanism": "resource_exhaustion",
+ "affected_services": [
+  "orders",
+  "gateway"
+ ],
+ "diagnosability": "diagnosable",
+ "reviewed_by": null,
+ "consistent_set": [
+  {
+   "component": "inventory",
+   "mechanism": "resource_exhaustion"
+  }
+ ],
+ "distinguishing_evidence": [],
+ "expected_evidence": [
+  "inventory pool_in_use climbs steadily to pool_size while latency is still normal",
+  "only after the pool is full do inventory requests wait for a connection and fail",
+  "db stays healthy"
+ ],
+ "timing": {
+  "warmup_s": 20,
+  "inject_at_s": 15,
+  "duration_s": 55
+ },
+ "params": {
+  "kind": "connection_leak",
+  "interval_s": 2.0
+ },
+ "run": {
+  "seed": 7
+ },
+ "evaluator_only": {
+  "canary": "CANARY-GT-5031484055"
+ }
+}

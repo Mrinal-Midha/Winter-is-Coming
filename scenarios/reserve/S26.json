@@ -1,0 +1,34 @@
+{
+ "scenario_id": "S26",
+ "split": "test",
+ "pattern": "P8",
+ "initiating_component": "orders",
+ "mechanism": "error_injection",
+ "affected_services": [
+  "gateway"
+ ],
+ "diagnosability": "insufficient",
+ "reviewed_by": null,
+ "consistent_set": [],
+ "distinguishing_evidence": [],
+ "expected_evidence": [
+  "orders telemetry is absent; gateway errors point at orders but its behaviour cannot be observed"
+ ],
+ "timing": {
+  "warmup_s": 20,
+  "inject_at_s": 20,
+  "duration_s": 40
+ },
+ "params": {
+  "rate": 0.4
+ },
+ "run": {
+  "seed": 7,
+  "missing_services": [
+   "orders"
+  ]
+ },
+ "evaluator_only": {
+  "canary": "CANARY-GT-3f68e18b97"
+ }
+}

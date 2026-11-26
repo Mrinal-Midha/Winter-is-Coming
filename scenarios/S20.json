@@ -1,0 +1,39 @@
+{
+ "scenario_id": "S20",
+ "split": "test",
+ "pattern": "P9",
+ "initiating_component": "inventory",
+ "mechanism": "error_injection",
+ "affected_services": [
+  "orders",
+  "gateway"
+ ],
+ "diagnosability": "diagnosable",
+ "reviewed_by": null,
+ "consistent_set": [
+  {
+   "component": "inventory",
+   "mechanism": "error_injection"
+  }
+ ],
+ "distinguishing_evidence": [],
+ "expected_evidence": [
+  "payments logs card declines constantly (harmless business errors)",
+  "inventory error_rate jumps at the onset with fast failing spans"
+ ],
+ "timing": {
+  "warmup_s": 20,
+  "inject_at_s": 20,
+  "duration_s": 40
+ },
+ "params": {
+  "rate": 0.4
+ },
+ "run": {
+  "seed": 7,
+  "noisy_service": "payments"
+ },
+ "evaluator_only": {
+  "canary": "CANARY-GT-ca9893fe85"
+ }
+}

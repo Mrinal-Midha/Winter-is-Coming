@@ -1,0 +1,40 @@
+{
+ "scenario_id": "S07",
+ "split": "dev",
+ "pattern": "P4",
+ "initiating_component": "payments",
+ "mechanism": "bad_config_value",
+ "affected_services": [
+  "orders",
+  "gateway"
+ ],
+ "diagnosability": "diagnosable",
+ "reviewed_by": null,
+ "consistent_set": [
+  {
+   "component": "payments",
+   "mechanism": "bad_config_value"
+  }
+ ],
+ "distinguishing_evidence": [],
+ "expected_evidence": [
+  "payments times out calling db after only ~8 ms",
+  "db query spans for the same traces complete ok in normal time",
+  "payments error_rate rises with fast failing charge spans"
+ ],
+ "timing": {
+  "warmup_s": 20,
+  "inject_at_s": 20,
+  "duration_s": 40
+ },
+ "params": {
+  "key": "db_timeout_ms",
+  "value": 8
+ },
+ "run": {
+  "seed": 7
+ },
+ "evaluator_only": {
+  "canary": "CANARY-GT-7517e4cc6a"
+ }
+}

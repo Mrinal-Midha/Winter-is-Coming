@@ -1,0 +1,39 @@
+{
+ "scenario_id": "S06",
+ "split": "dev",
+ "pattern": "P3",
+ "initiating_component": "payments",
+ "mechanism": "process_crash",
+ "affected_services": [
+  "orders",
+  "gateway"
+ ],
+ "diagnosability": "diagnosable",
+ "reviewed_by": null,
+ "consistent_set": [
+  {
+   "component": "payments",
+   "mechanism": "process_crash"
+  }
+ ],
+ "distinguishing_evidence": [],
+ "expected_evidence": [
+  "payments logs a fatal error and then all payments telemetry stops",
+  "payments memory is flat up to the end",
+  "orders gets connection refused calling payments"
+ ],
+ "timing": {
+  "warmup_s": 20,
+  "inject_at_s": 20,
+  "duration_s": 40
+ },
+ "params": {
+  "mode": "logged"
+ },
+ "run": {
+  "seed": 7
+ },
+ "evaluator_only": {
+  "canary": "CANARY-GT-b34da6671b"
+ }
+}

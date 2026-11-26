@@ -1,0 +1,41 @@
+{
+ "scenario_id": "S02",
+ "split": "dev",
+ "pattern": "P1",
+ "initiating_component": "db",
+ "mechanism": "latency_injection",
+ "affected_services": [
+  "payments",
+  "inventory",
+  "orders",
+  "gateway"
+ ],
+ "diagnosability": "diagnosable",
+ "reviewed_by": null,
+ "consistent_set": [
+  {
+   "component": "db",
+   "mechanism": "latency_injection"
+  }
+ ],
+ "distinguishing_evidence": [],
+ "expected_evidence": [
+  "db query spans take ~1.2 s while db cpu and memory stay flat",
+  "payments and inventory time out calling db (1000 ms) and retry",
+  "the db connection pool fills only after the queries slowed down"
+ ],
+ "timing": {
+  "warmup_s": 20,
+  "inject_at_s": 20,
+  "duration_s": 40
+ },
+ "params": {
+  "delay_ms": 1200
+ },
+ "run": {
+  "seed": 7
+ },
+ "evaluator_only": {
+  "canary": "CANARY-GT-f9ad8f3920"
+ }
+}

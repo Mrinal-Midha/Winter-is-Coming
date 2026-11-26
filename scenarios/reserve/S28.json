@@ -1,0 +1,43 @@
+{
+ "scenario_id": "S28",
+ "split": "test",
+ "pattern": "P10",
+ "initiating_component": "db",
+ "mechanism": "process_crash",
+ "affected_services": [
+  "payments",
+  "inventory",
+  "orders",
+  "gateway"
+ ],
+ "diagnosability": "ambiguous",
+ "reviewed_by": null,
+ "consistent_set": [
+  {
+   "component": "db",
+   "mechanism": "process_crash"
+  },
+  {
+   "component": "db",
+   "mechanism": "resource_exhaustion"
+  }
+ ],
+ "distinguishing_evidence": [],
+ "expected_evidence": [
+  "db telemetry stops abruptly with no final log line and normal memory at the last sample"
+ ],
+ "timing": {
+  "warmup_s": 20,
+  "inject_at_s": 20,
+  "duration_s": 40
+ },
+ "params": {
+  "mode": "silent"
+ },
+ "run": {
+  "seed": 7
+ },
+ "evaluator_only": {
+  "canary": "CANARY-GT-1b06927031"
+ }
+}

@@ -1,0 +1,42 @@
+{
+ "scenario_id": "S09",
+ "split": "dev",
+ "pattern": "P3",
+ "initiating_component": "orders",
+ "mechanism": "process_crash",
+ "affected_services": [
+  "gateway"
+ ],
+ "diagnosability": "ambiguous",
+ "reviewed_by": null,
+ "consistent_set": [
+  {
+   "component": "orders",
+   "mechanism": "process_crash"
+  },
+  {
+   "component": "orders",
+   "mechanism": "resource_exhaustion"
+  }
+ ],
+ "distinguishing_evidence": [],
+ "expected_evidence": [
+  "orders telemetry stops abruptly without a final log line",
+  "orders memory looks normal at its last sample",
+  "gateway cannot connect to orders"
+ ],
+ "timing": {
+  "warmup_s": 20,
+  "inject_at_s": 20,
+  "duration_s": 40
+ },
+ "params": {
+  "mode": "silent"
+ },
+ "run": {
+  "seed": 7
+ },
+ "evaluator_only": {
+  "canary": "CANARY-GT-5efff025da"
+ }
+}
