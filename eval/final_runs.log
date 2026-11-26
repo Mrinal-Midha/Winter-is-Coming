@@ -1,0 +1,1 @@
+{"commit": "8efee32f8d9a8697ec7b7482d478d54b5636cceb", "dirty": true, "event": "refused", "final_set": "test", "manifest_sha256": null, "problems": ["manifest.json does not exist: run `python -m eval.freeze --commit-and-tag` first"], "timestamp": "2026-11-26T13:36:54Z"}

@@ -234,6 +234,35 @@ Docs and tests only. Nothing under pipeline/, eval/ or env/ changed. env/.env.ex
     The saturation-before-onset ordering is not machine-checked, because "saturation" depends on the resource and the scenario. The scenario author records it in distinguishing_evidence with eids, which must resolve, and the independent reviewer verifies it.
 66. **Still open:** `docs/VERIFICATION.md` does not exist yet, and wt-pipeline still needs `git merge main`.
 
+## 2026-11-26: evaluation harness (eval chat, branch dev-eval)
+
+E1. **dev-pipeline merged into dev-eval** (no edits to pipeline/). Before the merge, the pipeline existed only on dev-pipeline. C is called only through `pipeline.investigate.investigate(run_dir, settings, client, run_id, prompt_log_dir)`. C0 builds the bundle through the same functions the pipeline's offline CLI path uses. The pipeline's own `MockClient` is the mock for every offline test.
+E2. **Staging and ids.** The runner copies `telemetry/*.jsonl` byte for byte into `<tmp>/<random>/<inc-id>/`. `inc-id` is the pipeline's `opaque_incident_id` (a hash of the telemetry bytes). It is identical for every method and every re-run, which cache replay (ACCEPTANCE check 4) needs.
+E3. **B's prompt.** Every raw record is prefixed by its eid (its line number, CONTRACT 2.2) so B can cite evidence. This is not a derived feature. B also gets docs/topology.json verbatim.
+    - Token cap: `EVAL_TOKEN_CAP`, default 120000, estimated at 4 characters per token. If the prompt is over the cap, the oldest records are dropped first.
+    - Counts are recorded per incident and per method (`records_offered/included/dropped/truncated`).
+    - A gets the same cap, on logs only.
+    - A/B prompt version `ab-v1`, hashed into the manifest.
+    - A, B and C0 make one call each, with no repair. A schema-invalid output is an investigation failure.
+E4. **Result files.**
+    - Location: `results/<bucket>/<method>/<inc-id>.json`. Buckets: dev, fixture, smoke, final, final_reserve, acceptance.
+    - `client` is the pipeline's `client_label` ("gemini" only for the real GeminiClient). R and always-abstain carry the run's client label and `llm_used: false`, so a mock run is excluded as a whole.
+    - The runner (not an investigator) validates every diagnosis with `tests/test_contract.validate_diagnosis`.
+E5. **Scoring choices not fixed by the spec.**
+    - top-3 = the true component is among the first three distinct components (stated root, then hypotheses). It is labelled weak.
+    - Affected F1 is averaged over answered diagnosable outputs; both sides empty counts as 1.0.
+    - A crash inside a method gets status `error` and counts as an investigation failure.
+    - Invalid outputs are treated as abstain=false with no credit (SCORING_SPEC 3), so they never count as appropriate abstention.
+E6. **Acceptance check 3 vs split discipline.** Insufficient (P8) and ambiguous (P10) scenarios are test-split.
+    - Their data checks read only dev results or the results of a logged --final run, and skip before that.
+    - The insufficient gate is also checked offline on fixture_missing, with a mock model that answers confidently.
+    - The smoke test uses fixture_missing as the insufficient stand-in when no dev-split insufficient scenario exists. It never runs a test scenario.
+E7. **Audit logs are tracked**: `.gitignore` now un-ignores `results/attempts.log` and `eval/final_runs.log`. Both are append-only, never contain the key, and never contain a canary.
+E8. **Gemini status on 2026-11-26.**
+    - The pipeline client's retry sent the previous error text as the request body, which produced HTTP 400 "Root element must be a message". That is fixed on dev-pipeline (b023094) and merged.
+    - Both `gemini-4-hydrogen` and `gemini-3.8-flash` then returned HTTP 429 RESOURCE_EXHAUSTED: the free-tier daily limit of 20 requests per model.
+    - No real evaluation run exists yet. Everything was built and tested on fixtures with the mock.
+
 ## 2026-11-26: split composition (integrator, on main)
 
 67. **Split-composition rule** (new CONVENTIONS bullet after Anti-gaming).
@@ -272,6 +301,65 @@ Docs and tests only. Nothing under pipeline/, eval/ or env/ changed. env/.env.ex
       - reserve runs are caught in both `runs/` and `benchmark/`.
     - **Forecast for env (read-only check of wt-env):** env's generated reserve files S23–S28 currently fail. They lack `"reserve": true` and `"eids_pending": true`, and have empty `distinguishing_evidence`. `env/scenario_specs.py` `to_doc()` needs to set both fields for RESERVE specs and write prose distinguishing evidence.
     - **Open, activation step:** once a reserve scenario is run (as the lifecycle rule requires), it has telemetry and real eids. That conflicts with `eids_pending: true` and the no-telemetry check. Activation therefore needs a defined transition, e.g. set `eids_pending: false`, cite eids, allow exactly one benchmark run, and record it in DECISIONS. The validator should accept that state for reserve files. This was not defined here because the request specified only the spec-only state.
+
+## 2026-11-27: results reading rule (integrator, on main)
+
+69. **`docs/RESULTS_READING_RULE.md` added, dated 2026-11-27, before any final result exists.** CONVENTIONS has a one-line pointer to it (above the acceptance-checks bullet).
+    - **Headline:** exact component + mechanism match on the diagnosable test scenarios, for B and C. Each is given as k/n with the paired table (both right / both wrong / only-B / only-C), an exact two-sided McNemar p on the discordant counts, and the paired difference (only-C − only-B)/n.
+    - **Secondary, kept separate:** invented or non-resolving citations; correct abstention on insufficient and ambiguous scenarios (raw counts, exploratory); cost, latency and calls (end-to-end and incremental).
+    - **Wording:**
+      - no established difference → "superiority was not established on this small benchmark", never "equivalent";
+      - B beating C is disclosed;
+      - secondary gains are observed results, not proven superiority;
+      - overlapping independent intervals are never a decision rule;
+      - no tuning after looking at test results, and one final run after the freeze.
+    - **Reason:** with about 8 diagnosable test scenarios, an unpaired comparison or eyeballed intervals would let almost any outcome be spun. Fixing the reading rule before results exist removes that freedom.
+    - **Added beyond the request:**
+      - The rule restates that failures count as wrong and stay in n (SCORING_SPEC §3).
+      - It gives the exact McNemar formula, including p = 1 when there are no discordant pairs.
+      - It says its SHA-256 belongs in eval/manifest.json at the freeze, next to SCORING_SPEC.md. The eval chat owns the manifest and should add it.
+      - A guard test, `test_results_reading_rule_is_dated_and_referenced`, checks that the file is dated, contains the McNemar rule and the required wording, and is referenced from CONVENTIONS.
+
+## 2026-11-27: C0 derived from C, paired verifier effect (eval chat, branch dev-eval)
+
+E9. **C0 is no longer a separate model call.**
+    - What it is: C0 is C's first raw model output (`llm_calls[0].response_text` in the record `pipeline.investigate.investigate()` returns), parsed into the diagnosis schema. It is not verified, repaired or gated.
+    - Failures: an unparsable or schema-invalid first output makes C0 an invalid-output failure. A failed first call makes it an API failure.
+    - Code: the separate C0 call path (`method_c0`, `c_bundle`) is removed, and `run_method("C0")` raises.
+    - Runs: asking for C0 runs C. C0 stays in the default methods and in reports, with `derived_from: "C"` in its result file.
+    - Cost: its usage is C's first call only, so C minus C0 is exactly what verification added.
+E10. **The verifier effect is paired.** C and C0 come from the same investigation of each incident.
+    - Accuracy reports the discordant counts (only C right, only C0 right), the two-sided exact McNemar p-value, and the paired difference (b - c)/n. Its 95% interval is conditional on the number of discordant pairs: a Wilson interval for b/(b+c), mapped to the difference. This replaces the earlier independent-sample (Newcombe) interval.
+    - Failures count as wrong in this paired accuracy. Pairs where either side failed or is invalid are left out of the change classes and counted separately.
+E11. **Change classes.** Every difference between C0 and C (on pairs where both are valid outputs) falls into exactly one class:
+    - (a) evidence references only: same answer, a different set of cited eids;
+    - (b) component or mechanism changed, including an abstaining first output that is answered after repair;
+    - (c) flipped to abstention while an abstention gate fired (the fired gates are listed);
+    - (d) flipped to abstention with no gate firing (the repaired output itself abstained). This class exists so that every change is classified.
+
+    The cause is recorded per change: verifier repair, abstention gate, both, or post-processing only (no repair call and no gate). `no_llm_output` is not counted as a gate here, because such pairs are already excluded as failures.
+
+## 2026-11-27: paired statistics (eval chat, branch dev-eval, review correction)
+
+E12. **All method comparisons are paired.** Every method answers the same incidents.
+    - Comparisons: B vs C (headline), A vs C and C vs C0, on the exact component + mechanism match for diagnosable scenarios.
+    - Each reports: both methods' k/n, both correct, both wrong, only the other method right, only C right, the paired difference (only C minus only other) / n, and the two-sided exact McNemar p-value on the discordant counts.
+    - Failures count as wrong. Incidents scored for only one of the two methods are left out of the pair and reported.
+    - Single-method Wilson intervals are still shown. They are labelled "single-method" and are never used to decide a difference.
+    - The earlier Newcombe interval and the conditional interval on the C vs C0 difference are removed. The verifier-effect section now reuses the same C vs C0 paired comparison.
+E13. **Fixed wording rule.** A difference is stated only when the exact McNemar test gives p < 0.05, with the winner named and p given. Otherwise the report says "superiority was not established on this small benchmark". It never says "equivalent" or "no difference"; a test enforces this.
+E14. **Ambiguous and insufficient figures are exploratory.** They are shown as raw counts (k/n) with no percentage and no interval, and are labelled exploratory. This applies to the per-class table, the abstention table and correct_abstain. The paired headline tests use diagnosable scenarios only.
+
+## 2026-11-27: results reading rule in the harness (eval chat, branch dev-eval)
+
+E15. **The report follows docs/RESULTS_READING_RULE.md** (committed on main as ae02818; it reaches dev-eval only with the final merge and is not copied here).
+    - Each paired comparison shows the 2x2 table, b (only the other method right), c (only C right), n, the paired difference (c - b)/n, and the exact two-sided McNemar p (p = 1 when b + c = 0).
+    - The fixed sentence "superiority was not established on this small benchmark" is used verbatim, and "as good as" is now banned alongside "equivalent" and "no difference".
+    - Dev sections are labelled as development figures. The headline is the test split of the logged final run.
+    - The end-to-end cost table adds C over B (C's extra cost over B), next to C over C0.
+    - A "Secondary observations, B vs C" list states which method did better on integrity violations, correct abstention (raw counts) and cost, latency and calls, whichever it is, as observations on this benchmark (rule sections 4 and 5).
+E16. **Exclusion rule.** An incident leaves a pair only when one of the two methods has no result at all (never attempted). Each excluded incident is listed in the summary with its scenario id and the reason. Any attempted method that failed counts as wrong and stays in n. That covers an API error, a 503 or timeout after retries, a parse failure, an invalid or unverifiable output, or a crash. The runner writes a result for every attempt, so these always have a row. Tests cover each of these failures on real runner records.
+E17. **Freeze.** eval/manifest.json gets `results_reading_rule_sha256`. `python -m eval.freeze` refuses while the doc is missing, so main must be merged before the freeze. `--final` refuses if the doc is missing, if its hash is absent from the manifest, or if it has changed.
 
 ## 2026-11-27: test environment and benchmark data (env chat, dev-env)
 
