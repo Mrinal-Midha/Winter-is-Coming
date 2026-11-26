@@ -6,6 +6,7 @@ runs/<run_id>/telemetry/spans.jsonl     # models see this
 scenarios/<scenario_id>.json            # ground truth, models NEVER see this
 ```
 Telemetry must never contain: scenario ids, the word "inject", mechanism enum names, or any injector label.
+Run naming: run_id = `<scenario_id>-<seed>` (for example S01-7). The run id is for bookkeeping only. It must never appear inside telemetry content, and it must never be put into any model prompt: each incident given to a method gets an opaque id instead. The leakage test checks each run's telemetry for that run's own scenario id (taken from the folder name) as well as all mechanism names, the word "inject", ground-truth keys and pattern ids. The service check reads docs/topology.json instead of a hard-coded list.
  
 ### 2.2 Telemetry records (JSON lines)
 - logs: `{"ts":"2026-01-01T10:00:00.123Z","service":"payments","level":"ERROR","msg":"timeout calling db","trace_id":"t1","request_id":"r1","extra":{}}`
@@ -21,17 +22,18 @@ Include benign noise in healthy runs (cache misses, occasional retries, slow req
 {
  "scenario_id": "S01",
  "split": "dev",
- "pattern": "P1",
+ "pattern": "P2",
  "initiating_component": "payments",
  "mechanism": "latency_injection",
  "affected_services": ["orders","gateway"],
- "evidence_sufficiency": "sufficient",
+ "diagnosability": "diagnosable",
+ "reviewed_by": null,
  "expected_evidence": ["payments p95_latency_ms rises before orders timeouts"],
  "timing": {"warmup_s": 30, "inject_at_s": 30, "duration_s": 60},
  "params": {"latency_ms": 800}
 }
 ```
-evidence_sufficiency: sufficient | insufficient | conflicting.
+split: dev | test | fixture (fixtures are plumbing tests, never benchmark data). diagnosability: diagnosable | ambiguous | insufficient (see conventions). reviewed_by is filled in by the human reviewer who checked the label from telemetry only.
  
 ### 2.4 Diagnosis output (every method A, B, C must emit exactly this)
 ```json
@@ -49,6 +51,7 @@ evidence_sufficiency: sufficient | insufficient | conflicting.
  ],
  "evidence": [{"eid":"L:orders:12","claim":"orders timed out calling payments"}],
  "uncertainties": ["..."],
+ "additional_evidence_needed": ["what telemetry would resolve the ambiguity"],
  "proposed_action": {"description":"...","dry_run_command":"...","requires_approval":true},
  "usage": {"model":"","calls":0,"input_tokens":0,"output_tokens":0,"latency_s":0.0},
  "human_review": {"state":"pending"}
@@ -57,9 +60,14 @@ evidence_sufficiency: sufficient | insufficient | conflicting.
 The system only ever outputs "hypothesis" level claims. `human_review.state` is pending | confirmed | corrected | rejected and is set only by a person.
  
 ### 2.5 Fairness rules for baselines
-- A: raw logs only, single prompt. B: same telemetry window as C, serialized into one prompt (truncated to the same token cap, report truncation). C: our pipeline.
-- Same Gemini model, same window, same output schema, same scenarios. Record tokens, latency, calls (including C's extra calls) and cost (token prices come from config, not hard-coded).
-- B vs C is the headline comparison. A is a simple reference. Name each baseline's specific limitation in the README.
+- A: raw logs only, single prompt (simple reference). B: the SAME raw telemetry window as C PLUS the same static service dependency topology (the call graph), serialized into one prompt (same token cap, report truncation). B does NOT get C's derived features (onset times, ranking, evidence bundle); that processing is exactly what C contributes. C: our pipeline.
+- R (no LLM): "blame the service with the most errors". This shows what conventional monitoring does and is the reference for the signature demonstration.
+- Always-abstain reference (no LLM).
+- Optional ablation C0: C's evidence bundle sent in a single Gemini call with no verifier. It shows whether gains come from the bundle or from the multi-step pipeline.
+- Same Gemini model, same window, same output schema, same scenarios for A, B, C and C0.
+- Budget fairness: record total input and output tokens, latency, number of calls and cost for ALL calls (including every extra call C makes and every repair retry). C has a configurable cap on calls per incident (default 4), reported with the results. Optional: a matched-budget B (several samples with majority vote, same number of calls as C averages).
+- Token prices come from config, not hard-coded.
+- B vs C is the headline comparison. Name each baseline's specific limitation in the README.
  
 ### 2.6 Safety
 - Investigation is read-only. Any proposed change is a dry run that needs explicit approval, and a person can block it.

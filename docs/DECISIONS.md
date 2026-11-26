@@ -36,3 +36,48 @@ Integrator decisions made while scaffolding the repo (2026-11-26). Newest at the
 18. **Diagnosis-output (§2.4) schema validation is not written yet.** That is intentional: it belongs to the pipeline and eval owners. The eid helpers above are the shared piece they need.
 19. **Commit order.** This file was written before the first commit (instead of after the worktrees), so all three branches start with it.
 20. **`.gitattributes`** pins `*.jsonl/*.json/*.py/*.md` to LF and `*.ps1` to CRLF. `core.autocrlf` on this machine would otherwise rewrite fixtures to CRLF in worktrees. Line-number eids would survive that, but byte offsets and hashes would differ between machines.
+
+## 2026-11-26: contract v2 (integrator, on main)
+
+Driven by the updated conventions and contract and by the answers to the five open questions above (#8, #9, #10, #16, #13).
+
+21. **Docs replaced or added verbatim:** CONVENTIONS.md and CONTRACT.md were overwritten, and SCORING_SPEC.md and ACCEPTANCE.md were created. Both CONVENTIONS and ACCEPTANCE refer to files that do not exist yet: `docs/VERIFICATION.md`, `eval/manifest.json`, `tests/acceptance/` and `scenarios/reserve/`. They are owned by the eval/verification work and were deliberately not created here.
+22. **`docs/topology.json`** is the single source for services and call edges. Edges are `[caller, dependency]`, so the dependency is DOWNSTREAM. The tests, baseline B and the pipeline all read it. The tests derive entry (gateway), leaf (db), mid-chain (orders, payments, inventory) and shared-dependency (db) services from it instead of hard-coding them. Supersedes #13's hard-coded service list.
+23. **Fixtures** (supersedes #7–#9):
+    - Both use `split: "fixture"`. They are never benchmark data and never count in metrics.
+    - `fixture_cascade` is now P2 / diagnosable, because payments is mid-chain and P1 means the fault is at the leaf (db).
+    - `fixture_missing` stays P8 / insufficient.
+    - `evidence_sufficiency` was renamed to `diagnosability`, and `reviewed_by: null` was added. Telemetry is unchanged, so every eid is unchanged.
+    - Each fixture got a free-text `note` field. For `fixture_missing` it says it mimics the insufficient-evidence pattern P8. `note` is not in the §2.3 example. The validator accepts extra scenario keys, so env may use `note` too. Diagnosis outputs, by contrast, are exact.
+24. **Orphan parent spans** (answer to #10) are valid. A test now asserts that an orphan parent is accepted, so the pipeline must handle it.
+25. **Run naming** (supersedes #16): `runs/<scenario_id>-<seed>`.
+    - A folder that doesn't match, or whose scenario id has no scenario file, fails.
+    - Leakage per run checks the run's own scenario id (from the folder name), the full run id (e.g. `S01-7`) and every known scenario id. Fixtures take their own id from `scenario.json`.
+    - Scenario ids must match `[A-Za-z0-9_]+`, so the `-<seed>` suffix parses unambiguously.
+26. **Leakage vocabulary updated:** pattern ids now go up to P10 (`P11`, `P100` are not matched). The ground-truth keys checked are `scenario_id`, `initiating_component`, `root_cause`, `diagnosability`, `evidence_sufficiency` (legacy), `expected_evidence` and `reviewed_by`.
+27. **Scenario rules** (supersedes #13's scenario part):
+    - split is one of dev, test, fixture. The pattern-to-split rule does not apply to fixtures.
+    - diagnosability is one of diagnosable, ambiguous, insufficient. P8 ⇒ insufficient, P9 ⇒ diagnosable (changed from "conflicting"), P10 ⇒ ambiguous.
+    - `reviewed_by` is required and is either null or a non-empty string.
+    - Structural rules taken from CONVENTIONS and derived from topology.json:
+      - P1: the root is a leaf.
+      - P2: the root is a mid-chain service.
+      - P3: process_crash, not at gateway.
+      - P4: bad_config_value at a mid-chain service.
+      - P5: the root is a shared dependency.
+    - All of these are easy to relax if the env chat needs to.
+    - `scenarios/**/*.json` is validated recursively, so `scenarios/reserve/` is covered. No scenario under `scenarios/` may use split "fixture".
+28. **70% diagnosable rule** is enforced only over top-level `scenarios/*.json` with split dev or test (reserve excluded), and only once there are ≥ 20 of them. Below 20 it skips, so the env chat can add scenarios incrementally without a red build. Fixtures never count.
+29. **Diagnosis-output validation added** (supersedes #18), because the contract now fixes the schema. `validate_diagnosis()` checks:
+    - the exact key set (unknown top-level keys are rejected);
+    - ≤ 3 hypotheses, plus `additional_evidence_needed` as a required list of strings;
+    - eid formats, and enums from topology.json and the mechanism list;
+    - abstain=false requires a component and mechanism, and abstain=true requires an abstain_reason;
+    - confidence and likelihood in [0, 1];
+    - `proposed_action.requires_approval == true`, non-negative usage counters and the human_review enum.
+
+    `diagnosis_eid_violations()` returns cited eids that do not resolve, which is ACCEPTANCE check 2. A test shows an invented eid is flagged, including a real line number paired with the wrong service.
+    It deliberately does **not** check scoring rules (non-empty `additional_evidence_needed` for ambiguous, hypotheses ranked by likelihood, true cause in the list). Those belong to the eval scorer under SCORING_SPEC §2. Treating them as schema errors would turn "wrong" into "invalid".
+    CLI: `python tests/test_contract.py diagnosis <file.json> [<run_dir>]`.
+30. **Kept:** the `.gitattributes` LF rule (#20), unique span ids, no blank lines in JSONL, and the `check.ps1` runner.
+31. **Order:** this entry was written before the commit and the worktree merges (same reason as #19), so all three branches receive it.

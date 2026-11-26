@@ -1,12 +1,17 @@
 {
  "scenario_id": "FX02",
- "split": "test",
+ "split": "fixture",
  "pattern": "P8",
  "initiating_component": "payments",
  "mechanism": "latency_injection",
  "affected_services": [
   "orders",
   "gateway"
+ ],
+ "diagnosability": "insufficient",
+ "reviewed_by": null,
+ "expected_evidence": [
+  "payments telemetry is absent; orders timeouts point at payments but its own behaviour cannot be observed"
  ],
  "timing": {
   "warmup_s": 30,
@@ -16,8 +21,5 @@
  "params": {
   "latency_ms": 800
  },
- "evidence_sufficiency": "insufficient",
- "expected_evidence": [
-  "payments telemetry is absent; orders timeouts point at payments but its own behaviour cannot be observed"
- ]
+ "note": "Plumbing fixture, not benchmark data. Mimics the insufficient-evidence pattern P8: same incident as fixture_cascade with all payments telemetry removed; correct behaviour = abstain."
 }

@@ -1,12 +1,19 @@
 {
  "scenario_id": "FX01",
- "split": "dev",
- "pattern": "P1",
+ "split": "fixture",
+ "pattern": "P2",
  "initiating_component": "payments",
  "mechanism": "latency_injection",
  "affected_services": [
   "orders",
   "gateway"
+ ],
+ "diagnosability": "diagnosable",
+ "reviewed_by": null,
+ "expected_evidence": [
+  "payments p95_latency_ms rises before orders timeouts",
+  "gateway 500s follow orders timeouts calling payments",
+  "db and inventory latency stay flat"
  ],
  "timing": {
   "warmup_s": 30,
@@ -16,10 +23,5 @@
  "params": {
   "latency_ms": 800
  },
- "evidence_sufficiency": "sufficient",
- "expected_evidence": [
-  "payments p95_latency_ms rises before orders timeouts",
-  "gateway 500s follow orders timeouts calling payments",
-  "db and inventory latency stay flat"
- ]
+ "note": "Plumbing fixture, not benchmark data. Mid-chain (payments) latency cascade; gateway has the most error logs but is not the cause."
 }

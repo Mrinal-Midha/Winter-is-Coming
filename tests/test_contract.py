@@ -1,12 +1,17 @@
-"""Contract + leakage checks for run folders and scenario files (docs/CONTRACT.md).
+"""Contract + leakage checks for run folders, scenario files and diagnosis outputs (docs/CONTRACT.md).
 
-Run all checks:      python -m pytest tests -q
-Check one run ad hoc: python tests/test_contract.py <run_dir> [<scenario.json>]
+Run all checks:            python -m pytest tests -q
+Check one run ad hoc:      python tests/test_contract.py <run_dir> [<scenario.json>]
+Check one diagnosis file:  python tests/test_contract.py diagnosis <diagnosis.json> [<run_dir>]
+                           (with run_dir, every cited eid must also resolve)
 
 Discovered automatically:
-  fixtures/<run_id>/telemetry/*.jsonl + fixtures/<run_id>/scenario.json
-  runs/<run_id>/telemetry/*.jsonl      (git-ignored, validated when present)
-  scenarios/*.json
+  fixtures/<run_id>/telemetry/*.jsonl + fixtures/<run_id>/scenario.json   (split "fixture")
+  runs/<scenario_id>-<seed>/telemetry/*.jsonl  (git-ignored, validated when present)
+  scenarios/**/*.json                          (including scenarios/reserve/)
+Services and edges come from docs/topology.json (the same file baseline B and the pipeline read).
+Pipeline/eval code may import the helpers here: validate_run, validate_scenario,
+validate_diagnosis, build_eid_index, diagnosis_eid_violations, EID_RE, load_topology.
 """
 from __future__ import annotations
 
@@ -19,22 +24,44 @@ from pathlib import Path
 import pytest
 
 REPO = Path(__file__).resolve().parents[1]
+TOPOLOGY_FILE = REPO / "docs" / "topology.json"
 
-SERVICES = {"gateway", "orders", "payments", "inventory", "db"}
+
+def load_topology(path: Path = TOPOLOGY_FILE) -> dict:
+    return json.loads(Path(path).read_text(encoding="utf-8"))
+
+
+TOPOLOGY = load_topology()
+SERVICES = set(TOPOLOGY["services"])
+EDGES = [tuple(e) for e in TOPOLOGY["edges"]]  # (caller, dependency): dependency is DOWNSTREAM
+_callers = {s: {a for a, b in EDGES if b == s} for s in SERVICES}
+_deps = {s: {b for a, b in EDGES if a == s} for s in SERVICES}
+ENTRY_SERVICES = {s for s in SERVICES if not _callers[s]}            # gateway
+LEAF_SERVICES = {s for s in SERVICES if not _deps[s]}                # db
+MID_SERVICES = SERVICES - ENTRY_SERVICES - LEAF_SERVICES             # orders, payments, inventory
+SHARED_DEPS = {s for s in SERVICES if len(_callers[s]) >= 2}         # db
+
 MECHANISMS = {"process_crash", "latency_injection", "error_injection", "bad_config_value", "resource_exhaustion"}
 METRIC_NAMES = {"request_rate", "error_rate", "p95_latency_ms", "cpu_pct", "mem_mb", "pool_in_use", "pool_size"}
 SPAN_STATUS = {"ok", "error", "timeout"}
 LOG_LEVELS = {"DEBUG", "INFO", "WARN", "WARNING", "ERROR", "CRITICAL"}
-SPLITS = {"dev", "test"}
+SPLITS = {"dev", "test", "fixture"}
+BENCHMARK_SPLITS = {"dev", "test"}
 DEV_PATTERNS = {"P1", "P2", "P3", "P4"}
-TEST_PATTERNS = {"P5", "P6", "P7", "P8", "P9"}
-SUFFICIENCY = {"sufficient", "insufficient", "conflicting"}
+TEST_PATTERNS = {"P5", "P6", "P7", "P8", "P9", "P10"}
+DIAGNOSABILITY = {"diagnosable", "ambiguous", "insufficient"}
+REVIEW_STATES = {"pending", "confirmed", "corrected", "rejected"}
+MAX_HYPOTHESES = 3
+MIN_DIAGNOSABLE_SHARE = 0.70
+MIX_CHECK_MIN_SCENARIOS = 20  # the 70% rule is enforced once the benchmark is (nearly) complete
 TELEMETRY_FILES = ("logs.jsonl", "metrics.jsonl", "spans.jsonl")
 
 # Ground-truth vocabulary that must never appear in telemetry.
 FORBIDDEN_WORDS = ["inject"] + sorted(MECHANISMS)
-FORBIDDEN_KEYS = ["scenario_id", "initiating_component", "root_cause", "evidence_sufficiency", "expected_evidence"]
-PATTERN_ID_RE = re.compile(r"\bP[1-9]\b")
+FORBIDDEN_KEYS = ["scenario_id", "initiating_component", "root_cause", "diagnosability",
+                  "evidence_sufficiency", "expected_evidence", "reviewed_by"]
+PATTERN_ID_RE = re.compile(r"(?<![A-Za-z0-9])P(?:10|[1-9])(?![A-Za-z0-9])")
+RUN_ID_RE = re.compile(r"^(?P<scenario_id>[A-Za-z0-9_]+)-(?P<seed>\d+)$")
 
 EID_RE = re.compile(
     r"^(?:L:(?P<l_svc>[a-z][a-z0-9_-]*):(?P<l_n>[1-9]\d*)"
@@ -44,9 +71,16 @@ EID_RE = re.compile(
 
 SCENARIO_FIELDS = {
     "scenario_id": str, "split": str, "pattern": str, "initiating_component": str, "mechanism": str,
-    "affected_services": list, "evidence_sufficiency": str, "expected_evidence": list,
+    "affected_services": list, "diagnosability": str, "expected_evidence": list,
     "timing": dict, "params": dict,
 }
+# Class each held-out pattern must have (docs/CONVENTIONS.md).
+PATTERN_CLASS = {"P8": "insufficient", "P9": "diagnosable", "P10": "ambiguous"}
+
+DIAGNOSIS_KEYS = ["run_id", "abstain", "abstain_reason", "root_cause_component", "mechanism",
+                  "affected_components", "confidence", "hypotheses", "evidence", "uncertainties",
+                  "additional_evidence_needed", "proposed_action", "usage", "human_review"]
+HYPOTHESIS_KEYS = ["component", "mechanism", "likelihood", "supporting_eids", "contradicting_eids", "rationale"]
 
 
 # ---------------------------------------------------------------- helpers
@@ -63,6 +97,18 @@ def _is_ts(v) -> bool:
 
 def _is_num(v) -> bool:
     return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
+def _is_int(v) -> bool:
+    return isinstance(v, int) and not isinstance(v, bool)
+
+
+def _is_prob(v) -> bool:
+    return _is_num(v) and 0.0 <= v <= 1.0
+
+
+def _str_list(v) -> bool:
+    return isinstance(v, list) and all(isinstance(x, str) for x in v)
 
 
 def read_jsonl(path: Path) -> list[dict]:
@@ -83,13 +129,15 @@ def _require(errors, where, rec, fields):
             errors.append(f"{where}: missing field '{f}'")
 
 
+# ---------------------------------------------------------------- telemetry
+
 def validate_log(rec, where) -> list[str]:
     e = []
     _require(e, where, rec, ["ts", "service", "level", "msg", "trace_id", "request_id", "extra"])
     if e:
         return e
     if not _is_ts(rec["ts"]): e.append(f"{where}: bad ts {rec['ts']!r}")
-    if rec["service"] not in SERVICES: e.append(f"{where}: unknown service {rec['service']!r}")
+    if rec["service"] not in SERVICES: e.append(f"{where}: service {rec['service']!r} not in docs/topology.json")
     if rec["level"] not in LOG_LEVELS: e.append(f"{where}: bad level {rec['level']!r}")
     if not isinstance(rec["msg"], str): e.append(f"{where}: msg must be a string")
     for k in ("trace_id", "request_id"):
@@ -104,7 +152,7 @@ def validate_metric(rec, where) -> list[str]:
     if e:
         return e
     if not _is_ts(rec["ts"]): e.append(f"{where}: bad ts {rec['ts']!r}")
-    if rec["service"] not in SERVICES: e.append(f"{where}: unknown service {rec['service']!r}")
+    if rec["service"] not in SERVICES: e.append(f"{where}: service {rec['service']!r} not in docs/topology.json")
     if rec["name"] not in METRIC_NAMES: e.append(f"{where}: unknown metric name {rec['name']!r}")
     if not _is_num(rec["value"]): e.append(f"{where}: value must be a number")
     return e
@@ -117,9 +165,10 @@ def validate_span(rec, where) -> list[str]:
         return e
     for k in ("trace_id", "span_id", "operation"):
         if not isinstance(rec[k], str) or not rec[k]: e.append(f"{where}: {k} must be a non-empty string")
+    # parent_span_id may reference a span that is absent (missing telemetry); only its type is checked.
     if rec["parent_span_id"] is not None and not isinstance(rec["parent_span_id"], str):
         e.append(f"{where}: parent_span_id must be string or null")
-    if rec["service"] not in SERVICES: e.append(f"{where}: unknown service {rec['service']!r}")
+    if rec["service"] not in SERVICES: e.append(f"{where}: service {rec['service']!r} not in docs/topology.json")
     if not _is_ts(rec["start_ts"]): e.append(f"{where}: bad start_ts {rec['start_ts']!r}")
     if not _is_num(rec["duration_ms"]) or rec["duration_ms"] < 0: e.append(f"{where}: duration_ms must be a number >= 0")
     if rec["status"] not in SPAN_STATUS: e.append(f"{where}: bad status {rec['status']!r}")
@@ -132,7 +181,7 @@ VALIDATORS = {"logs.jsonl": validate_log, "metrics.jsonl": validate_metric, "spa
 
 
 def validate_run(run_dir: Path) -> list[str]:
-    """Return a list of contract violations for runs/<run_id>/ (empty = valid)."""
+    """Return a list of contract violations for a run folder (empty = valid)."""
     errors = []
     tdir = Path(run_dir) / "telemetry"
     if not tdir.is_dir():
@@ -162,6 +211,8 @@ def validate_run(run_dir: Path) -> list[str]:
     return errors
 
 
+# ---------------------------------------------------------------- scenarios
+
 def validate_scenario(sc: dict, where: str = "scenario") -> list[str]:
     """Return a list of contract violations for a scenario (ground truth) dict."""
     e = []
@@ -170,27 +221,145 @@ def validate_scenario(sc: dict, where: str = "scenario") -> list[str]:
             e.append(f"{where}: missing field '{f}'")
         elif not isinstance(sc[f], typ):
             e.append(f"{where}: '{f}' must be {typ.__name__}")
+    if "reviewed_by" not in sc:
+        e.append(f"{where}: missing field 'reviewed_by' (null until a human reviewer fills it in)")
+    elif sc["reviewed_by"] is not None and (not isinstance(sc["reviewed_by"], str) or not sc["reviewed_by"].strip()):
+        e.append(f"{where}: reviewed_by must be null or a non-empty string")
     if e:
         return e
-    if sc["split"] not in SPLITS: e.append(f"{where}: split must be one of {sorted(SPLITS)}")
-    if sc["pattern"] not in DEV_PATTERNS | TEST_PATTERNS: e.append(f"{where}: unknown pattern {sc['pattern']!r}")
-    if sc["pattern"] in DEV_PATTERNS and sc["split"] != "dev": e.append(f"{where}: {sc['pattern']} is a dev pattern, split must be 'dev'")
-    if sc["pattern"] in TEST_PATTERNS and sc["split"] != "test": e.append(f"{where}: {sc['pattern']} is a held-out pattern, split must be 'test'")
-    if sc["initiating_component"] not in SERVICES: e.append(f"{where}: unknown initiating_component {sc['initiating_component']!r}")
-    if sc["mechanism"] not in MECHANISMS: e.append(f"{where}: mechanism must be one of {sorted(MECHANISMS)}")
-    if not all(s in SERVICES for s in sc["affected_services"]): e.append(f"{where}: affected_services has unknown service")
-    if sc["initiating_component"] in sc["affected_services"]: e.append(f"{where}: root cause must not be listed in affected_services")
+
+    split, pat, comp, mech = sc["split"], sc["pattern"], sc["initiating_component"], sc["mechanism"]
+    if not RUN_ID_RE.match(f"{sc['scenario_id']}-0"): e.append(f"{where}: scenario_id must be [A-Za-z0-9_]+ so run ids parse")
+    if split not in SPLITS: e.append(f"{where}: split must be one of {sorted(SPLITS)}")
+    if pat not in DEV_PATTERNS | TEST_PATTERNS: e.append(f"{where}: unknown pattern {pat!r}")
+    if split != "fixture":
+        if pat in DEV_PATTERNS and split != "dev": e.append(f"{where}: {pat} is a dev pattern, split must be 'dev'")
+        if pat in TEST_PATTERNS and split != "test": e.append(f"{where}: {pat} is a held-out pattern, split must be 'test'")
+    if comp not in SERVICES: e.append(f"{where}: initiating_component {comp!r} not in docs/topology.json")
+    if mech not in MECHANISMS: e.append(f"{where}: mechanism must be one of {sorted(MECHANISMS)} (exactly one injector action)")
+    if not all(s in SERVICES for s in sc["affected_services"]): e.append(f"{where}: affected_services has a service not in docs/topology.json")
+    if comp in sc["affected_services"]: e.append(f"{where}: root cause must not be listed in affected_services")
     if len(set(sc["affected_services"])) != len(sc["affected_services"]): e.append(f"{where}: duplicate affected_services")
-    if sc["evidence_sufficiency"] not in SUFFICIENCY: e.append(f"{where}: evidence_sufficiency must be one of {sorted(SUFFICIENCY)}")
-    if sc["pattern"] == "P8" and sc["evidence_sufficiency"] != "insufficient": e.append(f"{where}: P8 must be 'insufficient'")
-    if sc["pattern"] == "P9" and sc["evidence_sufficiency"] != "conflicting": e.append(f"{where}: P9 must be 'conflicting'")
-    if not sc["expected_evidence"] or not all(isinstance(x, str) for x in sc["expected_evidence"]):
+    if sc["diagnosability"] not in DIAGNOSABILITY: e.append(f"{where}: diagnosability must be one of {sorted(DIAGNOSABILITY)}")
+    if pat in PATTERN_CLASS and sc["diagnosability"] != PATTERN_CLASS[pat]:
+        e.append(f"{where}: {pat} must be '{PATTERN_CLASS[pat]}'")
+    # Structural pattern rules from docs/CONVENTIONS.md, derived from docs/topology.json.
+    if pat == "P1" and comp not in LEAF_SERVICES: e.append(f"{where}: P1 fault must be at a leaf {sorted(LEAF_SERVICES)}")
+    if pat == "P2" and comp not in MID_SERVICES: e.append(f"{where}: P2 fault must be at a mid-chain service {sorted(MID_SERVICES)}")
+    if pat == "P3" and (mech != "process_crash" or comp in ENTRY_SERVICES): e.append(f"{where}: P3 must be process_crash of a non-gateway service")
+    if pat == "P4" and (mech != "bad_config_value" or comp not in MID_SERVICES): e.append(f"{where}: P4 must be bad_config_value at a mid-chain service")
+    if pat == "P5" and comp not in SHARED_DEPS: e.append(f"{where}: P5 root must be a shared dependency {sorted(SHARED_DEPS)}")
+    if not sc["expected_evidence"] or not _str_list(sc["expected_evidence"]):
         e.append(f"{where}: expected_evidence must be a non-empty list of strings")
     for k in ("warmup_s", "inject_at_s", "duration_s"):
         if not _is_num(sc["timing"].get(k)) or sc["timing"][k] < 0:
             e.append(f"{where}: timing.{k} must be a number >= 0")
     return e
 
+
+# ---------------------------------------------------------------- diagnosis output (2.4)
+
+def validate_diagnosis(d: dict, where: str = "diagnosis") -> list[str]:
+    """Schema check for a method's output (CONTRACT 2.4). Scoring rules live in eval, not here."""
+    if not isinstance(d, dict):
+        return [f"{where}: must be a JSON object"]
+    e = []
+    missing = [k for k in DIAGNOSIS_KEYS if k not in d]
+    extra = [k for k in d if k not in DIAGNOSIS_KEYS]
+    if missing: e.append(f"{where}: missing keys {missing}")
+    if extra: e.append(f"{where}: unexpected keys {extra} (schema is exact)")
+    if missing:
+        return e
+
+    if not isinstance(d["run_id"], str) or not d["run_id"]: e.append(f"{where}: run_id must be a non-empty string")
+    if not isinstance(d["abstain"], bool): e.append(f"{where}: abstain must be true/false")
+    if d["abstain"] is True and (not isinstance(d["abstain_reason"], str) or not d["abstain_reason"].strip()):
+        e.append(f"{where}: abstain=true needs a non-empty abstain_reason")
+    if d["abstain_reason"] is not None and not isinstance(d["abstain_reason"], str):
+        e.append(f"{where}: abstain_reason must be string or null")
+
+    comp, mech = d["root_cause_component"], d["mechanism"]
+    if d["abstain"] is False:
+        if comp not in SERVICES: e.append(f"{where}: abstain=false needs root_cause_component in docs/topology.json, got {comp!r}")
+        if mech not in MECHANISMS: e.append(f"{where}: abstain=false needs mechanism in the enum, got {mech!r}")
+    else:
+        if comp is not None and comp not in SERVICES: e.append(f"{where}: root_cause_component must be null or a known service")
+        if mech is not None and mech not in MECHANISMS: e.append(f"{where}: mechanism must be null or in the enum")
+
+    ac = d["affected_components"]
+    if not _str_list(ac) or not all(s in SERVICES for s in ac): e.append(f"{where}: affected_components must list services from docs/topology.json")
+    if not _is_prob(d["confidence"]): e.append(f"{where}: confidence must be a number in [0, 1]")
+
+    hyps = d["hypotheses"]
+    if not isinstance(hyps, list):
+        e.append(f"{where}: hypotheses must be a list")
+        hyps = []
+    if len(hyps) > MAX_HYPOTHESES: e.append(f"{where}: at most {MAX_HYPOTHESES} hypotheses allowed, got {len(hyps)}")
+    for i, h in enumerate(hyps):
+        hw = f"{where}: hypotheses[{i}]"
+        if not isinstance(h, dict):
+            e.append(f"{hw} must be an object"); continue
+        hm = [k for k in HYPOTHESIS_KEYS if k not in h]
+        if hm:
+            e.append(f"{hw} missing keys {hm}"); continue
+        if h["component"] not in SERVICES: e.append(f"{hw}: component {h['component']!r} not in docs/topology.json")
+        if h["mechanism"] not in MECHANISMS: e.append(f"{hw}: mechanism {h['mechanism']!r} not in the enum")
+        if not _is_prob(h["likelihood"]): e.append(f"{hw}: likelihood must be a number in [0, 1]")
+        for k in ("supporting_eids", "contradicting_eids"):
+            if not _str_list(h[k]): e.append(f"{hw}: {k} must be a list of strings")
+            else:
+                bad = [x for x in h[k] if not EID_RE.match(x)]
+                if bad: e.append(f"{hw}: malformed eids in {k}: {bad}")
+        if not isinstance(h["rationale"], str): e.append(f"{hw}: rationale must be a string")
+
+    ev = d["evidence"]
+    if not isinstance(ev, list): e.append(f"{where}: evidence must be a list")
+    else:
+        for i, item in enumerate(ev):
+            if not isinstance(item, dict) or set(item) != {"eid", "claim"}:
+                e.append(f"{where}: evidence[{i}] must be {{eid, claim}}"); continue
+            if not isinstance(item["eid"], str) or not EID_RE.match(item["eid"]): e.append(f"{where}: evidence[{i}] malformed eid {item['eid']!r}")
+            if not isinstance(item["claim"], str): e.append(f"{where}: evidence[{i}].claim must be a string")
+
+    for k in ("uncertainties", "additional_evidence_needed"):
+        if not _str_list(d[k]): e.append(f"{where}: {k} must be a list of strings")
+
+    pa = d["proposed_action"]
+    if not isinstance(pa, dict) or not {"description", "dry_run_command", "requires_approval"} <= set(pa):
+        e.append(f"{where}: proposed_action needs description, dry_run_command, requires_approval")
+    elif pa["requires_approval"] is not True:
+        e.append(f"{where}: proposed_action.requires_approval must be true (investigation is read-only)")
+
+    u = d["usage"]
+    if not isinstance(u, dict) or not {"model", "calls", "input_tokens", "output_tokens", "latency_s"} <= set(u):
+        e.append(f"{where}: usage needs model, calls, input_tokens, output_tokens, latency_s")
+    else:
+        if not isinstance(u["model"], str): e.append(f"{where}: usage.model must be a string")
+        for k in ("calls", "input_tokens", "output_tokens"):
+            if not _is_int(u[k]) or u[k] < 0: e.append(f"{where}: usage.{k} must be an integer >= 0")
+        if not _is_num(u["latency_s"]) or u["latency_s"] < 0: e.append(f"{where}: usage.latency_s must be >= 0")
+
+    hr = d["human_review"]
+    if not isinstance(hr, dict) or hr.get("state") not in REVIEW_STATES:
+        e.append(f"{where}: human_review.state must be one of {sorted(REVIEW_STATES)}")
+    return e
+
+
+def cited_eids(d: dict) -> list[str]:
+    out = [x["eid"] for x in d.get("evidence", []) if isinstance(x, dict) and "eid" in x]
+    for h in d.get("hypotheses", []):
+        if isinstance(h, dict):
+            out += list(h.get("supporting_eids", [])) + list(h.get("contradicting_eids", []))
+    return out
+
+
+def diagnosis_eid_violations(d: dict, run_dir: Path) -> list[str]:
+    """Cited eids that do not resolve in the run's telemetry (integrity violations)."""
+    index = build_eid_index(run_dir)
+    return [x for x in cited_eids(d) if x not in index]
+
+
+# ---------------------------------------------------------------- eids + leakage
 
 def build_eid_index(run_dir: Path) -> set[str]:
     """All eids that resolve in a run (contract 2.2: 1-based file line numbers)."""
@@ -205,10 +374,11 @@ def build_eid_index(run_dir: Path) -> set[str]:
     return eids
 
 
-def leakage_errors(run_dir: Path, scenario_ids: set[str]) -> list[str]:
-    """Telemetry must not contain scenario ids, 'inject', mechanism names, or other ground-truth labels."""
+def leakage_errors(run_dir: Path, forbidden_ids: set[str]) -> list[str]:
+    """Telemetry must not contain the given ids (scenario/run ids), 'inject', mechanism names,
+    ground-truth keys or pattern ids."""
     errors = []
-    id_res = [(sid, re.compile(rf"(?<![A-Za-z0-9]){re.escape(sid)}(?![A-Za-z0-9])")) for sid in scenario_ids]
+    id_res = [(i, re.compile(rf"(?<![A-Za-z0-9]){re.escape(i)}(?![A-Za-z0-9])")) for i in sorted(forbidden_ids) if i]
     for fname in TELEMETRY_FILES:
         path = Path(run_dir) / "telemetry" / fname
         if not path.is_file():
@@ -221,35 +391,43 @@ def leakage_errors(run_dir: Path, scenario_ids: set[str]) -> list[str]:
             for k in FORBIDDEN_KEYS:
                 if k in low:
                     errors.append(f"{path}:{n}: contains ground-truth key {k!r}")
-            if PATTERN_ID_RE.search(line):
-                errors.append(f"{path}:{n}: contains a pattern id ({PATTERN_ID_RE.search(line).group()})")
-            for sid, rx in id_res:
+            m = PATTERN_ID_RE.search(line)
+            if m:
+                errors.append(f"{path}:{n}: contains a pattern id ({m.group()})")
+            for i, rx in id_res:
                 if rx.search(line):
-                    errors.append(f"{path}:{n}: contains scenario id {sid!r}")
+                    errors.append(f"{path}:{n}: contains id {i!r}")
     return errors
 
 
 # ---------------------------------------------------------------- discovery
 
-def _run_dirs() -> list[Path]:
-    out = []
-    for parent in (REPO / "fixtures", REPO / "runs"):
-        if parent.is_dir():
-            out += sorted(p for p in parent.iterdir() if (p / "telemetry").is_dir())
-    return out
+def _fixture_dirs() -> list[Path]:
+    d = REPO / "fixtures"
+    return sorted(p for p in d.iterdir() if (p / "telemetry").is_dir()) if d.is_dir() else []
+
+
+def _generated_run_dirs() -> list[Path]:
+    d = REPO / "runs"
+    return sorted(p for p in d.iterdir() if p.is_dir()) if d.is_dir() else []
 
 
 def _scenario_files() -> list[Path]:
-    files = sorted((REPO / "scenarios").glob("*.json")) if (REPO / "scenarios").is_dir() else []
-    files += sorted(p / "scenario.json" for p in (REPO / "fixtures").iterdir() if (p / "scenario.json").is_file())
+    d = REPO / "scenarios"
+    files = sorted(d.rglob("*.json")) if d.is_dir() else []
+    files += [p / "scenario.json" for p in _fixture_dirs() if (p / "scenario.json").is_file()]
     return files
+
+
+def _load(path: Path):
+    return json.loads(path.read_text(encoding="utf-8"))
 
 
 def _all_scenario_ids() -> set[str]:
     ids = set()
     for f in _scenario_files():
         try:
-            sid = json.loads(f.read_text(encoding="utf-8")).get("scenario_id")
+            sid = _load(f).get("scenario_id")
         except (json.JSONDecodeError, AttributeError):
             continue
         if isinstance(sid, str) and sid:
@@ -257,16 +435,47 @@ def _all_scenario_ids() -> set[str]:
     return ids
 
 
-RUNS = _run_dirs()
+def run_identity(run_dir: Path) -> tuple[str | None, set[str]]:
+    """(own scenario id, ids that must not appear in this run's telemetry)."""
+    run_dir = Path(run_dir)
+    if (run_dir / "scenario.json").is_file():          # fixture
+        sid = _load(run_dir / "scenario.json").get("scenario_id")
+        return sid, {sid}
+    m = RUN_ID_RE.match(run_dir.name)                    # runs/<scenario_id>-<seed>
+    if not m:
+        return None, set()
+    return m["scenario_id"], {m["scenario_id"], run_dir.name}
+
+
+FIXTURES = _fixture_dirs()
+GEN_RUNS = _generated_run_dirs()
+RUNS = FIXTURES + [p for p in GEN_RUNS if (p / "telemetry").is_dir()]
 SCENARIOS = _scenario_files()
 _rel = lambda p: p.relative_to(REPO).as_posix()
 
 
-# ---------------------------------------------------------------- tests
+# ---------------------------------------------------------------- tests: topology
+
+def test_topology_is_well_formed():
+    assert len(SERVICES) == len(TOPOLOGY["services"]), "duplicate services"
+    for a, b in EDGES:
+        assert a in SERVICES and b in SERVICES and a != b, (a, b)
+    # acyclic (Kahn)
+    indeg = {s: len(_callers[s]) for s in SERVICES}
+    queue, seen = [s for s, n in indeg.items() if n == 0], 0
+    while queue:
+        s = queue.pop(); seen += 1
+        for t in _deps[s]:
+            indeg[t] -= 1
+            if indeg[t] == 0: queue.append(t)
+    assert seen == len(SERVICES), "topology has a cycle"
+    assert ENTRY_SERVICES == {"gateway"} and LEAF_SERVICES == {"db"}
+
+
+# ---------------------------------------------------------------- tests: runs + scenarios
 
 def test_fixtures_present():
-    assert (REPO / "fixtures" / "fixture_cascade").is_dir()
-    assert (REPO / "fixtures" / "fixture_missing").is_dir()
+    assert {p.name for p in FIXTURES} >= {"fixture_cascade", "fixture_missing"}
 
 
 @pytest.mark.parametrize("run_dir", RUNS, ids=_rel)
@@ -275,22 +484,47 @@ def test_run_matches_contract(run_dir):
     assert not errs, "\n".join(errs)
 
 
+@pytest.mark.parametrize("run_dir", GEN_RUNS, ids=_rel)
+def test_run_folder_name_follows_naming_rule(run_dir):
+    m = RUN_ID_RE.match(run_dir.name)
+    assert m, f"{run_dir.name!r} must be <scenario_id>-<seed>, e.g. S01-7"
+    assert m["scenario_id"] in _all_scenario_ids(), f"no scenario file for {m['scenario_id']!r}"
+
+
 @pytest.mark.parametrize("path", SCENARIOS, ids=_rel)
 def test_scenario_matches_contract(path):
-    sc = json.loads(path.read_text(encoding="utf-8"))
-    errs = validate_scenario(sc, _rel(path))
+    errs = validate_scenario(_load(path), _rel(path))
     assert not errs, "\n".join(errs)
 
 
 def test_scenario_ids_unique():
-    ids = [json.loads(p.read_text(encoding="utf-8")).get("scenario_id") for p in SCENARIOS]
+    ids = [_load(p).get("scenario_id") for p in SCENARIOS]
     dupes = {i for i in ids if ids.count(i) > 1}
     assert not dupes, f"duplicate scenario ids: {dupes}"
 
 
+def test_fixtures_are_never_benchmark_data():
+    for p in FIXTURES:
+        assert _load(p / "scenario.json")["split"] == "fixture", p.name
+    for p in (REPO / "scenarios").rglob("*.json") if (REPO / "scenarios").is_dir() else []:
+        assert _load(p).get("split") != "fixture", f"{_rel(p)}: fixtures belong in fixtures/, not scenarios/"
+
+
+def test_benchmark_is_at_least_70pct_diagnosable():
+    bench = [_load(p) for p in sorted((REPO / "scenarios").glob("*.json"))] if (REPO / "scenarios").is_dir() else []
+    bench = [s for s in bench if s.get("split") in BENCHMARK_SPLITS]
+    if len(bench) < MIX_CHECK_MIN_SCENARIOS:
+        pytest.skip(f"only {len(bench)} benchmark scenarios; mix enforced from {MIX_CHECK_MIN_SCENARIOS}")
+    n_diag = sum(s.get("diagnosability") == "diagnosable" for s in bench)
+    assert n_diag / len(bench) >= MIN_DIAGNOSABLE_SHARE, f"{n_diag}/{len(bench)} diagnosable (< 70%)"
+
+
 @pytest.mark.parametrize("run_dir", RUNS, ids=_rel)
 def test_no_leakage(run_dir):
-    errs = leakage_errors(run_dir, _all_scenario_ids())
+    own_id, own_forbidden = run_identity(run_dir)
+    if run_dir in GEN_RUNS:
+        assert own_id, f"{run_dir.name}: cannot derive scenario id from folder name"
+    errs = leakage_errors(run_dir, own_forbidden | _all_scenario_ids())
     assert not errs, "\n".join(errs)
 
 
@@ -318,48 +552,168 @@ def test_eids_resolve_against_fixture():
     assert "M:gateway:request_rate:1" in eids
 
 
-# --- the checker itself must catch violations (so a green run means something)
+# --- the checkers themselves must catch violations (so a green run means something)
+
+def _telemetry(tmp_path, logs="", metrics="", spans=""):
+    t = tmp_path / "telemetry"; t.mkdir(parents=True)
+    (t / "logs.jsonl").write_text(logs, encoding="utf-8")
+    (t / "metrics.jsonl").write_text(metrics, encoding="utf-8")
+    (t / "spans.jsonl").write_text(spans, encoding="utf-8")
+    return tmp_path
+
+
+def _log(msg, extra="{}"):
+    return f'{{"ts":"2026-01-01T10:00:00.000Z","service":"payments","level":"INFO","msg":"{msg}","trace_id":"","request_id":"","extra":{extra}}}\n'
+
 
 def test_leakage_check_catches_violations(tmp_path):
-    t = tmp_path / "telemetry"; t.mkdir()
-    (t / "logs.jsonl").write_text(
-        '{"ts":"2026-01-01T10:00:00.000Z","service":"payments","level":"INFO","msg":"Injecting fault for S07","trace_id":"","request_id":"","extra":{}}\n'
-        '{"ts":"2026-01-01T10:00:01.000Z","service":"payments","level":"INFO","msg":"mode=latency_injection","trace_id":"","request_id":"","extra":{}}\n'
-        '{"ts":"2026-01-01T10:00:02.000Z","service":"payments","level":"INFO","msg":"ok","trace_id":"","request_id":"","extra":{"pattern":"P3"}}\n',
-        encoding="utf-8")
-    msgs = "\n".join(leakage_errors(tmp_path, {"S07"}))
-    assert "'inject'" in msgs and "'S07'" in msgs and "latency_injection" in msgs and "P3" in msgs
+    run = _telemetry(tmp_path, logs=_log("Injecting fault for S07") + _log("mode=latency_injection")
+                     + _log("ok", '{"pattern":"P3"}') + _log("phase P10 started") + _log("diagnosability=high"))
+    msgs = "\n".join(leakage_errors(run, {"S07"}))
+    for needle in ("'inject'", "'S07'", "latency_injection", "(P3)", "(P10)", "'diagnosability'"):
+        assert needle in msgs, needle
+
+
+def test_leakage_check_uses_run_folder_name(tmp_path):
+    run = _telemetry(tmp_path / "S42-7", logs=_log("bootstrap for S42 seed 7") + _log("run S42-7 up"))
+    own, forbidden = run_identity(run)
+    assert own == "S42" and forbidden == {"S42", "S42-7"}
+    msgs = "\n".join(leakage_errors(run, forbidden))
+    assert "'S42'" in msgs and "'S42-7'" in msgs
 
 
 def test_leakage_check_allows_benign_text(tmp_path):
-    t = tmp_path / "telemetry"; t.mkdir()
-    (t / "logs.jsonl").write_text(
-        '{"ts":"2026-01-01T10:00:00.000Z","service":"payments","level":"WARN","msg":"S070 slow p95 latency, P10 queue","trace_id":"","request_id":"","extra":{}}\n',
-        encoding="utf-8")
-    assert leakage_errors(tmp_path, {"S07"}) == []
+    run = _telemetry(tmp_path, logs=_log("S070 slow p95 latency, P11 queue, sku P100"))
+    assert leakage_errors(run, {"S07"}) == []
 
 
 def test_run_validator_catches_violations(tmp_path):
-    t = tmp_path / "telemetry"; t.mkdir()
-    (t / "logs.jsonl").write_text('{"ts":"yesterday","service":"billing","level":"LOUD","msg":"x","trace_id":"t","request_id":"r"}\n', encoding="utf-8")
-    (t / "metrics.jsonl").write_text('{"ts":"2026-01-01T10:00:00Z","service":"db","name":"qps","value":"1"}\n', encoding="utf-8")
-    (t / "spans.jsonl").write_text(
-        '{"trace_id":"t","span_id":"s1","parent_span_id":null,"service":"db","operation":"q","start_ts":"2026-01-01T10:00:00Z","duration_ms":1,"status":"slow"}\n'
-        '{"trace_id":"t","span_id":"s1","parent_span_id":null,"service":"db","operation":"q","start_ts":"2026-01-01T10:00:00Z","duration_ms":1,"status":"ok"}\n',
-        encoding="utf-8")
-    msgs = "\n".join(validate_run(tmp_path))
-    for needle in ("missing field 'extra'", "unknown metric name", "value must be a number", "bad status", "duplicate span_id"):
+    run = _telemetry(
+        tmp_path,
+        logs='{"ts":"yesterday","service":"billing","level":"LOUD","msg":"x","trace_id":"t","request_id":"r"}\n',
+        metrics='{"ts":"2026-01-01T10:00:00Z","service":"billing","name":"qps","value":"1"}\n',
+        spans='{"trace_id":"t","span_id":"s1","parent_span_id":null,"service":"db","operation":"q","start_ts":"2026-01-01T10:00:00Z","duration_ms":1,"status":"slow"}\n'
+              '{"trace_id":"t","span_id":"s1","parent_span_id":null,"service":"db","operation":"q","start_ts":"2026-01-01T10:00:00Z","duration_ms":1,"status":"ok"}\n')
+    msgs = "\n".join(validate_run(run))
+    for needle in ("missing field 'extra'", "'billing' not in docs/topology.json", "unknown metric name",
+                   "value must be a number", "bad status", "duplicate span_id"):
         assert needle in msgs, needle
+
+
+def test_orphan_parent_span_is_allowed(tmp_path):
+    run = _telemetry(tmp_path, logs=_log("ok"),
+                     spans='{"trace_id":"t","span_id":"s9","parent_span_id":"gone","service":"db","operation":"q","start_ts":"2026-01-01T10:00:00Z","duration_ms":1,"status":"ok"}\n')
+    assert validate_run(run) == []
 
 
 def test_scenario_validator_catches_violations():
     bad = {"scenario_id": "S99", "split": "dev", "pattern": "P5", "initiating_component": "db",
-           "mechanism": "pool_exhausted", "affected_services": ["db"], "evidence_sufficiency": "maybe",
-           "expected_evidence": [], "timing": {"warmup_s": 30}, "params": {}}
+           "mechanism": "pool_exhausted", "affected_services": ["db"], "diagnosability": "maybe",
+           "reviewed_by": "", "expected_evidence": [], "timing": {"warmup_s": 30}, "params": {}}
     msgs = "\n".join(validate_scenario(bad))
-    for needle in ("held-out pattern", "mechanism must be", "must not be listed", "evidence_sufficiency", "expected_evidence", "timing.inject_at_s"):
+    assert "reviewed_by must be null or a non-empty string" in msgs
+    bad["reviewed_by"] = None
+    msgs = "\n".join(validate_scenario(bad))
+    for needle in ("held-out pattern", "mechanism must be", "must not be listed", "diagnosability must be",
+                   "expected_evidence", "timing.inject_at_s"):
         assert needle in msgs, needle
-    assert "missing field 'params'" in "\n".join(validate_scenario({k: v for k, v in bad.items() if k != "params"}))
+    assert "missing field 'reviewed_by'" in "\n".join(validate_scenario({k: v for k, v in bad.items() if k != "reviewed_by"}))
+    assert "missing field 'evidence_sufficiency'" not in msgs  # old field is gone
+
+
+@pytest.mark.parametrize("pattern,comp,mech,cls,needle", [
+    ("P1", "payments", "latency_injection", "diagnosable", "P1 fault must be at a leaf"),
+    ("P2", "db", "latency_injection", "diagnosable", "P2 fault must be at a mid-chain"),
+    ("P3", "gateway", "process_crash", "diagnosable", "P3 must be process_crash"),
+    ("P4", "payments", "error_injection", "diagnosable", "P4 must be bad_config_value"),
+    ("P5", "payments", "latency_injection", "diagnosable", "P5 root must be a shared dependency"),
+    ("P8", "payments", "latency_injection", "diagnosable", "P8 must be 'insufficient'"),
+    ("P9", "orders", "latency_injection", "ambiguous", "P9 must be 'diagnosable'"),
+    ("P10", "orders", "bad_config_value", "diagnosable", "P10 must be 'ambiguous'"),
+])
+def test_pattern_rules(pattern, comp, mech, cls, needle):
+    sc = {"scenario_id": "S50", "split": "dev" if pattern in DEV_PATTERNS else "test", "pattern": pattern,
+          "initiating_component": comp, "mechanism": mech, "affected_services": [], "diagnosability": cls,
+          "reviewed_by": None, "expected_evidence": ["x"], "timing": {"warmup_s": 1, "inject_at_s": 1, "duration_s": 1},
+          "params": {}}
+    assert needle in "\n".join(validate_scenario(sc))
+
+
+# ---------------------------------------------------------------- tests: diagnosis output
+
+def _diag(**over):
+    d = {
+        "run_id": "inc-3f9a",
+        "abstain": False,
+        "abstain_reason": None,
+        "root_cause_component": "payments",
+        "mechanism": "latency_injection",
+        "affected_components": ["orders", "gateway"],
+        "confidence": 0.8,
+        "hypotheses": [
+            {"component": "payments", "mechanism": "latency_injection", "likelihood": 0.8,
+             "supporting_eids": ["M:payments:p95_latency_ms:26", "L:payments:8", "S:s17"],
+             "contradicting_eids": [], "rationale": "payments p95 jumps at 10:00:30, before the first orders timeout"},
+        ],
+        "evidence": [{"eid": "L:orders:10", "claim": "orders timed out calling payments"}],
+        "uncertainties": [],
+        "additional_evidence_needed": [],
+        "proposed_action": {"description": "roll back payments", "dry_run_command": "echo rollback payments", "requires_approval": True},
+        "usage": {"model": "gemini", "calls": 3, "input_tokens": 1200, "output_tokens": 300, "latency_s": 4.2},
+        "human_review": {"state": "pending"},
+    }
+    d.update(over)
+    return d
+
+
+def test_valid_diagnosis_passes_and_eids_resolve():
+    d = _diag()
+    assert validate_diagnosis(d) == []
+    assert diagnosis_eid_violations(d, REPO / "fixtures" / "fixture_cascade") == []
+
+
+def test_valid_abstain_diagnosis_passes():
+    d = _diag(abstain=True, abstain_reason="no telemetry from the service orders times out on",
+              root_cause_component=None, mechanism=None, confidence=0.2,
+              hypotheses=[{"component": "payments", "mechanism": "latency_injection", "likelihood": 0.5,
+                           "supporting_eids": ["L:orders:8"], "contradicting_eids": [], "rationale": "orders times out calling it"}],
+              evidence=[{"eid": "L:orders:8", "claim": "orders timed out calling payments"}],
+              additional_evidence_needed=["payments latency metrics and spans for 10:00:30-10:01:30"])
+    assert validate_diagnosis(d) == []
+    assert diagnosis_eid_violations(d, REPO / "fixtures" / "fixture_missing") == []
+
+
+def test_invented_eid_is_flagged():
+    d = _diag(evidence=[{"eid": "L:payments:999", "claim": "made up"}])
+    assert diagnosis_eid_violations(d, REPO / "fixtures" / "fixture_cascade") == ["L:payments:999"]
+    # wrong service for a real line number is also a violation
+    assert diagnosis_eid_violations(_diag(evidence=[{"eid": "L:payments:10", "claim": "x"}]),
+                                    REPO / "fixtures" / "fixture_cascade") == ["L:payments:10"]
+
+
+def test_diagnosis_validator_catches_violations():
+    h = _diag()["hypotheses"][0]
+    msgs = "\n".join(validate_diagnosis(_diag(hypotheses=[h] * 4)))
+    assert "at most 3 hypotheses" in msgs
+    no_aen = _diag(); del no_aen["additional_evidence_needed"]
+    assert "additional_evidence_needed" in "\n".join(validate_diagnosis(no_aen))
+    cases = [
+        (_diag(extra_field=1), "unexpected keys"),
+        (_diag(abstain="no"), "abstain must be true/false"),
+        (_diag(abstain=True), "needs a non-empty abstain_reason"),
+        (_diag(root_cause_component=None), "abstain=false needs root_cause_component"),
+        (_diag(mechanism="pool_exhausted"), "abstain=false needs mechanism"),
+        (_diag(confidence=1.5), "confidence must be"),
+        (_diag(affected_components=["billing"]), "affected_components"),
+        (_diag(hypotheses=[{**h, "supporting_eids": ["payments:41"]}]), "malformed eids"),
+        (_diag(evidence=[{"eid": "L:orders:0", "claim": "x"}]), "malformed eid"),
+        (_diag(additional_evidence_needed="more logs"), "additional_evidence_needed must be a list"),
+        (_diag(proposed_action={"description": "x", "dry_run_command": "y", "requires_approval": False}), "requires_approval must be true"),
+        (_diag(usage={"model": "m", "calls": -1, "input_tokens": 0, "output_tokens": 0, "latency_s": 0}), "usage.calls"),
+        (_diag(human_review={"state": "approved"}), "human_review.state"),
+    ]
+    for d, needle in cases:
+        assert needle in "\n".join(validate_diagnosis(d)), needle
 
 
 # --- fixture-specific sanity: the fixtures actually encode the story they claim
@@ -371,9 +725,11 @@ def _logs(run):
 def test_fixture_cascade_story():
     logs = _logs("fixture_cascade")
     errs = {s: sum(1 for r in logs if r["service"] == s and r["level"] == "ERROR") for s in SERVICES}
-    assert max(errs, key=errs.get) == "gateway", errs  # decoy: most error logs
-    sc = json.loads((REPO / "fixtures/fixture_cascade/scenario.json").read_text(encoding="utf-8"))
-    assert (sc["initiating_component"], sc["mechanism"]) == ("payments", "latency_injection")
+    sc = _load(REPO / "fixtures/fixture_cascade/scenario.json")
+    assert (sc["initiating_component"], sc["mechanism"], sc["pattern"]) == ("payments", "latency_injection", "P2")
+    assert sc["diagnosability"] == "diagnosable"
+    assert errs["gateway"] > errs[sc["initiating_component"]], errs  # ACCEPTANCE check-1 precondition shape
+    assert max(errs, key=errs.get) == "gateway", errs
     metrics = read_jsonl(REPO / "fixtures/fixture_cascade/telemetry/metrics.jsonl")
     first_slow = min(r["ts"] for r in metrics if r["service"] == "payments" and r["name"] == "p95_latency_ms" and r["value"] > 500)
     first_timeout = min(r["ts"] for r in logs if r["service"] == "orders" and r["level"] == "ERROR")
@@ -384,8 +740,8 @@ def test_fixture_missing_has_no_payments_telemetry():
     run = REPO / "fixtures" / "fixture_missing" / "telemetry"
     for fname in TELEMETRY_FILES:
         assert all(r["service"] != "payments" for r in read_jsonl(run / fname)), fname
-    sc = json.loads((REPO / "fixtures/fixture_missing/scenario.json").read_text(encoding="utf-8"))
-    assert sc["evidence_sufficiency"] == "insufficient" and sc["pattern"] == "P8"
+    sc = _load(REPO / "fixtures/fixture_missing/scenario.json")
+    assert sc["diagnosability"] == "insufficient" and sc["pattern"] == "P8"
 
 
 # ---------------------------------------------------------------- CLI
@@ -394,15 +750,25 @@ def main(argv: list[str]) -> int:
     if not argv:
         print(__doc__)
         return 2
+    if argv[0] == "diagnosis":
+        if len(argv) < 2:
+            print(__doc__); return 2
+        d = _load(Path(argv[1]))
+        errs = validate_diagnosis(d, argv[1])
+        if len(argv) > 2 and not errs:
+            errs += [f"unresolved eid: {x}" for x in diagnosis_eid_violations(d, Path(argv[2]))]
+        print("\n".join(errs) if errs else f"OK: {argv[1]}")
+        return 1 if errs else 0
     run_dir = Path(argv[0])
     errs = validate_run(run_dir)
-    ids = _all_scenario_ids()
+    _, forbidden = run_identity(run_dir)
+    forbidden |= _all_scenario_ids()
     if len(argv) > 1:
-        sc = json.loads(Path(argv[1]).read_text(encoding="utf-8"))
+        sc = _load(Path(argv[1]))
         errs += validate_scenario(sc, argv[1])
         if isinstance(sc.get("scenario_id"), str):
-            ids.add(sc["scenario_id"])
-    errs += leakage_errors(run_dir, ids)
+            forbidden.add(sc["scenario_id"])
+    errs += leakage_errors(run_dir, forbidden)
     print("\n".join(errs) if errs else f"OK: {run_dir}")
     return 1 if errs else 0
 
