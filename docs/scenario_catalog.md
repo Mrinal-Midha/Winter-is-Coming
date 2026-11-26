@@ -63,7 +63,7 @@ Benchmark: 22 scenarios: 16 diagnosable (72.7%), 3 ambiguous, 3 insufficient. De
 - Ground truth: (db, process_crash), params `{"mode": "logged"}`; affected: payments, inventory, orders, gateway
 - Window: fault at 20 s of a 60 s window
 - Consistent set: (db, process_crash)
-- Why this class: db answers half of its statements with immediate generic 500s while its latency stays normal; nothing saturates, the process keeps running. Retries upstream mask some failures, the gateway still shows the most errors.
+- Why this class: db logs a fatal error and disappears from the telemetry; its memory was normal up to the last sample. Both db callers then fail to connect and the failures cascade to the gateway. A self-reported fatal exit with flat memory is a crash, not exhaustion.
 - Distinguishing evidence (eids resolve in the benchmark run):
   1. L:db:43 (+20.4s) 'fatal error in request worker, process exiting' is the last log line of db; its last memory sample M:db:mem_mb:98 = 59 MB matches the baseline ~59 MB: the process died after a fatal error it reported itself, not from memory growth, so process_crash, not resource_exhaustion
   2. after +20.4s db emits nothing: no spans (0 start later) and its last metric is M:db:pool_size:100 at +17.5s: the service is gone, not slow (latency_injection) and not answering with errors (error_injection)
@@ -126,7 +126,7 @@ Benchmark: 22 scenarios: 16 diagnosable (72.7%), 3 ambiguous, 3 insufficient. De
 - Ground truth: (orders, bad_config_value), params `{"key": "call_timeout_ms", "value": 12}`; affected: gateway
 - Window: fault at 20 s of a 60 s window
 - Consistent set: (orders, bad_config_value)
-- Why this class: orders gives up on inventory and payments after about 40 ms while those services answer in their usual time: orders' own call timeout is set too short.
+- Why this class: orders gives up on inventory and payments after 12-30 ms (timer resolution) while those services answer in their usual time: orders' own call timeout is set too short.
 - Distinguishing evidence (eids resolve in the benchmark run):
   1. L:orders:41 (+20.8s) 'retrying call to inventory: timeout calling inventory after 21ms': orders now gives up on its dependency calls after a few milliseconds, before a healthy call can even complete (the next entry shows one), which points at orders' own timeout setting
   2. in the same request the downstream span S:4541ae23997d (inventory reserve) completes ok in 22 ms while S:4aad63f8313f (orders) ends with status timeout: the dependency is healthy and orders stops waiting too early, so the fault is orders' configuration, not its dependency
@@ -188,7 +188,7 @@ Benchmark: 22 scenarios: 16 diagnosable (72.7%), 3 ambiguous, 3 insufficient. De
 - Ground truth: (db, error_injection), params `{"rate": 0.25}`; affected: payments, inventory, orders, gateway
 - Window: fault at 20 s of a 60 s window
 - Consistent set: (db, error_injection)
-- Why this class: db fails about 15% of statements with fast generic 500s; retries in every layer raise db's request rate. Latency stays normal, nothing saturates.
+- Why this class: db fails about 25% of statements with fast generic 500s while latency stays normal and nothing saturates. Retries hide almost every failure from users; the extra retry load on db is too small to see at this rate.
 - Distinguishing evidence (eids resolve in the benchmark run):
   1. M:db:error_rate:157 jumps to 0.3 at +27.5s (baseline 0) while M:db:p95_latency_ms:158 stays at 25 ms (baseline ~25 ms): db fails without slowing down, so not latency_injection
   2. failing db spans end status error almost immediately (S:b183c7474016 0 ms, S:215f1ed1210c 1 ms) with the generic error 'unhandled error while processing INSERT charge' (L:db:50): they are not timeouts clustered at a short fixed limit and not waits for a pool or a dependency, so not bad_config_value
@@ -200,7 +200,7 @@ Benchmark: 22 scenarios: 16 diagnosable (72.7%), 3 ambiguous, 3 insufficient. De
 - Ground truth: (db, error_injection), params `{"rate": 0.4}`; affected: payments, inventory, orders, gateway
 - Window: fault at 20 s of a 60 s window
 - Consistent set: (db, error_injection)
-- Why this class: Like S13 with about 30% failures: a stronger retry storm, db's request rate rises well above its baseline.
+- Why this class: Like S13 with about 40% failures: now the retry storm is visible, db's request rate rises about 40% above its baseline while user traffic is unchanged.
 - Distinguishing evidence (eids resolve in the benchmark run):
   1. M:db:error_rate:126 jumps to 0.23 at +22.5s (baseline 0) while M:db:p95_latency_ms:127 stays at 26 ms (baseline ~26 ms): db fails without slowing down, so not latency_injection
   2. failing db spans end status error almost immediately (S:e14f811cdcc8 0 ms, S:8abf25304a90 0 ms) with the generic error 'unhandled error while processing SELECT stock' (L:db:42): they are not timeouts clustered at a short fixed limit and not waits for a pool or a dependency, so not bad_config_value
