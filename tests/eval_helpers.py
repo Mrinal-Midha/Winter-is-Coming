@@ -18,6 +18,7 @@ from eval.scoring.truth import fixture_runs  # noqa: E402
 from pipeline.config import Settings  # noqa: E402
 from pipeline.gemini import GeminiClient  # noqa: E402
 from pipeline.mock_client import MockClient  # noqa: E402
+from pipeline.ratelimit import CallSpacer  # noqa: E402
 
 FX = {r.scenario_id: r for r in fixture_runs()}
 CASCADE, MISSING = FX["FX01"], FX["FX02"]
@@ -69,6 +70,9 @@ def failing_transport() -> httpx.MockTransport:
     return httpx.MockTransport(handler)
 
 
-def real_client(c: EvalConfig, transport) -> GeminiClient:
+def real_client(c: EvalConfig, transport, tmp: Path | None = None) -> GeminiClient:
+    """The real client over a fake transport. Offline tests use a private, zero-interval spacer so they never
+    touch (or wait on) the machine-wide rate-limit state that live runs share."""
     c.settings.api_key = "test-key-not-real"
-    return GeminiClient(c.settings, transport=transport, sleep=lambda s: None)
+    spacer = CallSpacer(c.settings.model, 0.0, state_dir=Path(tmp or c.settings.cache_dir) / "spacing")
+    return GeminiClient(c.settings, transport=transport, sleep=lambda s: None, spacer=spacer)

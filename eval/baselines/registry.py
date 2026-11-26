@@ -26,7 +26,7 @@ from .prompts import BASELINE_SYSTEM, build_prompt
 
 ALL_FILES = ("logs.jsonl", "metrics.jsonl", "spans.jsonl")
 NO_LLM_USAGE = {"model": "none", "calls": 0, "input_tokens": 0, "output_tokens": 0, "latency_s": 0.0,
-                "http_retries": 0, "http_429": 0, "cache_hits": 0, "cost_usd": 0.0}
+                "http_retries": 0, "http_429": 0, "cache_hits": 0, "spacing_wait_s": 0.0, "cost_usd": 0.0}
 
 
 def _services(ctx: MethodContext) -> list[str]:
@@ -80,6 +80,7 @@ def method_c(inc_dir: Path, incident_id: str, ctx: MethodContext) -> MethodOutco
     usage = {"model": u["model"], "calls": u["calls"], "input_tokens": u["input_tokens"],
              "output_tokens": u["output_tokens"], "latency_s": u["latency_s"],
              "http_retries": u.get("http_retries", 0), "http_429": n429, "cache_hits": rec.get("cache_hits", 0),
+             "spacing_wait_s": round(sum(c.get("spacing_wait_s", 0.0) for c in calls if c.get("ok")), 3),
              "cost_usd": ctx.cfg.cost(u["input_tokens"], u["output_tokens"]),
              "call_cap": u.get("call_cap"), "budget_cap_hit": rec.get("budget_cap_hit", False)}
     gates = (rec.get("verifier") or {}).get("gates_fired") or []

@@ -45,6 +45,10 @@ class MethodOutcome:
 
 
 def make_client(cfg: EvalConfig):
+    """The real client for A, B, C and C0 alike. GeminiClient builds the pipeline's CallSpacer
+    (pipeline/ratelimit.py): one per-model state file in PIPELINE_RATE_STATE_DIR, shared by every process and
+    worktree on this machine, so the whole machine stays under the free-tier request rate. Every HTTP attempt,
+    retries included, waits its turn."""
     if cfg.client == "gemini":
         return GeminiClient(cfg.settings)
     return MockClient(max_http_retries=cfg.settings.max_http_retries)
@@ -83,6 +87,7 @@ def usage_from(cfg: EvalConfig, model: str, results: list[LLMResult], errors: li
         "http_retries": sum(max(r.http_attempts - 1, 0) for r in results) + sum(max(e.attempts - 1, 0) for e in errors),
         "http_429": sum(count_429(r.retry_log) for r in results) + sum(count_429(e.retry_log, e.status) for e in errors),
         "cache_hits": sum(1 for r in results if r.cached),
+        "spacing_wait_s": round(sum(getattr(r, "spacing_wait_s", 0.0) for r in results), 3),
         "cost_usd": cfg.cost(in_tok, out_tok),
     }
 

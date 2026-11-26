@@ -231,3 +231,40 @@ def test_attempts_log_is_append_only(tmp_path):
     for e in lines:
         assert {"timestamp", "method", "commit", "config", "outcome"} <= set(e)
     assert [e["outcome"] for e in lines[1:]] == ["api_failure:retries_exhausted", "ok"]
+
+
+# ---------------------------------------------------------------- shared rate limiter (pipeline/ratelimit.py)
+
+def test_every_llm_method_uses_the_pipelines_machine_wide_spacer(tmp_path, monkeypatch):
+    """A, B, C0 and C all go through GeminiClient, whose CallSpacer keeps one per-model state file in
+    PIPELINE_RATE_STATE_DIR. Every HTTP attempt (retries included) takes a turn on that one spacer."""
+    import json as _json
+    import httpx
+    from eval.baselines.llm import make_client
+    from pipeline.ratelimit import CallSpacer
+    from eval_helpers import gemini_transport
+
+    state = tmp_path / "rate-state"
+    monkeypatch.setenv("PIPELINE_RATE_STATE_DIR", str(state))
+    c = cfg("gemini", tmp=tmp_path)
+    c.settings.api_key = "test-key-not-real"
+    client = make_client(c)
+    assert isinstance(client.spacer, CallSpacer)
+    assert client.spacer.dir == state and client.spacer.interval >= 4.5      # the pipeline's floor
+    assert client.spacer.stamp.name.startswith(c.settings.model.replace("/", "_"))
+
+    turns = []
+    client.spacer.wait_turn = lambda: turns.append(1) or 0.0                 # count turns, skip real waiting
+    n = {"i": 0}
+    ok = gemini_transport(_json.dumps(confident()))
+
+    def flaky(request):                                                       # first attempt 503, then fine
+        n["i"] += 1
+        return httpx.Response(503, json={"error": {"message": "busy"}}) if n["i"] == 1 else ok.handle_request(request)
+    client._http = httpx.Client(transport=httpx.MockTransport(flaky))
+    client.sleep = lambda s: None
+    recs = run(CASCADE, ["A", "B", "C0", "C"], tmp_path, client=client, c=c)
+    http_attempts = n["i"]
+    assert all(r["client"] == "gemini" for r in recs.values())
+    assert len(turns) == http_attempts >= 5, (len(turns), http_attempts)     # one turn per HTTP attempt
+    assert "spacing_wait_s" in recs["B"]["usage"] and "spacing_wait_s" in recs["C"]["usage"]
