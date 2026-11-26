@@ -16,7 +16,14 @@
    "mechanism": "resource_exhaustion"
   }
  ],
- "distinguishing_evidence": [],
+ "distinguishing_evidence": [
+  "inventory pool_in_use climbs steadily from +22.5s while nothing else changes: M:inventory:pool_in_use:142 = 4, M:inventory:pool_in_use:204 = 8 of M:inventory:pool_size:236 = 10 at +32.5s with M:inventory:p95_latency_ms:201 still 65 ms (baseline ~26 ms) and M:inventory:error_rate:200 = 0; the pool is full at M:inventory:pool_in_use:235 (+37.5s) and only then does the first symptom appear (M:inventory:p95_latency_ms:232 = 1012): the resource saturates BEFORE the latency/error onset, so resource_exhaustion, not latency_injection",
+  "the first failures are waits for a free connection (L:inventory:69, +36.8s) and only start after the pool is full: errors are a consequence of the saturation, not random failures, so not error_injection",
+  "M:inventory:pool_size:236 keeps its normal value 10 (same as before the onset at M:inventory:pool_size:81): the limit did not change, connections are held and not returned, so not bad_config_value",
+  "M:inventory:pool_size:422 is reported at +67.5s, the end of the window, and S:732aa9360f0e (+68.0s) still completes ok: inventory keeps running and reporting, so not process_crash",
+  "the dependency db of inventory stays healthy at the onset tick: M:db:p95_latency_ms:220 = 26 ms (before the onset its ticks ranged 22-25 ms) and M:db:error_rate:219 = 0: the fault is not further down the chain",
+  "the first orders error L:orders:72 (+37.9s, 'call to inventory failed: inventory returned 503') comes after inventory itself misbehaves (S:67f5a027dac4 starting +35.8s: timeout, 1012 ms): orders is a victim, the fault starts at inventory"
+ ],
  "expected_evidence": [
   "inventory pool_in_use climbs steadily to pool_size while latency is still normal",
   "only after the pool is full do inventory requests wait for a connection and fail",

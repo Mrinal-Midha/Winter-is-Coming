@@ -16,7 +16,13 @@
    "mechanism": "latency_injection"
   }
  ],
- "distinguishing_evidence": [],
+ "distinguishing_evidence": [
+  "M:payments:p95_latency_ms:151 jumps to 192 ms at +22.5s (baseline ~29 ms). M:payments:cpu_pct:152 is 1.2% (baseline 0%); M:payments:mem_mb:153 is 60 MB (baseline 60 MB); M:payments:pool_in_use:154 is 1 of M:payments:pool_size:155 = 10 at that same tick: no resource saturates before or with the slowdown, so latency_injection, not resource_exhaustion",
+  "S:4cc805c73360 (payments charge) takes 97 ms with status ok while its own downstream call S:0270b9dfaa8b (db INSERT charge) takes 23 ms: the time is spent inside payments, not in its dependency",
+  "payments error_rate stays low after the onset (highest 0.17 at M:payments:error_rate:367) and its spans end ok rather than failing fast or timing out at a short fixed limit and M:payments:pool_size:155 keeps its normal value 10: payments is slow, not failing and not misconfigured, so not error_injection or bad_config_value",
+  "M:payments:pool_size:434 is reported at +67.5s, the end of the window, and S:e35043d26f9d (+68.9s) still completes ok: payments keeps running and reporting, so not process_crash",
+  "the dependency db of payments stays healthy at the onset tick: M:db:p95_latency_ms:127 = 23 ms (before the onset its ticks ranged 11-26 ms) and M:db:error_rate:126 = 0: the fault is not further down the chain"
+ ],
  "expected_evidence": [
   "payments latency creeps up gradually without errors",
   "pool, cpu and memory stay flat; db stays fast"

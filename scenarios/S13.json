@@ -18,10 +18,15 @@
    "mechanism": "error_injection"
   }
  ],
- "distinguishing_evidence": [],
+ "distinguishing_evidence": [
+  "M:db:error_rate:157 jumps to 0.3 at +27.5s (baseline 0) while M:db:p95_latency_ms:158 stays at 25 ms (baseline ~25 ms): db fails without slowing down, so not latency_injection",
+  "failing db spans end status error almost immediately (S:b183c7474016 0 ms, S:215f1ed1210c 1 ms) with the generic error 'unhandled error while processing INSERT charge' (L:db:50): they are not timeouts clustered at a short fixed limit and not waits for a pool or a dependency, so not bad_config_value",
+  "M:db:cpu_pct:159 is 0.9% (baseline 0.75%); M:db:mem_mb:160 is 59 MB (baseline 59 MB); M:db:pool_in_use:161 is 1 of M:db:pool_size:162 = 20 at that same tick: the errors start with no resource saturated, so not resource_exhaustion",
+  "M:db:pool_size:348 is reported at +57.5s, the end of the window, and S:0ffdbb041b16 (+59.6s) still completes ok: db keeps running and reporting, so not process_crash"
+ ],
  "expected_evidence": [
-  "db error_rate rises to ~15% with fast failures",
-  "retries in payments, inventory and orders raise db request_rate"
+  "db error_rate rises to ~25% with fast failures while its latency stays normal",
+  "payments and inventory retry db calls and hide almost every failure from users; at this rate the extra retry load on db is small"
  ],
  "timing": {
   "warmup_s": 20,
@@ -29,7 +34,7 @@
   "duration_s": 40
  },
  "params": {
-  "rate": 0.15
+  "rate": 0.25
  },
  "run": {
   "seed": 7

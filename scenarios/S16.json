@@ -16,7 +16,12 @@
    "mechanism": "resource_exhaustion"
   }
  ],
- "distinguishing_evidence": [],
+ "distinguishing_evidence": [
+  "payments cpu_pct climbs first: M:payments:cpu_pct:121 = 2.8%, M:payments:cpu_pct:276 = 89% at +42.5s (baseline 0.6%) while M:payments:p95_latency_ms:275 is still 58 ms; latency rises only later at M:payments:p95_latency_ms:430 = 269 ms (+67.5s): CPU saturates BEFORE the latency onset, so resource_exhaustion, not latency_injection",
+  "payments error_rate stays low (highest 0.25 at M:payments:error_rate:336) and M:payments:pool_size:434 is unchanged: no failures and no changed limits, so not error_injection or bad_config_value",
+  "M:payments:pool_size:434 is reported at +67.5s, the end of the window, and S:9399bc214f1f (+67.0s) still completes ok: payments keeps running and reporting, so not process_crash",
+  "the dependency db of payments stays healthy at the onset tick: M:db:p95_latency_ms:313 = 25 ms (before the onset its ticks ranged 23-846 ms) and M:db:error_rate:312 = 0: the fault is not further down the chain"
+ ],
  "expected_evidence": [
   "payments cpu_pct climbs to saturation first",
   "payments latency rises only after cpu is saturated, without errors"

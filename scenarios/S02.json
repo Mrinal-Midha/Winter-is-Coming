@@ -18,7 +18,13 @@
    "mechanism": "latency_injection"
   }
  ],
- "distinguishing_evidence": [],
+ "distinguishing_evidence": [
+  "M:db:p95_latency_ms:158 jumps to 1305 ms at +27.5s (baseline ~26 ms). M:db:cpu_pct:159 is 1.6% (baseline 0.3%); M:db:mem_mb:160 is 62 MB (baseline 59 MB); M:db:pool_in_use:161 is 13 of M:db:pool_size:162 = 20 at that same tick: no resource saturates before or with the slowdown, so latency_injection, not resource_exhaustion",
+  "S:c840392448ec (db UPDATE stock) takes 1216 ms but completes ok: db is slow, and it is the end of the call chain, so the slowness starts here",
+  "db error_rate stays low after the onset (highest 0 at M:db:error_rate:126) and its spans end ok rather than failing fast or timing out at a short fixed limit and M:db:pool_size:162 keeps its normal value 20: db is slow, not failing and not misconfigured, so not error_injection or bad_config_value",
+  "M:db:pool_size:348 is reported at +57.5s, the end of the window, and S:4100287aba88 (+59.6s) still completes ok: db keeps running and reporting, so not process_crash",
+  "the first inventory error L:inventory:69 (+25.8s, 'call to db failed: timeout calling db after 996ms') comes after db itself misbehaves (S:c840392448ec starting +22.6s: ok, 1216 ms): inventory is a victim, the fault starts at db"
+ ],
  "expected_evidence": [
   "db query spans take ~1.2 s while db cpu and memory stay flat",
   "payments and inventory time out calling db (1000 ms) and retry",

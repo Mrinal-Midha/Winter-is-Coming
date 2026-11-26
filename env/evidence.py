@@ -37,7 +37,7 @@ class Run:
             self.children.setdefault(s["parent_span_id"], []).append(s)
 
     def rel(self, ts: str) -> str:
-        return f"+{_ts(ts) - self.t0:.0f}s"
+        return f"+{_ts(ts) - self.t0:.1f}s"
 
     def series(self, svc, name):
         return [(n, _ts(r["ts"]), r["value"], r["ts"]) for n, r in enumerate(self.metrics, 1)
@@ -155,6 +155,16 @@ def errors(r: Run, x: str, sc: dict) -> list[str]:
     ev.append(f"failing {x} spans end status error almost immediately ({durs}){lg}: they are not timeouts clustered at a short "
               f"fixed limit and not waits for a pool or a dependency, so not bad_config_value")
     ev.append(resource_flat(r, x, er[1], "the errors start with no resource saturated, so not resource_exhaustion"))
+    if sc.get("pattern") == "P6" and statistics.mean(v for _, t_, v, _ in r.series(x, "request_rate") if t_ >= r.onset) >=             1.2 * statistics.mean(v for _, t_, v, _ in r.series(x, "request_rate") if t_ < r.onset):
+        pre_rr = [v for _, t_, v, _ in r.series(x, "request_rate") if t_ < r.onset]
+        post_rr = [e for e in r.series(x, "request_rate") if e[1] >= r.onset]
+        top = max(post_rr, key=lambda e: e[2])
+        g_pre = [v for _, t_, v, _ in r.series("gateway", "request_rate") if t_ < r.onset]
+        g_post = [v for _, t_, v, _ in r.series("gateway", "request_rate") if t_ >= r.onset]
+        ev.append(f"retry amplification: {x} request_rate averages {statistics.mean(v for *_x, v, _y in post_rr):.1f}/s after the "
+                  f"onset (peak {fmt(top[2])}/s at {r.eid(x, 'request_rate', top)}) against {statistics.mean(pre_rr):.1f}/s before, "
+                  f"while user traffic at the gateway stays at {statistics.mean(g_post):.1f}/s vs {statistics.mean(g_pre):.1f}/s: "
+                  f"the extra load is callers retrying {poss(x)} failures, a consequence, not a cause")
     ev.append(not_crash(r, x))
     ev += origin(r, x, er[1], "error_rate")
     return ev
@@ -167,9 +177,13 @@ def bad_config(r: Run, x: str, sc: dict) -> list[str]:
         lg = r.logs_of(x, ("ERROR",), r.onset, "statement timeout")[0]
         fails = r.spans_of(x, status="timeout")[:2]
         oks = [s for s in r.spans_of(x, status="ok")][:1]
-        ev.append(f"L:{x}:{lg[0]} ({r.rel(lg[1]['ts'])}) {lg[1]['msg']!r}; the cancelled statements S:{fails[0]['span_id']} and "
-                  f"S:{fails[1]['span_id']} all stop at the same ~{fmt(fails[0]['duration_ms'])} ms, while ordinary statements took "
-                  f"3-30 ms before the onset: the statement time limit is set far below normal query time, a configuration problem")
+        ok_post = r.spans_of(x, status="ok")
+        okd = sorted(s_["duration_ms"] for s_ in ok_post)
+        ev.append(f"L:{x}:{lg[0]} ({r.rel(lg[1]['ts'])}) {lg[1]['msg']!r}: db cancels ordinary statements. The cancelled "
+                  f"statements S:{fails[0]['span_id']} and S:{fails[1]['span_id']} stop after {fmt(fails[0]['duration_ms'])} and "
+                  f"{fmt(fails[1]['duration_ms'])} ms, the same range as the statements that still succeed (median "
+                  f"{fmt(statistics.median(okd))} ms, slowest {fmt(okd[-1])} ms): nothing is slow, yet the statement time limit is hit, so the limit "
+                  f"itself is set too low - a configuration problem")
         tick = r.first(x, "error_rate", lambda v: v >= 0.1)
         lat = r.at(x, "p95_latency_ms", tick[1])
         ev.append(f"{r.eid(x, 'error_rate', tick)} rises to {fmt(tick[2])} while {r.eid(x, 'p95_latency_ms', lat)} stays at "
@@ -191,8 +205,8 @@ def bad_config(r: Run, x: str, sc: dict) -> list[str]:
                 kid, parent = ks[0], s
                 break
         ev.append(f"L:{x}:{lg[0]} ({r.rel(lg[1]['ts'])}) {lg[1]['msg']!r}: {x} now gives up on its "
-                  f"{'db' if dep else 'dependency'} calls after only a few tens of milliseconds, far below the time those calls "
-                  f"normally take, which points at {poss(x)} own timeout setting")
+                  f"{'db' if dep else 'dependency'} calls after a few milliseconds, before a healthy call can even complete "
+                  f"(the next entry shows one), which points at {poss(x)} own timeout setting")
         if kid:
             ev.append(f"in the same request the downstream span S:{kid['span_id']} ({kid['service']} {kid['operation']}) completes ok "
                       f"in {fmt(kid['duration_ms'])} ms while S:{parent['span_id']} ({x}) ends with status timeout: the dependency "
@@ -230,7 +244,7 @@ def exhaustion(r: Run, x: str, sc: dict) -> list[str]:
         ev.append(f"{x} pool_in_use climbs steadily from {r.rel(rising[0][3])} while nothing else changes: "
                   f"{r.eid(x, 'pool_in_use', rising[0])} = {fmt(rising[0][2])}, {r.eid(x, 'pool_in_use', near)} = {fmt(near[2])} of "
                   f"{r.eid(x, 'pool_size', ps)} = {fmt(ps[2])} at {r.rel(near[3])} with {r.eid(x, 'p95_latency_ms', lat_near)} still "
-                  f"{fmt(lat_near[2])} ms and {r.eid(x, 'error_rate', err_near)} = {fmt(err_near[2])}; the pool is full at "
+                  f"{fmt(lat_near[2])} ms (baseline ~{fmt(base)} ms) and {r.eid(x, 'error_rate', err_near)} = {fmt(err_near[2])}; the pool is full at "
                   f"{r.eid(x, 'pool_in_use', sat)} ({r.rel(sat[3])}) and only then does the first symptom appear "
                   f"({r.eid(x, sym, onset_sym)} = {fmt(onset_sym[2])}): the resource saturates BEFORE the latency/error onset, "
                   f"so resource_exhaustion, not latency_injection")
@@ -290,15 +304,20 @@ def origin(r: Run, x: str, t: float, metric: str) -> list[str]:
         de = r.at(d, "error_rate", t)
         if dl and de:
             ev.append(f"the dependency {d} of {x} stays healthy at the onset tick: {r.eid(d, 'p95_latency_ms', dl)} = {fmt(dl[2])} ms "
-                      f"(baseline ~{fmt(r.baseline(d, 'p95_latency_ms'))} ms) and {r.eid(d, 'error_rate', de)} = {fmt(de[2])}: "
+                      f"(before the onset its ticks ranged {fmt(min(v for _, t_, v, _ in r.series(d, 'p95_latency_ms') if t_ < r.onset))}-"
+                      f"{fmt(max(v for _, t_, v, _ in r.series(d, 'p95_latency_ms') if t_ < r.onset))} ms) and {r.eid(d, 'error_rate', de)} = {fmt(de[2])}: "
                       f"the fault is not further down the chain")
             break
+    pre = [s_["duration_ms"] for s_ in r.spans_of(x, after=False)]
+    lim = max(3 * statistics.median(pre), 100) if pre else 100
+    bad = next((s_ for s_ in r.spans_of(x) if s_["status"] != "ok" or s_["duration_ms"] > lim), None)
     for up in UPSTREAM[x]:
         first = r.logs_of(up, ("ERROR",), r.onset)
         first = [f for f in first if x in f[1]["msg"]] or first
-        if first:
+        if first and bad and _ts(first[0][1]["ts"]) >= _ts(bad["start_ts"]):
             ev.append(f"the first {up} error L:{up}:{first[0][0]} ({r.rel(first[0][1]['ts'])}, {first[0][1]['msg']!r}) comes after "
-                      f"{poss(x)} own {metric} change: {up} is a victim, the fault starts at {x}")
+                      f"{x} itself misbehaves (S:{bad['span_id']} starting {r.rel(bad['start_ts'])}: {bad['status']}, "
+                      f"{fmt(bad['duration_ms'])} ms): {up} is a victim, the fault starts at {x}")
             break
     return ev
 
@@ -321,9 +340,51 @@ BUILDERS = {"latency_injection": latency, "error_injection": errors, "bad_config
             "resource_exhaustion": exhaustion, "process_crash": crash}
 
 
+def ambiguous_vanish(r: Run, x: str, sc: dict) -> list[str]:
+    """Silent crash vs memory blow-up killed between two samples: same telemetry at 5 s resolution."""
+    logs = r.logs_of(x)
+    last_log = logs[-1]
+    mem = r.series(x, "mem_mb")
+    lm = r.last_metric(x)
+    spans = [s for s in r.spans if s["service"] == x]
+    ev = [f"what the telemetry shows: {x} stops reporting abruptly. Its last log line L:{x}:{last_log[0]} "
+          f"({r.rel(last_log[1]['ts'])}, {last_log[1]['level']} {last_log[1]['msg']!r}) is routine, there is no fatal or "
+          f"error line before it, its last metric is M:{x}:{lm[1]['name']}:{lm[0]} ({r.rel(lm[1]['ts'])}) and its last "
+          f"memory sample {r.eid(x, 'mem_mb', mem[-1])} = {fmt(mem[-1][2])} MB equals the baseline ~{fmt(r.baseline(x, 'mem_mb'))} MB"]
+    for up in UPSTREAM[x]:
+        ref = r.logs_of(up, ("ERROR", "WARN"), r.onset, f"to {x}") or r.logs_of(up, ("ERROR", "WARN"), r.onset, f"by {x}")
+        if ref:
+            ev.append(f"callers then cannot reach {x} at all (L:{up}:{ref[0][0]} {ref[0][1]['msg']!r}): the process is gone, "
+                      f"which rules out latency_injection, error_injection and bad_config_value (all need a running {x})")
+            break
+    ev.append(f"why it stays ambiguous: a process that dies silently (process_crash) and a process whose memory grows "
+              f"to the memory limit within one 5 s metric interval and is killed without a chance to log "
+              f"(resource_exhaustion) leave identical telemetry here: no fatal log, normal memory at the last sample, then silence")
+    ev.append("what would separate them (not collected): the process exit reason (OOM kill vs exit code), a kernel or "
+              "container OOM event, or memory sampled every second in the last seconds before the process disappeared")
+    return ev
+
+
+def insufficient(r: Run, x: str, sc: dict) -> list[str]:
+    ev = [f"{x} logs, metrics and spans for the whole window: none are present, so its own latency, error_rate, "
+          f"cpu_pct, mem_mb, pool usage and span statuses cannot be seen"]
+    for up in UPSTREAM[x]:
+        ref = [l for l in r.logs_of(up, ("ERROR", "WARN"), r.onset) if x in l[1]["msg"]]
+        if ref:
+            ev.append(f"what remains: callers complain about {x} (L:{up}:{ref[0][0]} {ref[0][1]['msg']!r}), which points at "
+                      f"{x} but cannot tell whether it was slow, failing, out of a resource, misconfigured or down")
+            break
+    return ev
+
+
 def draft(sc: dict, run_dir: Path) -> list[str]:
     r = Run(run_dir, sc["timing"]["inject_at_s"])
-    return BUILDERS[sc["mechanism"]](r, sc["initiating_component"], sc) + decoy(r, sc)
+    x = sc["initiating_component"]
+    if sc["diagnosability"] == "ambiguous":
+        return ambiguous_vanish(r, x, sc)
+    if sc["diagnosability"] == "insufficient":
+        return insufficient(r, x, sc)
+    return BUILDERS[sc["mechanism"]](r, x, sc) + decoy(r, sc)
 
 
 def main(argv=None):

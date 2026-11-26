@@ -16,7 +16,15 @@
    "mechanism": "latency_injection"
   }
  ],
- "distinguishing_evidence": [],
+ "distinguishing_evidence": [
+  "M:payments:p95_latency_ms:151 jumps to 1943 ms at +22.5s (baseline ~29 ms). M:payments:cpu_pct:152 is 1.2% (baseline 0%); M:payments:mem_mb:153 is 60 MB (baseline 60 MB); M:payments:pool_in_use:154 is 1 of M:payments:pool_size:155 = 10 at that same tick: no resource saturates before or with the slowdown, so latency_injection, not resource_exhaustion",
+  "S:d80a71cc7594 (payments charge) takes 1994 ms with status ok while its own downstream call S:84d7a5afb69f (db INSERT charge) takes 10 ms: the time is spent inside payments, not in its dependency",
+  "payments error_rate stays low after the onset (highest 0.14 at M:payments:error_rate:212) and its spans end ok rather than failing fast or timing out at a short fixed limit and M:payments:pool_size:155 keeps its normal value 10: payments is slow, not failing and not misconfigured, so not error_injection or bad_config_value",
+  "M:payments:pool_size:372 is reported at +57.5s, the end of the window, and S:87df317fc0d0 (+59.9s) still completes ok: payments keeps running and reporting, so not process_crash",
+  "the dependency db of payments stays healthy at the onset tick: M:db:p95_latency_ms:127 = 26 ms (before the onset its ticks ranged 26-827 ms) and M:db:error_rate:126 = 0: the fault is not further down the chain",
+  "the first orders error L:orders:61 (+23.6s, 'call to payments failed: timeout calling payments after 1520ms') comes after payments itself misbehaves (S:d80a71cc7594 starting +20.6s: ok, 1994 ms): orders is a victim, the fault starts at payments",
+  "inventory logs warnings/errors from the start of the window (L:inventory:5 at +1.9s, 10 before the onset, 24 after), at the same pace before and after the onset, while its request error_rate is 0 at M:inventory:error_rate:107 and at most 0 afterwards (M:inventory:error_rate:138): background noise that does not hurt requests, not the cause"
+ ],
  "expected_evidence": [
   "inventory logs stock feed errors all the time, before and after the onset (harmless)",
   "payments charge spans become slow; orders times out calling payments"

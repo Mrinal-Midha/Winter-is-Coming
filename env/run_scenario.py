@@ -152,7 +152,7 @@ def run(scenario_path: Path, seed: int | None = None, force: bool = False) -> Pa
     parts = tdir / ".parts"
     parts.mkdir(parents=True)
 
-    wall0 = time.time()
+    wall0, mono0 = time.time(), time.monotonic()
     svcs = Services(parts, seed, cfg["noisy_service"], cfg["mem_limit_mb"])
     svcs.start()
     load = LoadGenerator(cfg["rate_rps"], seed)
@@ -171,10 +171,16 @@ def run(scenario_path: Path, seed: int | None = None, force: bool = False) -> Pa
     finally:
         load.stop()
         svcs.stop()
+    clock_drift = round((time.time() - wall0) - (time.monotonic() - mono0), 2)
     counts = merge(parts, tdir, t0, t_end, set(cfg.get("missing_services", [])))
+    ticks = {}
+    for line in (tdir / "metrics.jsonl").read_text(encoding="utf-8").splitlines():
+        r = json.loads(line)
+        if r["name"] == "cpu_pct":
+            ticks[r["service"]] = ticks.get(r["service"], 0) + 1
     shutil.rmtree(parts)
     meta = {"seed": seed, "window_s": round(t_end - t0, 1), "records": counts,
-            "runtime_s": round(time.time() - wall0, 1),
+            "runtime_s": round(time.time() - wall0, 1), "clock_drift_s": clock_drift, "metric_ticks": ticks,
             "peak_rss_mb": {s: round(v, 1) for s, v in svcs.peak_mb.items()},
             "killed_by_memory_limit": sorted(svcs.killed), "requests_sent": load.sent,
             "client_status_counts": {str(k): v for k, v in sorted(load.status.items())},
@@ -182,6 +188,8 @@ def run(scenario_path: Path, seed: int | None = None, force: bool = False) -> Pa
             "telemetry_bytes": sum(f.stat().st_size for f in tdir.glob("*.jsonl"))}
     (run_dir / "run_meta.json").write_text(json.dumps(meta, indent=1), encoding="utf-8")
     print(f"{run_dir.relative_to(REPO).as_posix()}: {json.dumps(meta)}")
+    if abs(clock_drift) > 1.0:
+        print(f"WARNING {run_dir.name}: wall clock moved {clock_drift} s against the monotonic clock; regenerate this run")
     return run_dir
 
 

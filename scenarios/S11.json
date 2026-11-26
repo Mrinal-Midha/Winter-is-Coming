@@ -18,7 +18,13 @@
    "mechanism": "resource_exhaustion"
   }
  ],
- "distinguishing_evidence": [],
+ "distinguishing_evidence": [
+  "db pool_in_use climbs steadily from +22.5s while nothing else changes: M:db:pool_in_use:130 = 4, M:db:pool_in_use:254 = 19 of M:db:pool_size:286 = 20 at +42.5s with M:db:p95_latency_ms:251 still 26 ms (baseline ~24 ms) and M:db:error_rate:250 = 0; the pool is full at M:db:pool_in_use:285 (+47.5s) and only then does the first symptom appear (M:db:p95_latency_ms:282 = 1015): the resource saturates BEFORE the latency/error onset, so resource_exhaustion, not latency_injection",
+  "the first failures are waits for a free connection (L:db:79, +45.6s) and only start after the pool is full: errors are a consequence of the saturation, not random failures, so not error_injection",
+  "M:db:pool_size:286 keeps its normal value 20 (same as before the onset at M:db:pool_size:69): the limit did not change, connections are held and not returned, so not bad_config_value",
+  "M:db:pool_size:410 is reported at +67.5s, the end of the window, and S:d4a8951106d6 (+42.8s) still completes ok: db keeps running and reporting, so not process_crash",
+  "the first inventory error L:inventory:87 (+47.8s, 'call to db failed: timeout calling db after 1008ms') comes after db itself misbehaves (S:40383835e53b starting +44.6s: error, 1009 ms): inventory is a victim, the fault starts at db"
+ ],
  "expected_evidence": [
   "db pool_in_use climbs to max connections while query latency is still normal",
   "then both payments and inventory get 'too many clients' errors"

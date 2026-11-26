@@ -16,7 +16,13 @@
    "mechanism": "bad_config_value"
   }
  ],
- "distinguishing_evidence": [],
+ "distinguishing_evidence": [
+  "L:payments:45 (+22.0s) 'retrying call to db: timeout calling db after 16ms': payments now gives up on its db calls after a few milliseconds, before a healthy call can even complete (the next entry shows one), which points at payments' own timeout setting",
+  "in the same request the downstream span S:26e32ad3c357 (db INSERT charge) completes ok in 17 ms while S:d32ac39c2202 (payments) ends with status timeout: the dependency is healthy and payments stops waiting too early, so the fault is payments' configuration, not its dependency",
+  "M:payments:error_rate:150 rises to 0.12 while M:payments:p95_latency_ms:151 is only 219 ms; the failing spans S:d32ac39c2202 and S:dc9a7be67650 are timeouts of 207 and 182 ms (longest 247 ms, i.e. a few short attempts plus retry backoff): payments is not slow itself (latency_injection would make it slower than its normal response, not give up early) and its failures are timeouts at a short fixed limit, not random generic 500s (error_injection)",
+  "M:payments:cpu_pct:152 is 0.6% (baseline 0.75%); M:payments:mem_mb:153 is 60 MB (baseline 60 MB); M:payments:pool_in_use:154 is 1 of M:payments:pool_size:155 = 10 at that same tick: no resource saturation, so not resource_exhaustion",
+  "M:payments:pool_size:372 is reported at +57.5s, the end of the window, and S:7fa89058efe2 (+58.9s) still completes ok: payments keeps running and reporting, so not process_crash"
+ ],
  "expected_evidence": [
   "payments times out calling db after only ~8 ms",
   "db query spans for the same traces complete ok in normal time",

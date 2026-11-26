@@ -16,7 +16,15 @@
    "mechanism": "error_injection"
   }
  ],
- "distinguishing_evidence": [],
+ "distinguishing_evidence": [
+  "M:inventory:error_rate:138 jumps to 0.15 at +22.5s (baseline 0) while M:inventory:p95_latency_ms:139 stays at 30 ms (baseline ~27 ms): inventory fails without slowing down, so not latency_injection",
+  "failing inventory spans end status error almost immediately (S:1d14a033fdab 0 ms, S:82b9b527e7e2 0 ms) with the generic error 'unhandled error while processing get_stock' (L:inventory:65): they are not timeouts clustered at a short fixed limit and not waits for a pool or a dependency, so not bad_config_value",
+  "M:inventory:cpu_pct:140 is 0.6% (baseline 0.9%); M:inventory:mem_mb:141 is 60 MB (baseline 60 MB); M:inventory:pool_in_use:142 is 1 of M:inventory:pool_size:143 = 10 at that same tick: the errors start with no resource saturated, so not resource_exhaustion",
+  "M:inventory:pool_size:360 is reported at +57.5s, the end of the window, and S:11f6cd7f38f9 (+59.0s) still completes ok: inventory keeps running and reporting, so not process_crash",
+  "the dependency db of inventory stays healthy at the onset tick: M:db:p95_latency_ms:127 = 25 ms (before the onset its ticks ranged 23-865 ms) and M:db:error_rate:126 = 0: the fault is not further down the chain",
+  "the first orders error L:orders:81 (+26.3s, 'call to inventory failed: inventory returned 500') comes after inventory itself misbehaves (S:1d14a033fdab starting +22.2s: error, 0 ms): orders is a victim, the fault starts at inventory",
+  "payments logs warnings/errors from the start of the window (L:payments:3 at +1.0s, 14 before the onset, 35 after), at the same pace before and after the onset, while its request error_rate is 0.12 at M:payments:error_rate:119 and at most 0 afterwards (M:payments:error_rate:150): background noise that does not hurt requests, not the cause"
+ ],
  "expected_evidence": [
   "payments logs card declines constantly (harmless business errors)",
   "inventory error_rate jumps at the onset with fast failing spans"

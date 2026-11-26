@@ -3,7 +3,7 @@
  "split": "dev",
  "pattern": "P1",
  "initiating_component": "db",
- "mechanism": "error_injection",
+ "mechanism": "process_crash",
  "affected_services": [
   "payments",
   "inventory",
@@ -15,14 +15,18 @@
  "consistent_set": [
   {
    "component": "db",
-   "mechanism": "error_injection"
+   "mechanism": "process_crash"
   }
  ],
- "distinguishing_evidence": [],
+ "distinguishing_evidence": [
+  "L:db:43 (+20.4s) 'fatal error in request worker, process exiting' is the last log line of db; its last memory sample M:db:mem_mb:98 = 59 MB matches the baseline ~59 MB: the process died after a fatal error it reported itself, not from memory growth, so process_crash, not resource_exhaustion",
+  "after +20.4s db emits nothing: no spans (0 start later) and its last metric is M:db:pool_size:100 at +17.5s: the service is gone, not slow (latency_injection) and not answering with errors (error_injection)",
+  "L:inventory:45 'retrying call to db: could not connect to db within 1000ms': callers can no longer reach db at all, which a changed setting inside a running db would not cause, so not bad_config_value"
+ ],
  "expected_evidence": [
-  "db error_rate jumps with fast failing query spans",
-  "payments and inventory retry db calls; db request_rate rises from the retries",
-  "gateway shows the most error logs"
+  "db logs a fatal error and then all db telemetry stops; its memory was normal",
+  "payments and inventory cannot connect to db, retry and fail",
+  "gateway and the db callers log most of the errors"
  ],
  "timing": {
   "warmup_s": 20,
@@ -30,7 +34,7 @@
   "duration_s": 40
  },
  "params": {
-  "rate": 0.5
+  "mode": "logged"
  },
  "run": {
   "seed": 7

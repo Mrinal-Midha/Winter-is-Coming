@@ -15,7 +15,14 @@
    "mechanism": "error_injection"
   }
  ],
- "distinguishing_evidence": [],
+ "distinguishing_evidence": [
+  "M:orders:error_rate:207 jumps to 0.33 at +32.5s (baseline 0) while M:orders:p95_latency_ms:208 stays at 65 ms (baseline ~63 ms): orders fails without slowing down, so not latency_injection",
+  "failing orders spans end status error almost immediately (S:17873b4b600a 0 ms, S:c5a31fcfeb0f 0 ms) with the generic error 'unhandled error while processing browse' (L:orders:54): they are not timeouts clustered at a short fixed limit and not waits for a pool or a dependency, so not bad_config_value",
+  "M:orders:cpu_pct:209 is 2.2% (baseline 1.1%); M:orders:mem_mb:210 is 60 MB (baseline 60 MB) at that same tick: the errors start with no resource saturated, so not resource_exhaustion",
+  "M:orders:mem_mb:365 is reported at +57.5s, the end of the window, and S:9f200b3faff2 (+58.9s) still completes ok: orders keeps running and reporting, so not process_crash",
+  "the dependency inventory of orders stays healthy at the onset tick: M:inventory:p95_latency_ms:201 = 29 ms (before the onset its ticks ranged 26-29 ms) and M:inventory:error_rate:200 = 0: the fault is not further down the chain",
+  "the first gateway error L:gateway:55 (+29.8s, 'call to orders failed: orders returned 500') comes after orders itself misbehaves (S:17873b4b600a starting +29.8s: error, 0 ms): gateway is a victim, the fault starts at orders"
+ ],
  "expected_evidence": [
   "orders error_rate jumps; its failing spans are fast",
   "payments and inventory stay healthy",

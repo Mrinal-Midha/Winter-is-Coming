@@ -18,7 +18,13 @@
    "mechanism": "bad_config_value"
   }
  ],
- "distinguishing_evidence": [],
+ "distinguishing_evidence": [
+  "L:db:46 (+23.3s) 'canceling statement due to statement timeout': db cancels ordinary statements. The cancelled statements S:b0bbeeb0ff2a and S:ff7b9dfb1dad stop after 23 and 18 ms, the same range as the statements that still succeed (median 12 ms, slowest 24 ms): nothing is slow, yet the statement time limit is hit, so the limit itself is set too low - a configuration problem",
+  "M:db:error_rate:157 rises to 0.58 while M:db:p95_latency_ms:158 stays at 23 ms: statements are cut short, not slow, so not latency_injection",
+  "the failures are timeouts at one fixed duration (S:b0bbeeb0ff2a, S:ff7b9dfb1dad), not random generic 500s: a limit is being hit, so bad_config_value rather than error_injection",
+  "M:db:cpu_pct:159 is 1.6% (baseline 0.45%); M:db:mem_mb:160 is 59 MB (baseline 59 MB); M:db:pool_in_use:161 is 1 of M:db:pool_size:162 = 20 at that same tick: no resource saturation, so not resource_exhaustion",
+  "M:db:pool_size:348 is reported at +57.5s, the end of the window, and S:a1957d21cbf4 (+59.2s) still completes ok: db keeps running and reporting, so not process_crash"
+ ],
  "expected_evidence": [
   "db cancels statements after ~9 ms; failing db spans cluster at that duration",
   "both payments and inventory see db 500s and retry"

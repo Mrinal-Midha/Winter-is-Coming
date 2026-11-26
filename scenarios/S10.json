@@ -11,7 +11,10 @@
  "diagnosability": "insufficient",
  "reviewed_by": null,
  "consistent_set": [],
- "distinguishing_evidence": [],
+ "distinguishing_evidence": [
+  "inventory logs, metrics and spans for the whole window: none are present, so its own latency, error_rate, cpu_pct, mem_mb, pool usage and span statuses cannot be seen",
+  "what remains: callers complain about inventory (L:orders:38 'retrying call to inventory: timeout calling inventory after 1495ms'), which points at inventory but cannot tell whether it was slow, failing, out of a resource, misconfigured or down"
+ ],
  "expected_evidence": [
   "inventory telemetry is absent; orders timeouts point at inventory but its behaviour cannot be observed"
  ],

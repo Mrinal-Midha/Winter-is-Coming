@@ -16,7 +16,14 @@
    "mechanism": "latency_injection"
   }
  ],
- "distinguishing_evidence": [],
+ "distinguishing_evidence": [
+  "M:payments:p95_latency_ms:151 jumps to 1304 ms at +22.5s (baseline ~26 ms). M:payments:cpu_pct:152 is 0.6% (baseline 0.6%); M:payments:mem_mb:153 is 60 MB (baseline 60 MB); M:payments:pool_in_use:154 is 1 of M:payments:pool_size:155 = 10 at that same tick: no resource saturates before or with the slowdown, so latency_injection, not resource_exhaustion",
+  "S:b4e96e704e6e (payments charge) takes 1779 ms with status ok while its own downstream call S:6e5ef6012b76 (db INSERT charge) takes 12 ms: the time is spent inside payments, not in its dependency",
+  "payments error_rate stays low after the onset (highest 0.14 at M:payments:error_rate:212) and its spans end ok rather than failing fast or timing out at a short fixed limit and M:payments:pool_size:155 keeps its normal value 10: payments is slow, not failing and not misconfigured, so not error_injection or bad_config_value",
+  "M:payments:pool_size:372 is reported at +57.5s, the end of the window, and S:1bea3401e9d2 (+60.0s) still completes ok: payments keeps running and reporting, so not process_crash",
+  "the dependency db of payments stays healthy at the onset tick: M:db:p95_latency_ms:127 = 24 ms (before the onset its ticks ranged 23-26 ms) and M:db:error_rate:126 = 0: the fault is not further down the chain",
+  "the first orders error L:orders:48 (+24.3s, 'call to payments failed: timeout calling payments after 1509ms') comes after payments itself misbehaves (S:b4e96e704e6e starting +21.2s: ok, 1779 ms): orders is a victim, the fault starts at payments"
+ ],
  "expected_evidence": [
   "payments charge spans become slow (~1.8 s) while its db queries stay fast",
   "orders times out calling payments after 1500 ms and retries",

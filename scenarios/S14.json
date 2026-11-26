@@ -18,9 +18,16 @@
    "mechanism": "error_injection"
   }
  ],
- "distinguishing_evidence": [],
+ "distinguishing_evidence": [
+  "M:db:error_rate:126 jumps to 0.23 at +22.5s (baseline 0) while M:db:p95_latency_ms:127 stays at 26 ms (baseline ~26 ms): db fails without slowing down, so not latency_injection",
+  "failing db spans end status error almost immediately (S:e14f811cdcc8 0 ms, S:8abf25304a90 0 ms) with the generic error 'unhandled error while processing SELECT stock' (L:db:42): they are not timeouts clustered at a short fixed limit and not waits for a pool or a dependency, so not bad_config_value",
+  "M:db:cpu_pct:128 is 0.6% (baseline 0.45%); M:db:mem_mb:129 is 59 MB (baseline 59 MB); M:db:pool_in_use:130 is 1 of M:db:pool_size:131 = 20 at that same tick: the errors start with no resource saturated, so not resource_exhaustion",
+  "retry amplification: db request_rate averages 2.8/s after the onset (peak 5.2/s at M:db:request_rate:342) against 2.0/s before, while user traffic at the gateway stays at 1.4/s vs 1.5/s: the extra load is callers retrying db's failures, a consequence, not a cause",
+  "M:db:pool_size:348 is reported at +57.5s, the end of the window, and S:96e273d6e99a (+59.6s) still completes ok: db keeps running and reporting, so not process_crash",
+  "the first payments error L:payments:109 (+37.1s, 'call to db failed: db returned 500') comes after db itself misbehaves (S:e14f811cdcc8 starting +20.7s: error, 0 ms): payments is a victim, the fault starts at db"
+ ],
  "expected_evidence": [
-  "db error_rate rises to ~30% with fast failures",
+  "db error_rate rises to ~40% with fast failures",
   "retry storm: db request_rate rises well above its baseline"
  ],
  "timing": {
@@ -29,7 +36,7 @@
   "duration_s": 40
  },
  "params": {
-  "rate": 0.3
+  "rate": 0.4
  },
  "run": {
   "seed": 7

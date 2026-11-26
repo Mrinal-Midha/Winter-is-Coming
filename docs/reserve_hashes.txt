@@ -1,0 +1,9 @@
+# Sealed reserve scenario specs (spec-only, never run through any method)
+# tree sha256 (over the lines below, LF-joined): 92040605d7ed2707d57c97b78ee30c9cfab3eb9b6f9a36c59d5436a7e817e6e7
+# files: 6
+5ef7c72b5e433294dbe39c590a702974c051ba89d812ca911b97df6ec86bf29c  scenarios/reserve/S23.json
+a697ccfdc176879986307c29f8207317bd0fb46ac03e84bed5e779a5d760c4ff  scenarios/reserve/S24.json
+a63ef7ae878b2c528f2e2a81a91e8c3de84b1775cc4a423cb0c8ce5503e87d7f  scenarios/reserve/S25.json
+c8753ed2d4c32b3b4cf083260d83b449e62a59dd7df1a4636d61c99d35daa5c6  scenarios/reserve/S26.json
+5a6aca8de05820ed94cbdef55a38aa77bc9fb614499174ee009708d85018cbf9  scenarios/reserve/S27.json
+c4af125d7c43fb31ffd15744ddee2173bc408992889630d31874d04cfb0a4b38  scenarios/reserve/S28.json

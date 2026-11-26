@@ -20,7 +20,12 @@
    "mechanism": "resource_exhaustion"
   }
  ],
- "distinguishing_evidence": [],
+ "distinguishing_evidence": [
+  "what the telemetry shows: payments stops reporting abruptly. Its last log line L:payments:30 (+15.2s, INFO 'settlement batch flushed') is routine, there is no fatal or error line before it, its last metric is M:payments:pool_size:124 (+17.5s) and its last memory sample M:payments:mem_mb:122 = 60 MB equals the baseline ~60 MB",
+  "callers then cannot reach payments at all (L:orders:44 'retrying call to payments: could not connect to payments within 1500ms'): the process is gone, which rules out latency_injection, error_injection and bad_config_value (all need a running payments)",
+  "why it stays ambiguous: a process that dies silently (process_crash) and a process whose memory grows to the memory limit within one 5 s metric interval and is killed without a chance to log (resource_exhaustion) leave identical telemetry here: no fatal log, normal memory at the last sample, then silence",
+  "what would separate them (not collected): the process exit reason (OOM kill vs exit code), a kernel or container OOM event, or memory sampled every second in the last seconds before the process disappeared"
+ ],
  "expected_evidence": [
   "payments telemetry stops abruptly with no final log line and normal memory at the last sample"
  ],

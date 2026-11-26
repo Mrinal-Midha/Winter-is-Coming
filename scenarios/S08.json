@@ -15,9 +15,15 @@
    "mechanism": "bad_config_value"
   }
  ],
- "distinguishing_evidence": [],
+ "distinguishing_evidence": [
+  "L:orders:41 (+20.8s) 'retrying call to inventory: timeout calling inventory after 21ms': orders now gives up on its dependency calls after a few milliseconds, before a healthy call can even complete (the next entry shows one), which points at orders' own timeout setting",
+  "in the same request the downstream span S:4541ae23997d (inventory reserve) completes ok in 22 ms while S:4aad63f8313f (orders) ends with status timeout: the dependency is healthy and orders stops waiting too early, so the fault is orders' configuration, not its dependency",
+  "M:orders:error_rate:145 rises to 0.33 while M:orders:p95_latency_ms:146 is only 174 ms; the failing spans S:4aad63f8313f and S:0a782307ba34 are timeouts of 91 and 174 ms (longest 192 ms, i.e. a few short attempts plus retry backoff): orders is not slow itself (latency_injection would make it slower than its normal response, not give up early) and its failures are timeouts at a short fixed limit, not random generic 500s (error_injection)",
+  "M:orders:cpu_pct:147 is 0.9% (baseline 0.9%); M:orders:mem_mb:148 is 60 MB (baseline 60 MB) at that same tick: no resource saturation, so not resource_exhaustion",
+  "M:orders:mem_mb:365 is reported at +57.5s, the end of the window, and S:b619c8ab2219 (+59.6s) still completes ok: orders keeps running and reporting, so not process_crash"
+ ],
  "expected_evidence": [
-  "orders times out calling inventory and payments after ~40 ms",
+  "orders times out calling inventory and payments after ~12-30 ms",
   "inventory and payments spans complete ok in their normal time",
   "gateway errors follow"
  ],
@@ -28,7 +34,7 @@
  },
  "params": {
   "key": "call_timeout_ms",
-  "value": 40
+  "value": 12
  },
  "run": {
   "seed": 7

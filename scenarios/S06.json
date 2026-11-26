@@ -16,7 +16,11 @@
    "mechanism": "process_crash"
   }
  ],
- "distinguishing_evidence": [],
+ "distinguishing_evidence": [
+  "L:payments:43 (+20.5s) 'fatal error in request worker, process exiting' is the last log line of payments; its last memory sample M:payments:mem_mb:122 = 60 MB matches the baseline ~60 MB: the process died after a fatal error it reported itself, not from memory growth, so process_crash, not resource_exhaustion",
+  "after +20.5s payments emits nothing: no spans (0 start later) and its last metric is M:payments:pool_size:124 at +17.5s: the service is gone, not slow (latency_injection) and not answering with errors (error_injection)",
+  "L:orders:44 'retrying call to payments: could not connect to payments within 1500ms': callers can no longer reach payments at all, which a changed setting inside a running payments would not cause, so not bad_config_value"
+ ],
  "expected_evidence": [
   "payments logs a fatal error and then all payments telemetry stops",
   "payments memory is flat up to the end",

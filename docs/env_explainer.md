@@ -80,9 +80,9 @@ The scenario file (ground truth) stays in `scenarios/`. A benchmark run is gener
 |---|---|---|
 | latency_injection | Every request of the service waits an extra `delay_ms` before doing its work (optionally growing slowly over `ramp_s`). | Its own spans and p95 get slow while its downstream calls stay fast. CPU, memory and pool stay flat. It does not fail by itself; callers may time out. |
 | error_injection | A share `rate` of the service's requests throw an exception and go through the normal "unhandled error" 500 path. | error_rate jumps, failing spans are short (a few ms) with status error, latency stays normal. The log line is the same generic one that natural errors produce. |
-| bad_config_value | One live setting changes: payments' db timeout to 8 ms, orders' call timeout to 40 ms, or db's statement timeout to 9 ms. | The service gives up after a short fixed time: failures are `timeout` spans clustered at that duration and logs "timeout calling X after N ms", while the dependency's own span for the same request completes ok. No resource saturates. |
+| bad_config_value | One live setting changes: payments' db timeout to 8 ms, orders' call timeout to 12 ms, or db's statement timeout to 9 ms. | The service gives up after a short fixed time: failures are `timeout` spans clustered at that duration and logs "timeout calling X after N ms", while the dependency's own span for the same request completes ok. No resource saturates. |
 | resource_exhaustion | `connection_leak`: a pooled connection is borrowed every few seconds and never returned. `cpu`: busy worker threads eat the CPU, ramping up. `memory`: the process allocates memory until the memory limit kills it. | The resource metric moves FIRST: pool_in_use climbs to pool_size, or cpu_pct climbs to saturation, while latency is still normal; only afterwards do latency and errors start (waits for a connection, slow handling). |
-| process_crash | The process exits. "logged": it hits a fatal error, logs it (CRITICAL) and exits. "silent": it just disappears (as with a kill signal). | All of its telemetry stops; callers log "connection refused". Memory was normal at the last sample. |
+| process_crash | The process exits. "logged": it hits a fatal error, logs it (CRITICAL) and exits. "silent": it just disappears (as with a kill signal). | All of its telemetry stops; callers log "could not connect to X within N ms" (on Windows a dead local port answers slowly, so this shows up as a connect timeout; elsewhere it would be "connection refused"). Memory was normal at the last sample. |
 
 How each one is told apart from the other four (what the scenario author records in `distinguishing_evidence`):
 
@@ -112,7 +112,8 @@ Other propagation shapes in the benchmark:
 
 - From the leaf (db): payments and inventory both retry and time out, so both look sick (fan-in, patterns P1/P5).
 - Retry storm (P6): db fails a share of statements; every layer retries, so db's request_rate rises above its
-  baseline although users send the same load.
+  baseline although users send the same load (clearly at 40% failures in S14, barely at 25% in S13, where the
+  retries mostly just hide the failures from users).
 - Slow degradation (P7): latency or CPU creeps up over a minute without errors.
 - Missing telemetry (P8 and S10): the root service's telemetry shipper is down for the whole window (its records are
   left out). Callers clearly suffer, but what happened inside the root service cannot be seen: the honest answer
@@ -136,7 +137,7 @@ See `docs/scenario_catalog.md` for every scenario, its class and the reason.
 - *Can a method cheat by spotting the fault controller?* The control endpoint is never logged, no record mentions
   faults, scenario ids or mechanism names (a test checks this), and the error message of an injected failure is
   the same one natural failures produce.
-- *Why only 1.5 requests/s and a 60-70 s window?* So the full telemetry of one incident (about 180-220 KB) fits the
+- *Why only 1.5 requests/s and a 60-70 s window?* So the full telemetry of one incident (107-274 KB, at most ~70k tokens) fits the
   prompt budget of baseline B without truncation, and the committed benchmark stays small.
 - *Why 5 s metrics?* That is a common scrape interval. It is also why a very fast memory blow-up cannot be told
   apart from a silent crash, which we label honestly as ambiguous.

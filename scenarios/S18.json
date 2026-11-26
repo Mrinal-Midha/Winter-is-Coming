@@ -11,7 +11,10 @@
  "diagnosability": "insufficient",
  "reviewed_by": null,
  "consistent_set": [],
- "distinguishing_evidence": [],
+ "distinguishing_evidence": [
+  "payments logs, metrics and spans for the whole window: none are present, so its own latency, error_rate, cpu_pct, mem_mb, pool usage and span statuses cannot be seen",
+  "what remains: callers complain about payments (L:orders:64 'retrying call to payments: payments returned 503'), which points at payments but cannot tell whether it was slow, failing, out of a resource, misconfigured or down"
+ ],
  "expected_evidence": [
   "payments telemetry is absent; orders failures point at payments but the cause cannot be observed"
  ],
