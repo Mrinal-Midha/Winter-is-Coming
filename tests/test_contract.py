@@ -1525,3 +1525,11 @@ def main(argv: list[str]) -> int:
 
 if __name__ == "__main__":
     sys.exit(main(sys.argv[1:]))
+
+
+def test_results_reading_rule_is_dated_and_referenced():
+    rule = (REPO / "docs" / "RESULTS_READING_RULE.md").read_text(encoding="utf-8")
+    assert re.search(r"Fixed on \d{4}-\d{2}-\d{2}", rule), "the reading rule must be dated"
+    for needle in ("McNemar", "superiority was not established on this small benchmark", "(only-C − only-B) / n"):
+        assert needle in rule, needle
+    assert "docs/RESULTS_READING_RULE.md" in (REPO / "docs" / "CONVENTIONS.md").read_text(encoding="utf-8")

@@ -272,3 +272,21 @@ Docs and tests only. Nothing under pipeline/, eval/ or env/ changed. env/.env.ex
       - reserve runs are caught in both `runs/` and `benchmark/`.
     - **Forecast for env (read-only check of wt-env):** env's generated reserve files S23–S28 currently fail. They lack `"reserve": true` and `"eids_pending": true`, and have empty `distinguishing_evidence`. `env/scenario_specs.py` `to_doc()` needs to set both fields for RESERVE specs and write prose distinguishing evidence.
     - **Open, activation step:** once a reserve scenario is run (as the lifecycle rule requires), it has telemetry and real eids. That conflicts with `eids_pending: true` and the no-telemetry check. Activation therefore needs a defined transition, e.g. set `eids_pending: false`, cite eids, allow exactly one benchmark run, and record it in DECISIONS. The validator should accept that state for reserve files. This was not defined here because the request specified only the spec-only state.
+
+## 2026-11-27: results reading rule (integrator, on main)
+
+69. **`docs/RESULTS_READING_RULE.md` added, dated 2026-11-27, before any final result exists.** CONVENTIONS has a one-line pointer to it (above the acceptance-checks bullet).
+    - **Headline:** exact component + mechanism match on the diagnosable test scenarios, for B and C. Each is given as k/n with the paired table (both right / both wrong / only-B / only-C), an exact two-sided McNemar p on the discordant counts, and the paired difference (only-C − only-B)/n.
+    - **Secondary, kept separate:** invented or non-resolving citations; correct abstention on insufficient and ambiguous scenarios (raw counts, exploratory); cost, latency and calls (end-to-end and incremental).
+    - **Wording:**
+      - no established difference → "superiority was not established on this small benchmark", never "equivalent";
+      - B beating C is disclosed;
+      - secondary gains are observed results, not proven superiority;
+      - overlapping independent intervals are never a decision rule;
+      - no tuning after looking at test results, and one final run after the freeze.
+    - **Reason:** with about 8 diagnosable test scenarios, an unpaired comparison or eyeballed intervals would let almost any outcome be spun. Fixing the reading rule before results exist removes that freedom.
+    - **Added beyond the request:**
+      - The rule restates that failures count as wrong and stay in n (SCORING_SPEC §3).
+      - It gives the exact McNemar formula, including p = 1 when there are no discordant pairs.
+      - It says its SHA-256 belongs in eval/manifest.json at the freeze, next to SCORING_SPEC.md. The eval chat owns the manifest and should add it.
+      - A guard test, `test_results_reading_rule_is_dated_and_referenced`, checks that the file is dated, contains the McNemar rule and the required wording, and is referenced from CONVENTIONS.
