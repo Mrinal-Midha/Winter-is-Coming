@@ -18,3 +18,7 @@ venv/
 
 # Pipeline runtime state (response cache, investigations, decision log)
 .pipeline/
+
+# Append-only audit logs of the evaluation harness are tracked (exceptions to *.log above)
+!results/attempts.log
+!eval/final_runs.log
