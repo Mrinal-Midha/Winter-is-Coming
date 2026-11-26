@@ -16,6 +16,7 @@ validate_diagnosis, build_eid_index, diagnosis_eid_violations, consistent_pairs,
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import sys
@@ -70,6 +71,15 @@ EID_RE = re.compile(
     r"|M:(?P<m_svc>[a-z][a-z0-9_-]*):(?P<m_name>[a-z0-9_]+):(?P<m_n>[1-9]\d*)"
     r"|S:(?P<s_id>[A-Za-z0-9_.-]+))$"
 )
+# eids cited inline in free text (distinguishing_evidence, docs).
+EID_IN_TEXT_RE = re.compile(
+    r"(?<![A-Za-z0-9_:])(?:L:[a-z][a-z0-9_-]*:[1-9]\d*|M:[a-z][a-z0-9_-]*:[a-z0-9_]+:[1-9]\d*"
+    r"|S:[A-Za-z0-9_.-]*[A-Za-z0-9_])(?![A-Za-z0-9_])"
+)
+
+
+def eids_in_text(text: str) -> list[str]:
+    return EID_IN_TEXT_RE.findall(text)
 
 SCENARIO_FIELDS = {
     "scenario_id": str, "split": str, "pattern": str, "initiating_component": str, "mechanism": str,
@@ -257,6 +267,9 @@ def validate_scenario(sc: dict, where: str = "scenario") -> list[str]:
         e.append(f"{where}: distinguishing_evidence must be a list of strings")
     elif sc["diagnosability"] in ("diagnosable", "ambiguous") and not sc["distinguishing_evidence"]:
         e.append(f"{where}: distinguishing_evidence must be non-empty for {sc['diagnosability']} scenarios")
+    elif sc["diagnosability"] == "diagnosable" and not any(eids_in_text(x) for x in sc["distinguishing_evidence"]):
+        e.append(f"{where}: diagnosable needs distinguishing_evidence that cites eids inline "
+                 f"(the pattern separating its mechanism from the other four); otherwise label it ambiguous")
     if not sc["expected_evidence"] or not _str_list(sc["expected_evidence"]):
         e.append(f"{where}: expected_evidence must be a non-empty list of strings")
     for k in ("warmup_s", "inject_at_s", "duration_s"):
@@ -313,7 +326,8 @@ def validate_diagnosis(d: dict, where: str = "diagnosis") -> list[str]:
     comp, mech = d["root_cause_component"], d["mechanism"]
     if d["abstain"] is False:
         if comp not in SERVICES: e.append(f"{where}: abstain=false needs root_cause_component in docs/topology.json, got {comp!r}")
-        if mech not in MECHANISMS: e.append(f"{where}: abstain=false needs mechanism in the enum, got {mech!r}")
+        # null mechanism is allowed (method R has none); it never counts as an exact match.
+        if mech is not None and mech not in MECHANISMS: e.append(f"{where}: abstain=false needs mechanism in the enum or null, got {mech!r}")
     else:
         if comp is not None and comp not in SERVICES: e.append(f"{where}: root_cause_component must be null or a known service")
         if mech is not None and mech not in MECHANISMS: e.append(f"{where}: mechanism must be null or in the enum")
@@ -889,6 +903,182 @@ def test_fixture_missing_has_no_payments_telemetry():
     sc = _load(REPO / "fixtures/fixture_missing/scenario.json")
     assert sc["diagnosability"] == "insufficient" and sc["pattern"] == "P8"
     assert sc["consistent_set"] == [] and sc["distinguishing_evidence"]
+
+
+def test_fixture_cascade_pool_saturates_after_latency_onset():
+    """CONVENTIONS: saturation rising only AFTER latency onset supports latency_injection."""
+    metrics = read_jsonl(REPO / "fixtures/fixture_cascade/telemetry/metrics.jsonl")
+    series = lambda name: [(r["ts"], r["value"]) for r in metrics if r["service"] == "payments" and r["name"] == name]
+    lat, pool = series("p95_latency_ms"), series("pool_in_use")
+    lat_onset = next(ts for ts, v in lat if v > 2 * lat[0][1])
+    pool_onset = next(ts for ts, v in pool if v > pool[0][1])
+    assert pool_onset > lat_onset, (lat_onset, pool_onset)
+
+
+def test_null_mechanism_is_valid_for_method_r():
+    d = _diag(mechanism=None, hypotheses=[], confidence=0.0)
+    assert validate_diagnosis(d) == []
+
+
+# ---------------------------------------------------------------- tests: diagnosable needs distinguishing eids
+
+def _diagnosable_cases() -> list[tuple[Path, list[Path]]]:
+    """(scenario file, telemetry runs whose eids it must resolve in). Fixtures use their own
+    telemetry; benchmark scenarios use every benchmark/<scenario_id>-<seed> run."""
+    out = []
+    for f in SCENARIOS:
+        sc = _load(f)
+        if sc.get("diagnosability") != "diagnosable":
+            continue
+        if f.name == "scenario.json" and f.parent in FIXTURES:
+            runs = [f.parent]
+        else:
+            runs = [r for r in BENCH_RUNS if (m := RUN_ID_RE.match(r.name)) and m["scenario_id"] == sc.get("scenario_id")]
+        out.append((f, runs))
+    return out
+
+
+@pytest.mark.parametrize("path,runs", _diagnosable_cases(), ids=lambda x: _rel(x) if isinstance(x, Path) else "")
+def test_diagnosable_distinguishing_evidence_resolves(path, runs):
+    sc = _load(path)
+    cited = [x for entry in sc.get("distinguishing_evidence", []) for x in eids_in_text(entry)]
+    assert cited, f"{_rel(path)}: diagnosable needs distinguishing_evidence citing eids"
+    if not runs:
+        pytest.skip(f"{_rel(path)}: no benchmark run yet to resolve eids against")
+    for run in runs:
+        index = build_eid_index(run)
+        missing = [x for x in cited if x not in index]
+        assert not missing, f"{_rel(path)}: eids not in {_rel(run)}: {missing}"
+
+
+def test_diagnosable_without_eids_is_rejected():
+    sc = {"scenario_id": "S70", "split": "dev", "pattern": "P2", "initiating_component": "payments",
+          "mechanism": "latency_injection", "affected_services": ["orders"], "diagnosability": "diagnosable",
+          "reviewed_by": None, "consistent_set": [{"component": "payments", "mechanism": "latency_injection"}],
+          "distinguishing_evidence": ["payments gets slow first"], "expected_evidence": ["x"],
+          "timing": {"warmup_s": 1, "inject_at_s": 1, "duration_s": 1}, "params": {}}
+    assert "cites eids inline" in "\n".join(validate_scenario(sc))
+    sc["distinguishing_evidence"] = ["M:payments:p95_latency_ms:26 rises before M:payments:pool_in_use:37: latency first"]
+    assert validate_scenario(sc) == []
+
+
+def test_eids_in_text_extraction():
+    text = "M:payments:p95_latency_ms:26 jumps (3 of M:payments:pool_size:10); S:s17 and L:payments:8, at 10:00:30."
+    assert eids_in_text(text) == ["M:payments:p95_latency_ms:26", "M:payments:pool_size:10", "S:s17", "L:payments:8"]
+
+
+def test_contract_example_eids_resolve_against_fixture_cascade():
+    contract = (REPO / "docs" / "CONTRACT.md").read_text(encoding="utf-8")
+    cited = sorted(set(eids_in_text(contract)))
+    assert cited, "CONTRACT examples cite no eids"
+    index = build_eid_index(REPO / "fixtures" / "fixture_cascade")
+    assert [x for x in cited if x not in index] == []
+
+
+# ---------------------------------------------------------------- tests: stored prompt audit (CONTRACT 2.7)
+
+PROMPT_LOG = REPO / "results" / "prompt_log"
+PROMPT_RECORD_KEYS = {"incident_id", "method", "call_index", "sha256", "text"}
+# root_cause is NOT listed: the output schema shown to models contains root_cause_component.
+PROMPT_FORBIDDEN_LITERALS = ["scenario.json", "scenarios/", "scenarios\\", "scenario_id", "initiating_component",
+                             "diagnosability", "consistent_set", "distinguishing_evidence", "expected_evidence",
+                             "reviewed_by", "evidence_sufficiency"]
+MIN_COPIED_TEXT = 20  # shorter scenario strings are too generic to attribute to copying
+
+
+def prompt_forbidden(scenarios: list[dict], run_names: set[str]) -> tuple[set[str], set[str]]:
+    """(whole-token ids, case-insensitive substrings) that must never appear in a stored prompt."""
+    tokens = {s["scenario_id"] for s in scenarios if isinstance(s.get("scenario_id"), str)} | set(run_names)
+    subs = {x.lower() for x in PROMPT_FORBIDDEN_LITERALS}
+    for s in scenarios:
+        for key in ("distinguishing_evidence", "expected_evidence"):
+            subs |= {x.lower() for x in s.get(key, []) if isinstance(x, str) and len(x) >= MIN_COPIED_TEXT}
+        cs = s.get("consistent_set") or []
+        if cs:
+            for sep in ((",", ":"), (", ", ": ")):
+                subs.add(json.dumps(cs, separators=sep).lower())
+                subs |= {json.dumps(p, separators=sep).lower() for p in cs}
+    return tokens, subs
+
+
+def prompt_leakage_errors(prompt_dir: Path, scenarios: list[dict], run_names: set[str]) -> list[str]:
+    tokens, subs = prompt_forbidden(scenarios, run_names)
+    token_res = [(t, re.compile(rf"(?<![A-Za-z0-9]){re.escape(t)}(?![A-Za-z0-9])")) for t in sorted(tokens) if t]
+    errors = []
+    for f in sorted(p for p in Path(prompt_dir).rglob("*") if p.is_file()):
+        where = f.relative_to(prompt_dir).as_posix()
+        for t, rx in token_res:  # folder and file names must be opaque too
+            if rx.search(where):
+                errors.append(f"{where}: path contains {t!r}")
+        if f.suffix != ".json":
+            errors.append(f"{where}: prompt records must be .json files (CONTRACT 2.7)")
+            continue
+        try:
+            rec = _load(f)
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            errors.append(f"{where}: not valid JSON"); continue
+        if not isinstance(rec, dict) or set(rec) != PROMPT_RECORD_KEYS or not isinstance(rec.get("text"), str):
+            errors.append(f"{where}: record must have exactly {sorted(PROMPT_RECORD_KEYS)} with text a string"); continue
+        if hashlib.sha256(rec["text"].encode("utf-8")).hexdigest() != rec["sha256"]:
+            errors.append(f"{where}: sha256 does not match text")
+        blob = "\n".join(str(rec[k]) for k in ("incident_id", "method", "text"))  # raw text, not JSON-escaped
+        low = blob.lower()
+        for t, rx in token_res:
+            if rx.search(blob):
+                errors.append(f"{where}: contains id {t!r}")
+        for s in sorted(subs):
+            if s in low:
+                errors.append(f"{where}: contains forbidden text {s[:60]!r}")
+    return errors
+
+
+def _all_run_names() -> set[str]:
+    return {p.name for p in FIXTURES + GEN_RUNS}
+
+
+def test_stored_prompts_do_not_leak():
+    if not PROMPT_LOG.is_dir() or not any(p.is_file() for p in PROMPT_LOG.rglob("*")):
+        pytest.skip("results/prompt_log/ has no stored prompts yet")
+    errs = prompt_leakage_errors(PROMPT_LOG, [_load(f) for f in SCENARIOS], _all_run_names())
+    assert not errs, "\n".join(errs[:50])
+
+
+def _prompt_record(text, incident="inc-3f9a", method="C", call=0):
+    return {"incident_id": incident, "method": method, "call_index": call,
+            "sha256": hashlib.sha256(text.encode("utf-8")).hexdigest(), "text": text}
+
+
+def test_prompt_audit_allows_schema_enum_and_catches_leaks(tmp_path):
+    log = tmp_path / "prompt_log"
+    sc = _load(REPO / "fixtures/fixture_cascade/scenario.json")
+    runs = {"fixture_cascade", "S01-7"}
+    ok_text = ('Diagnose incident inc-3f9a. Telemetry lines: {"service":"payments","name":"p95_latency_ms"}. '
+               'mechanism must be one of process_crash, latency_injection, error_injection, bad_config_value, '
+               'resource_exhaustion. Output root_cause_component and hypotheses [{"component":...,"mechanism":...}].')
+    (log / "inc-3f9a").mkdir(parents=True)
+    (log / "inc-3f9a" / "C-0.json").write_text(json.dumps(_prompt_record(ok_text)), encoding="utf-8")
+    assert prompt_leakage_errors(log, [sc], runs) == []
+
+    bad = {
+        "C-1.json": _prompt_record("incident FX01 from /tmp/fixture_cascade/telemetry"),
+        "C-2.json": _prompt_record("read runs/S01-7/telemetry/logs.jsonl and scenarios/S01.json"),
+        "C-3.json": _prompt_record("hint: " + sc["distinguishing_evidence"][0]),
+        "C-4.json": _prompt_record("candidates " + json.dumps(sc["consistent_set"])),
+        "C-5.json": _prompt_record("diagnosability: diagnosable"),
+        "C-6.json": {**_prompt_record("fine"), "sha256": "0" * 64},
+    }
+    for name, rec in bad.items():
+        (log / "inc-3f9a" / name).write_text(json.dumps(rec), encoding="utf-8")
+    (log / "inc-3f9a" / "notes.txt").write_text("x", encoding="utf-8")
+    (log / "S01-7").mkdir()
+    (log / "S01-7" / "B-0.json").write_text(json.dumps(_prompt_record("ok", incident="inc-1")), encoding="utf-8")
+    msgs = "\n".join(prompt_leakage_errors(log, [sc], runs))
+    for needle in ("C-1.json: contains id 'FX01'", "C-1.json: contains id 'fixture_cascade'",
+                   "C-2.json: contains id 'S01-7'", "C-2.json: contains forbidden text 'scenarios/'",
+                   "C-3.json: contains forbidden text", "C-4.json: contains forbidden text",
+                   "C-5.json: contains forbidden text 'diagnosability'", "C-6.json: sha256 does not match",
+                   "notes.txt: prompt records must be .json", "S01-7/B-0.json: path contains 'S01-7'"):
+        assert needle in msgs, needle
 
 
 # ---------------------------------------------------------------- CLI
