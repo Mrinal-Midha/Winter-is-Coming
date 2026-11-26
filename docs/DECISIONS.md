@@ -371,3 +371,18 @@ E17. **Freeze.** eval/manifest.json gets `results_reading_rule_sha256`. `python 
 75. **Regenerated before hashing** (allowed: no method had run and nothing was hashed yet): S07-7 (a wall-clock jump during the run cut metrics short; the runner now records `clock_drift_s` and per-service metric tick counts and warns), S08 (40 ms call timeout almost never fired; now 12 ms), S13/S14 (P6 error rates 15%/30% gave no visible retry amplification; now 25%/40%), S03 (changed from db error_injection to db process_crash so db error_injection is only used by the held-out P6 scenarios).
 76. **Reserve S23-S28** stay spec-only as decided (#68): `"reserve": true`, `"eids_pending": true`, prose evidence, no runs/benchmark folders.
 77. **Hashes.** docs/dataset_hashes.txt lists the SHA-256 of every scenarios/*.json and benchmark/*/telemetry/*.jsonl plus a tree hash; docs/reserve_hashes.txt does the same for scenarios/reserve/*.json. `python -m env.hash_dataset --check` verifies them. Benchmark runs are never regenerated after hashing.
+
+## 2026-11-27: token-aware call spacing and the rate-limiter re-attempt rule (eval chat, approved by the user)
+
+E18. **Token-aware call spacing (harness only; approved 2026-11-27).**
+    - **Why:** in the first dev run, B on S02 failed with HTTP 429. The cause was the free tier's input-token limit of 250,000 tokens per minute for gemini-3.5-flash-lite; B prompts are 61k to 149k real tokens. The pipeline's request spacing (4.5 s) does not limit tokens.
+    - **What:** `eval/token_spacing.py`. `TokenSpacedGeminiClient` is the pipeline's `GeminiClient`, with its `CallSpacer` wrapped by a rolling input-token budget. `make_client` returns it for A, B and C (C0 is C's first call, so it is covered too). The probe uses it as well.
+    - **Budget:** 150,000 estimated input tokens per 65 s window (60% of the limit). The ledger is shared machine-wide in `PIPELINE_RATE_STATE_DIR`.
+    - **Estimate:** payload characters / 2.0. The measured ratio on the dev run was 2.25 to 3.6 characters per real token, so the estimate is conservative. Two ~100k-token B prompts can never share a window.
+    - **Accounting:** every HTTP attempt is charged, retries included; cache hits are not. The wait is part of `spacing_wait_s`, which is excluded from latency and reported separately.
+    - **Configuration:** `EVAL_INPUT_TOKENS_PER_MIN`, `EVAL_TOKEN_WINDOW_S` and `EVAL_TOKEN_EST_CHARS_PER_TOKEN` are recorded in every result's config.
+    - **Unchanged:** pipeline/, prompts, ranking weights and thresholds. The client label stays "gemini".
+E19. **Rule: rate-limiter API failures before the freeze.** An API failure caused by our own rate limiter before the freeze is re-attempted once after the fix. Any API failure in the final run counts as wrong and stays in n (SCORING_SPEC section 3; RESULTS_READING_RULE section 1).
+    - The original result file is kept byte for byte under `results/superseded/`. The report builder does not read that folder.
+    - The original attempt stays in `results/attempts.log`, which is append-only.
+    - **Applied once:** S02 / B, dev split. The original was HTTP 429 with retries exhausted at 2026-11-26T20:52:36Z. The re-attempt at 2026-11-26T21:12:16Z was ok, with one HTTP 503 retry recovered.
