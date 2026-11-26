@@ -118,8 +118,14 @@ def git_commit() -> str:
     return git("rev-parse", "HEAD") or "unknown"
 
 
+APPEND_ONLY_LOGS = ("results/attempts.log", "eval/final_runs.log")
+
+
 def git_dirty() -> bool:
-    return bool(git("status", "--porcelain", "--untracked-files=no"))
+    """True if tracked files have uncommitted changes, ignoring the append-only audit logs (they change on
+    every run by design)."""
+    lines = git("status", "--porcelain", "--untracked-files=no").splitlines()
+    return any(line[3:].strip() not in APPEND_ONLY_LOGS for line in lines if line.strip())
 
 
 def now_iso() -> str:
