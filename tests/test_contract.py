@@ -1533,3 +1533,23 @@ def test_results_reading_rule_is_dated_and_referenced():
     for needle in ("McNemar", "superiority was not established on this small benchmark", "(only-C − only-B) / n"):
         assert needle in rule, needle
     assert "docs/RESULTS_READING_RULE.md" in (REPO / "docs" / "CONVENTIONS.md").read_text(encoding="utf-8")
+
+
+# SHA-256 of the reading rule as fixed in ae02818 (sections 1-8). Later additions are appended as dated sections.
+RULE_SECTIONS_1_8_SHA256 = "3770f4e90a15b81fa885c4e298866f62a563a65f97e3a5bdb04149dc57965d7d"
+
+
+def test_results_reading_rule_original_text_unchanged_and_addendum_present():
+    raw = (REPO / "docs" / "RESULTS_READING_RULE.md").read_bytes()
+    marker = b"\n## 9. Addendum"
+    assert marker in raw, "the 2026-11-27 addendum (section 9) is missing"
+    prefix = raw[: raw.index(marker)]
+    assert hashlib.sha256(prefix).hexdigest() == RULE_SECTIONS_1_8_SHA256, \
+        "sections 1-8 of the reading rule changed; they are fixed (ae02818) and may only be extended by dated sections"
+    addendum = raw[raw.index(marker):].decode("utf-8")
+    assert "2026-11-27" in addendum and "pre-freeze" in addendum
+    for needle in ("B+", "headline comparison remains B vs C", "equal prominence", "strongest baseline",
+                   "original denominator", "audited denominator", "before the test audit pack is opened",
+                   "A valid but difficult scenario stays", "never from method outputs",
+                   "never adjusted to preserve significance", "only scenario ids and defect categories".capitalize()):
+        assert needle in addendum, needle
