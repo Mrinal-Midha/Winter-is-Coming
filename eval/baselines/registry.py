@@ -93,6 +93,29 @@ def method_c(inc_dir: Path, incident_id: str, ctx: MethodContext) -> MethodOutco
     return MethodOutcome(diag, status, failure=failure, usage=usage, truncation=trunc, extra=extra)
 
 
+C0_IGNORED_KEYS = ("alternatives_audit",)   # top-level keys a C output may carry that are not part of CONTRACT 2.4
+
+
+def strip_c0_ignored_keys(text, extra: dict):
+    """Drop C0_IGNORED_KEYS from the top level of C's raw first output before it is parsed into C0's diagnosis
+    (DECISIONS E23). A no-op when none is present: the original text is returned unchanged, so every existing
+    C0 result is unaffected. Only those keys are dropped; any other unexpected key still fails the schema check.
+    raw_texts keep the original, unmodified response; extra["dropped_keys"] records what was removed."""
+    if not isinstance(text, str):
+        return text
+    try:
+        out = json.loads(text)
+    except json.JSONDecodeError:
+        return text                                  # unparsable: to_diagnosis reports it as before
+    if not isinstance(out, dict):
+        return text
+    dropped = [k for k in C0_IGNORED_KEYS if k in out]
+    if not dropped:
+        return text                                  # no-op
+    extra["dropped_keys"] = dropped
+    return json.dumps({k: v for k, v in out.items() if k not in dropped}, ensure_ascii=False)
+
+
 def derive_c0(c_out: MethodOutcome, incident_id: str, ctx: MethodContext) -> MethodOutcome:
     """C0 = C's FIRST raw model output (llm_calls[0].response_text) parsed into the diagnosis schema, with no
     verifier, no repair and no abstention gates. It is NOT a separate model call: C and C0 come from the same
@@ -119,7 +142,7 @@ def derive_c0(c_out: MethodOutcome, incident_id: str, ctx: MethodContext) -> Met
              "cache_hits": int(bool(first.get("cached"))), "spacing_wait_s": first.get("spacing_wait_s", 0.0) or 0.0,
              "cost_usd": ctx.cfg.cost(i, o)}
     text = first.get("response_text")
-    diag, problem = to_diagnosis(text, incident_id, usage)
+    diag, problem = to_diagnosis(strip_c0_ignored_keys(text, extra), incident_id, usage)
     if diag is None:
         return MethodOutcome(None, "invalid_output", failure={"kind": "invalid_json", "message": problem},
                              usage=usage, truncation=trunc, raw_texts=[text or ""], extra=extra)

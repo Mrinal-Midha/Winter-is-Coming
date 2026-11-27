@@ -10,7 +10,7 @@ results; they **skip until the benchmark exists** (status on 2026-11-27: no scen
 
 File prefixes: `contract` = tests/test_contract.py, `rules` = tests/test_scoring_rules.py,
 `pipeline` = tests/test_pipeline.py, `harness` = tests/test_eval_harness.py,
-`scorer` = tests/test_eval_scorer.py, `veffect` = tests/test_eval_verifier_effect.py, `paired` = tests/test_eval_paired.py, `nontrunc` = tests/test_eval_no_truncation.py, `bplus` = tests/test_eval_bplus.py, `sec9` = tests/test_eval_section9.py,
+`scorer` = tests/test_eval_scorer.py, `veffect` = tests/test_eval_verifier_effect.py, `paired` = tests/test_eval_paired.py, `nontrunc` = tests/test_eval_no_truncation.py, `bplus` = tests/test_eval_bplus.py, `sec9` = tests/test_eval_section9.py, `c0keys` = tests/test_eval_c0_ignored_keys.py,
 `acc1`-`acc4` = tests/acceptance/test_check1_localization.py ... test_check4_fair_reproducible.py.
 
 ## 1. Wrong origin service
@@ -145,3 +145,12 @@ tests check that derivation and the paired analysis built on it.
 | exclusions apply equally to every method | sec9 `test_exclusions_apply_equally_to_every_method` |
 | power note: smallest split that reaches p < 0.05 per denominator, matching the 9.4 example | sec9 `test_power_note_numbers_match_rule_9_4`, `test_summary_shows_both_denominators_in_the_headline_table_and_the_power_note` |
 | the freeze records the whole rule doc (sections 1-8 and section 9) and the exclusion list; --final refuses if either changes | sec9 `test_manifest_records_the_whole_rule_doc_and_the_exclusion_list`; acc4 `test_final_refuses_when_any_frozen_file_differs` |
+
+## 11. C0 ignores `alternatives_audit` (DECISIONS E23)
+
+| Covers | Test |
+|---|---|
+| a C first output carrying the top-level key `alternatives_audit` still gives a valid C0; the key is dropped and recorded, and the raw output is kept as returned | c0keys `test_key_present_c0_drops_it_and_stays_valid` |
+| only that key is dropped; any other unexpected key still fails the schema check | c0keys `test_only_the_listed_key_is_dropped_other_unexpected_keys_still_fail` |
+| a no-op when the key is absent (also for unparsable, non-object and nested cases); no record field is added | c0keys `test_no_op_when_the_key_is_absent`, `test_record_has_no_dropped_keys_field_when_nothing_was_dropped` |
+| every stored real C0 result is reproduced unchanged from its C record | c0keys `test_every_stored_real_c0_result_is_reproduced_unchanged` |

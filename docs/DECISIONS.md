@@ -437,3 +437,11 @@ E22. **docs/RESULTS_READING_RULE.md section 9 is implemented in eval/report.py.*
     - **Power note (9.4):** for each denominator, the smallest split of discordant pairs that can reach p < 0.05, plus the fixed statement that the exclusion criteria are never adjusted to preserve significance.
     - **Freeze:** the manifest records the SHA-256 of the WHOLE rule doc (3709522c..., sections 1-9) and of `eval/exclusions.json`. `python -m eval.freeze` refuses without the exclusion list, and `--final` refuses if either file changes.
     - **Scope:** no method, prompt, ranking, threshold or pipeline code changed, and there were no model calls.
+
+## 2026-11-27: C0 ignores a top-level `alternatives_audit` key (eval chat, harness only)
+
+E23. **`derive_c0` drops the top-level key `alternatives_audit` from C's raw first output before parsing it into C0's diagnosis.** Without this, a future C output carrying that key would make every C0 invalid, because CONTRACT 2.4's key set is exact.
+    - **Scope:** only this one key (`C0_IGNORED_KEYS` in eval/baselines/registry.py), and only at the top level. Any other unexpected key still fails the schema check, as before.
+    - **Record:** C0's raw output (`raw_responses`) is kept exactly as returned. When the key is dropped, C0's result file records `c0_dropped_keys`.
+    - **No-op when absent:** the original text is used unchanged and no field is added. A test re-derives every stored real C0 result from its C record and gets identical diagnoses, statuses, raw outputs and usage, so no existing result changes.
+    - **Unchanged:** C's pipeline code, every prompt, ranking and threshold. No model calls were made.

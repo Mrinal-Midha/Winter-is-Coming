@@ -112,6 +112,8 @@ def run_incident(ref: RunRef, methods, cfg: EvalConfig, bucket_dir: Path, prompt
             }
             if m in DERIVED:
                 rec["derived_from"] = DERIVED[m]          # computed from that method's record
+            if m == "C0" and (out.extra or {}).get("dropped_keys"):
+                rec["c0_dropped_keys"] = out.extra["dropped_keys"]   # DECISIONS E23; absent when nothing dropped
             if m == "B+":
                 rec["bplus"] = {**(out.extra or {}).get("repair", {}),
                                 "b_source": (outcomes.get("B").extra or {}).get("from_stored_result", "this run")
