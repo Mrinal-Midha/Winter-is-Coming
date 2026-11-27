@@ -101,6 +101,19 @@ incident-level data do not support.
 **Ambiguous and insufficient scenarios** are only a handful each. Their figures are raw counts (for example
 "2/3"), with no percentage or interval, and are labelled *exploratory*. Do not draw conclusions from them.
 
+## Two denominators and exclusions (reading rule, section 9)
+
+Before the final run, the blind reviewer may find that a held-out scenario is broken: for example, its
+telemetry is missing pieces, or the evidence it relies on does not exist. Such a scenario may be excluded,
+but only for one of five validity defects written down in advance. It is never excluded because it is hard or
+because a method failed on it. The list lives in `eval/exclusions.json` and is frozen with everything else.
+- Every headline figure is shown twice, side by side: on the **original** denominator (all diagnosable
+  scenarios) and on the **audited** one (after exclusions).
+- The report lists each excluded scenario, the reason, who decided and when ("none" while the list is
+  empty). It still shows how every method did on it, separately.
+- Exclusions cost power. With 6 diagnosable scenarios, a difference can only be shown if C wins all of
+  at least 6 disagreements (6 vs 0, p = 0.031). The report prints this limit for each denominator.
+
 ## B+: is B's gap just citation format?
 
 On the dev split, several of B's answers were thrown out because B wrote evidence ids wrongly (for example

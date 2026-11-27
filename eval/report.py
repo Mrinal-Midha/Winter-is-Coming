@@ -559,7 +559,80 @@ def render_end_to_end(per: dict) -> list[str]:
     return L
 
 
-def render_summary(agg: dict, rows: list[dict], meta: dict, ve: dict | None = None) -> str:
+# ---------------------------------------------------------------- RESULTS_READING_RULE section 9
+
+def min_one_way_split(n: int) -> tuple[int, float] | None:
+    """Smallest k <= n such that k vs 0 discordant pairs reach p < ALPHA under the exact McNemar test."""
+    for k in range(1, n + 1):
+        p = mcnemar_exact(k, 0)
+        if p < ALPHA:
+            return k, p
+    return None
+
+
+def render_power_note(n_orig: int, n_aud: int) -> list[str]:
+    L = ["### Statistical limit (RESULTS_READING_RULE 9.4)", ""]
+    for label, n in (("original", n_orig), ("audited", n_aud)):
+        m = min_one_way_split(n)
+        if m is None:
+            L.append(f"- {label} denominator, n = {n} diagnosable scenarios: no split of discordant pairs can reach "
+                     f"p < {ALPHA} under the exact McNemar test.")
+        else:
+            k, p = m
+            prev = f"; {k - 1} vs 0 gives p = {mcnemar_exact(k - 1, 0):.4f}" if k > 1 else ""
+            L.append(f"- {label} denominator, n = {n} diagnosable scenarios: the smallest split of discordant pairs "
+                     f"that can reach p < {ALPHA} is {k} vs 0 (p = {p:.4f}{prev}).")
+    L += ["- Exclusions reduce power. The exclusion criteria are never adjusted to preserve significance.", ""]
+    return L
+
+
+def render_exclusions(rows: list[dict], split: str, exclusions: list[dict]) -> list[str]:
+    ex = {e["scenario_id"]: e for e in exclusions}
+    here = [e for e in exclusions if any(r["scenario_id"] == e["scenario_id"] and r["split"] == split for r in rows)]
+    L = ["### Exclusions (RESULTS_READING_RULE 9.3)", "",
+         "Excluded scenarios (original scenario id and reason; decided from telemetry and ground-truth validity only, "
+         "applied equally to every method): " + ("none." if not here else ""), ""]
+    for e in here:
+        L.append(f"- {e['scenario_id']}: {e['category']} - {e['reason']} (decided by {e['decided_by']}, {e['date']})")
+    if here:
+        L += ["", "Results on the excluded scenarios (reported separately, not in the audited denominator):", "",
+              "| Scenario | Method | Status | Answer | Correct | Scorer reason |", "|---|---|---|---|---|---|"]
+        for r in sorted((r for r in rows if r["split"] == split and r["scenario_id"] in ex),
+                        key=lambda r: (r["scenario_id"], r["method"])):
+            ans = "abstain" if r["abstain"] else (f"{r['pred_component']} / {r['pred_mechanism']}"
+                                                  if r["status"] == "ok" else "-")
+            L.append(f"| {r['scenario_id']} | {r['method']} | {r['status']} | {ans} | {r['correct']} | "
+                     f"{str(r['reason']).replace('|', '/')} |")
+    L.append("")
+    return L
+
+
+def render_two_denominators(rows: list[dict], audited: list[dict], split: str) -> list[str]:
+    """Every headline figure for the original and the audited denominator, side by side (rule 9.2)."""
+    title = ("### Headline figures, original vs audited denominator (RESULTS_READING_RULE 9.2)" if split == "test" else
+             "### Original vs audited denominator (RESULTS_READING_RULE 9.2; development figures, not the headline)")
+    L = [title, "",
+         "| Comparison | Denominator | n | Other correct | C correct | b (only other) | c (only C) | "
+         "Paired difference | Exact McNemar p | Conclusion |", "|---|---|---|---|---|---|---|---|---|---|"]
+    for other, base in PAIRED_COMPARISONS:
+        for label, rs in (("original", rows), ("audited", audited)):
+            c = paired_comparison(rs, split, other, base)
+            if not c or not c.get("n"):
+                L.append(f"| {other} vs {base} | {label} | 0 | | | | | | | no paired scenarios |")
+                continue
+            L.append(f"| {other} vs {base}{' (headline)' if other == 'B' else ''} | {label} | {c['n']} | "
+                     f"{c['other_correct']}/{c['n']} | {c['base_correct']}/{c['n']} | {c['b']} | {c['c']} | "
+                     f"{100 * c['diff']:+.1f} points | {c['p']:.3f} | {paired_verdict(c)} |")
+    L.append("")
+    return L
+
+
+def render_summary(agg: dict, rows: list[dict], meta: dict, ve: dict | None = None,
+                   exclusions: list[dict] | None = None) -> str:
+    exclusions = exclusions or []
+    ex_ids = {e["scenario_id"] for e in exclusions}
+    audited_rows = [r for r in rows if r["scenario_id"] not in ex_ids]
+    agg_aud = aggregate(audited_rows) if audited_rows else {}
     L = [f"# Evaluation summary ({meta['label']})", ""]
     L += [f"- Results: `{meta['bucket']}` ({len(rows)} scored results). Model: `{meta['model']}`. "
           f"Client: real Gemini only (mock and fixture results are refused).",
@@ -581,23 +654,35 @@ def render_summary(agg: dict, rows: list[dict], meta: dict, ve: dict | None = No
         L += [f"Scenarios: " + ", ".join(f"{c} n={n_cls.get(c, 0)}" for c in CLASSES), ""]
         L += [("### Headline: exact match on (component, mechanism), diagnosable scenarios" if split == "test" else
                "### Exact match on (component, mechanism), diagnosable scenarios (development figures, not the headline)"), "",
-              "| Method | Exact match (single-method 95% interval; not for comparing methods) | Role |", "|---|---|---|"]
+              "| Method | Exact match, original denominator (single-method 95% interval; not for comparing methods) | "
+              "Exact match, audited denominator (after exclusions) | Role |", "|---|---|---|---|"]
+        per_aud = agg_aud.get(split, {})
+        aud = lambda m, key="correct": (pct(per_aud[m]["diagnosable"][key], per_aud[m]["diagnosable"]["n"])
+                                        if m in per_aud else "n=0 (no data)")
         roles = {"B": "baseline (headline comparison)", "C": "our pipeline (headline comparison)",
                  "A": "reference (raw logs only)",
                  "B+": "B plus one bounded evidence-id repair (added 2026-11-27 after inspecting dev failures)", "C0": "ablation: C's first output before verification (same investigation as C)"}
         for m in HEADLINE_LLM:
             if m in per:
                 d = per[m]["diagnosable"]
-                L.append(f"| {m} | {pct(d['correct'], d['n'])} | {roles[m]} |")
+                L.append(f"| {m} | {pct(d['correct'], d['n'])} | {aud(m)} | {roles[m]} |")
         if "R" in per:
             d = per["R"]["diagnosable"]
-            L.append(f"| R | component localization only: {pct(d['component'], d['n'])} | no-LLM most-errors rule; "
+            L.append(f"| R | component localization only: {pct(d['component'], d['n'])} | "
+                     f"component localization only: {aud('R', 'component')} | no-LLM most-errors rule; "
                      f"excluded from the exact-match headline |")
         if "ABSTAIN" in per:
             d = per["ABSTAIN"]["diagnosable"]
-            L.append(f"| always-abstain | {pct(d['correct'], d['n'])} | reference |")
+            L.append(f"| always-abstain | {pct(d['correct'], d['n'])} | {aud('ABSTAIN')} | reference |")
         L.append("")
+        L += render_exclusions(rows, split, exclusions)
+        L += render_two_denominators(rows, audited_rows, split)
         L += render_paired(rows, split)
+        if any(r["split"] == split and r["scenario_id"] in ex_ids for r in rows):
+            L += ["The full paired tables for the audited denominator:", ""] + render_paired(audited_rows, split)
+        n_orig = per[next(iter(per))]["diagnosable"]["n"] if per else 0
+        n_aud = per_aud[next(iter(per_aud))]["diagnosable"]["n"] if per_aud else 0
+        L += render_power_note(n_orig, n_aud)
         L += ["### Per class (correct under SCORING_SPEC section 2)", "",
               "| Method | Diagnosable (single-method interval) | Ambiguous (exploratory, raw counts) | "
               "Insufficient (exploratory, raw counts) |", "|---|---|---|---|"]
@@ -698,7 +783,9 @@ def build_report(final: bool = False, reserve: bool = False, results_dir: Path =
             "token_cap": ", ".join(sorted({str(c.get("token_cap_A_B")) for c in cfgs})) or "n/a",
             "supports_n": n_sample}
     ve = verifier_effect(results, rows, lambda r: eid_index(REPO / r["run_path"]))
-    text = render_summary(agg, rows, meta, ve)
+    from .exclusions import load as load_exclusions
+    exclusions = load_exclusions(set(scen))
+    text = render_summary(agg, rows, meta, ve, exclusions)
     path = out_dir / "summary.md"
     path.write_text(text, encoding="utf-8")
     return path

@@ -107,7 +107,7 @@ def test_report_never_says_equivalent_or_no_difference():
 
 def test_single_method_intervals_are_labelled_and_never_used_to_compare():
     text = _summary(rows_for({"B": "rw", "C": "rr"}))
-    assert "Exact match (single-method 95% interval; not for comparing methods)" in text
+    assert "Exact match, original denominator (single-method 95% interval; not for comparing methods)" in text
     assert "never used to compare methods" in text
 
 

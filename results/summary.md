@@ -12,15 +12,33 @@ Scenarios: diagnosable n=8, ambiguous n=1, insufficient n=1
 
 ### Exact match on (component, mechanism), diagnosable scenarios (development figures, not the headline)
 
-| Method | Exact match (single-method 95% interval; not for comparing methods) | Role |
-|---|---|---|
-| B | 4/8 = 50.0% [95% CI 21.5-78.5] | baseline (headline comparison) |
-| C | 6/8 = 75.0% [95% CI 40.9-92.9] | our pipeline (headline comparison) |
-| A | 6/8 = 75.0% [95% CI 40.9-92.9] | reference (raw logs only) |
-| B+ | 5/8 = 62.5% [95% CI 30.6-86.3] | B plus one bounded evidence-id repair (added 2026-11-27 after inspecting dev failures) |
-| C0 | 6/8 = 75.0% [95% CI 40.9-92.9] | ablation: C's first output before verification (same investigation as C) |
-| R | component localization only: 2/8 = 25.0% [95% CI 7.1-59.1] | no-LLM most-errors rule; excluded from the exact-match headline |
-| always-abstain | 0/8 = 0.0% [95% CI 0.0-32.4] | reference |
+| Method | Exact match, original denominator (single-method 95% interval; not for comparing methods) | Exact match, audited denominator (after exclusions) | Role |
+|---|---|---|---|
+| B | 4/8 = 50.0% [95% CI 21.5-78.5] | 4/8 = 50.0% [95% CI 21.5-78.5] | baseline (headline comparison) |
+| C | 6/8 = 75.0% [95% CI 40.9-92.9] | 6/8 = 75.0% [95% CI 40.9-92.9] | our pipeline (headline comparison) |
+| A | 6/8 = 75.0% [95% CI 40.9-92.9] | 6/8 = 75.0% [95% CI 40.9-92.9] | reference (raw logs only) |
+| B+ | 5/8 = 62.5% [95% CI 30.6-86.3] | 5/8 = 62.5% [95% CI 30.6-86.3] | B plus one bounded evidence-id repair (added 2026-11-27 after inspecting dev failures) |
+| C0 | 6/8 = 75.0% [95% CI 40.9-92.9] | 6/8 = 75.0% [95% CI 40.9-92.9] | ablation: C's first output before verification (same investigation as C) |
+| R | component localization only: 2/8 = 25.0% [95% CI 7.1-59.1] | component localization only: 2/8 = 25.0% [95% CI 7.1-59.1] | no-LLM most-errors rule; excluded from the exact-match headline |
+| always-abstain | 0/8 = 0.0% [95% CI 0.0-32.4] | 0/8 = 0.0% [95% CI 0.0-32.4] | reference |
+
+### Exclusions (RESULTS_READING_RULE 9.3)
+
+Excluded scenarios (original scenario id and reason; decided from telemetry and ground-truth validity only, applied equally to every method): none.
+
+
+### Original vs audited denominator (RESULTS_READING_RULE 9.2; development figures, not the headline)
+
+| Comparison | Denominator | n | Other correct | C correct | b (only other) | c (only C) | Paired difference | Exact McNemar p | Conclusion |
+|---|---|---|---|---|---|---|---|---|---|
+| B vs C (headline) | original | 8 | 4/8 | 6/8 | 0 | 2 | +25.0 points | 0.500 | superiority was not established on this small benchmark |
+| B vs C (headline) | audited | 8 | 4/8 | 6/8 | 0 | 2 | +25.0 points | 0.500 | superiority was not established on this small benchmark |
+| A vs C | original | 8 | 6/8 | 6/8 | 0 | 0 | +0.0 points | 1.000 | superiority was not established on this small benchmark |
+| A vs C | audited | 8 | 6/8 | 6/8 | 0 | 0 | +0.0 points | 1.000 | superiority was not established on this small benchmark |
+| B+ vs C | original | 8 | 5/8 | 6/8 | 0 | 1 | +12.5 points | 1.000 | superiority was not established on this small benchmark |
+| B+ vs C | audited | 8 | 5/8 | 6/8 | 0 | 1 | +12.5 points | 1.000 | superiority was not established on this small benchmark |
+| C0 vs C | original | 8 | 6/8 | 6/8 | 0 | 0 | +0.0 points | 1.000 | superiority was not established on this small benchmark |
+| C0 vs C | audited | 8 | 6/8 | 6/8 | 0 | 0 | +0.0 points | 1.000 | superiority was not established on this small benchmark |
 
 ### Paired comparisons: exact component + mechanism match, diagnosable scenarios (development figures; the headline is the test split of the logged final run)
 
@@ -87,6 +105,12 @@ b (only C0) = 0, c (only C) = 0, n = 8. Paired difference (C minus C0) = (c - b)
 Conclusion: superiority was not established on this small benchmark.
 
 Excluded incidents (never attempted by one of the two methods): none.
+
+### Statistical limit (RESULTS_READING_RULE 9.4)
+
+- original denominator, n = 8 diagnosable scenarios: the smallest split of discordant pairs that can reach p < 0.05 is 6 vs 0 (p = 0.0312; 5 vs 0 gives p = 0.0625).
+- audited denominator, n = 8 diagnosable scenarios: the smallest split of discordant pairs that can reach p < 0.05 is 6 vs 0 (p = 0.0312; 5 vs 0 gives p = 0.0625).
+- Exclusions reduce power. The exclusion criteria are never adjusted to preserve significance.
 
 ### Per class (correct under SCORING_SPEC section 2)
 

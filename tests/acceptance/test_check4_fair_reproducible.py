@@ -77,6 +77,7 @@ def frozen_repo(tmp_path):
             shutil.copyfile(f, r / f.relative_to(REPO))
     # A stand-in for docs/RESULTS_READING_RULE.md (the real doc reaches wt-eval only with the final merge).
     (r / "docs" / "RESULTS_READING_RULE.md").write_text("# stand-in reading rule for the freeze test\n", encoding="utf-8")
+    (r / "eval" / "exclusions.json").write_text("[]\n", encoding="utf-8")
     sc = json.loads((CASCADE.run_dir / "scenario.json").read_text(encoding="utf-8"))
     sc.update(scenario_id="S01", split="dev")
     (r / "scenarios").mkdir()
@@ -102,7 +103,7 @@ def test_manifest_holds_every_hash_and_final_accepts_an_unchanged_tree(frozen_re
     assert set(m["benchmark_telemetry"]) == {f"benchmark/S01-7/telemetry/{f}" for f in
                                             ("logs.jsonl", "metrics.jsonl", "spans.jsonl")}
     assert set(m["scenarios"]) == {"scenarios/S01.json"}
-    for k in ("scoring_spec_sha256", "results_reading_rule_sha256", "scorer_code", "model", "temperature", "prompts", "topology_sha256",
+    for k in ("scoring_spec_sha256", "results_reading_rule_sha256", "exclusions_sha256", "scorer_code", "model", "temperature", "prompts", "topology_sha256",
               "ranking_weights_and_thresholds", "token_cap_A_B", "call_cap_C", "benchmark_tree_sha256", "git_commit"):
         assert m.get(k) not in (None, "", {}), k
     assert _guard(r, c) == []
@@ -114,6 +115,10 @@ def test_manifest_holds_every_hash_and_final_accepts_an_unchanged_tree(frozen_re
     (lambda r: (r / "docs" / "SCORING_SPEC.md").open("a").write("x"), "scoring_spec_sha256"),
     (lambda r: (r / "docs" / "RESULTS_READING_RULE.md").open("a").write("x"), "results_reading_rule_sha256"),
     (lambda r: (r / "docs" / "RESULTS_READING_RULE.md").unlink(), "docs/RESULTS_READING_RULE.md is missing"),
+    (lambda r: (r / "docs" / "RESULTS_READING_RULE.md").open("a").write("\n## 10. A later addendum\n"),
+     "results_reading_rule_sha256"),
+    (lambda r: (r / "eval" / "exclusions.json").write_text('[{"scenario_id": "S01"}]', encoding="utf-8"),
+     "exclusions_sha256"),
     (lambda r: (r / "eval" / "scoring" / "scorer.py").open("a").write("#"), "scorer_code"),
     (lambda r: shutil.copytree(r / "benchmark" / "S01-7", r / "benchmark" / "S02-7"), "is new"),
 ])

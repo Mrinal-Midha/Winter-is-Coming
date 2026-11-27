@@ -427,3 +427,13 @@ E21. **B+ is a separate method, introduced on 2026-11-27 after inspecting the de
     - **Reason:** B+ and the exclusion rule were proposed while dev data was being inspected. Writing them down, dated, before the freeze and before the test audit pack is opened is what keeps them from being chosen after the results.
     - **Guard test:** the new `test_results_reading_rule_original_text_unchanged_and_addendum_present` pins the SHA-256 of sections 1–8 (the ae02818 text) and checks that the addendum is present, dated and contains its key rules. Any edit to sections 1–8 now fails CI; additions must be new dated sections.
     - **For the eval chat:** B+ itself, the two-denominator tables and the exclusion listing still have to be implemented in eval/ (eval/report.py). This commit changes docs and tests only.
+
+## 2026-11-27: reading-rule section 9 in the harness (eval chat)
+
+E22. **docs/RESULTS_READING_RULE.md section 9 is implemented in eval/report.py.** Main (e954523) was merged into dev-eval. Sections 1-8 are untouched and still pinned by the contract test.
+    - **Exclusions (9.3):** `eval/exclusions.json` is tracked and empty (`[]`). Each entry needs the scenario id, one of the five 9.3 validity-defect categories, a reason, who decided and the date. The loader refuses anything else. Exclusions apply to every method alike and are decided before the final run, from telemetry and ground-truth validity only.
+    - **Report (9.2):** an "Exclusions" section lists the excluded ids and reasons, or "none.". It still shows every method's result on the excluded scenarios, separately.
+    - **Two denominators (9.2):** every headline figure appears for the original and the audited denominator side by side, both in the headline table and in a two-row-per-comparison paired table (B vs C, A vs C, B+ vs C, C0 vs C). When exclusions exist, the full 2x2 tables for the audited denominator are added.
+    - **Power note (9.4):** for each denominator, the smallest split of discordant pairs that can reach p < 0.05, plus the fixed statement that the exclusion criteria are never adjusted to preserve significance.
+    - **Freeze:** the manifest records the SHA-256 of the WHOLE rule doc (3709522c..., sections 1-9) and of `eval/exclusions.json`. `python -m eval.freeze` refuses without the exclusion list, and `--final` refuses if either file changes.
+    - **Scope:** no method, prompt, ranking, threshold or pipeline code changed, and there were no model calls.

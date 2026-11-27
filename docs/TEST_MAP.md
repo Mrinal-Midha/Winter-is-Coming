@@ -10,7 +10,7 @@ results; they **skip until the benchmark exists** (status on 2026-11-27: no scen
 
 File prefixes: `contract` = tests/test_contract.py, `rules` = tests/test_scoring_rules.py,
 `pipeline` = tests/test_pipeline.py, `harness` = tests/test_eval_harness.py,
-`scorer` = tests/test_eval_scorer.py, `veffect` = tests/test_eval_verifier_effect.py, `paired` = tests/test_eval_paired.py, `nontrunc` = tests/test_eval_no_truncation.py, `bplus` = tests/test_eval_bplus.py,
+`scorer` = tests/test_eval_scorer.py, `veffect` = tests/test_eval_verifier_effect.py, `paired` = tests/test_eval_paired.py, `nontrunc` = tests/test_eval_no_truncation.py, `bplus` = tests/test_eval_bplus.py, `sec9` = tests/test_eval_section9.py,
 `acc1`-`acc4` = tests/acceptance/test_check1_localization.py ... test_check4_fair_reproducible.py.
 
 ## 1. Wrong origin service
@@ -134,3 +134,14 @@ tests check that derivation and the paired analysis built on it.
 | a repair that changes the top answer is rejected and the invalid original counts wrong | bplus `test_repair_that_changes_the_answer_is_rejected_and_the_invalid_original_stands` |
 | a still-invalid, unparsable or failed repair counts wrong; no repair after an API failure or an unparsable original | bplus `test_repair_still_invalid_or_unparsable_counts_wrong`, `test_repair_api_failure_keeps_the_invalid_original`, `test_no_repair_after_an_api_failure_or_an_unparsable_original` |
 | B+ vs C has the same full paired table as A vs C, after the B vs C headline; B+ over B repair cost | bplus `test_b_plus_is_paired_against_c_with_the_same_prominence_as_a` |
+
+## 10. Reading rule section 9: denominators, exclusions, power (docs/RESULTS_READING_RULE.md 9)
+
+| Covers | Test |
+|---|---|
+| exclusion list: only the five 9.3 validity defects, a known scenario id, a reason, who decided and when; no duplicates | sec9 `test_valid_exclusion_entries_pass`, `test_invalid_exclusion_entries_are_refused`, `test_the_allowed_categories_are_exactly_the_rule_9_3_defects` |
+| exclusions section lists excluded ids and reasons, says "none" while empty, and still reports the excluded scenarios' results separately | sec9 `test_exclusions_section_says_none_while_empty`, `test_two_denominators_side_by_side_and_excluded_results_reported_separately` |
+| original and audited denominators side by side for every headline figure (headline table and every paired comparison) | sec9 `test_two_denominators_side_by_side_and_excluded_results_reported_separately`, `test_summary_shows_both_denominators_in_the_headline_table_and_the_power_note` |
+| exclusions apply equally to every method | sec9 `test_exclusions_apply_equally_to_every_method` |
+| power note: smallest split that reaches p < 0.05 per denominator, matching the 9.4 example | sec9 `test_power_note_numbers_match_rule_9_4`, `test_summary_shows_both_denominators_in_the_headline_table_and_the_power_note` |
+| the freeze records the whole rule doc (sections 1-8 and section 9) and the exclusion list; --final refuses if either changes | sec9 `test_manifest_records_the_whole_rule_doc_and_the_exclusion_list`; acc4 `test_final_refuses_when_any_frozen_file_differs` |
