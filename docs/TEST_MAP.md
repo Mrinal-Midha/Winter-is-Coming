@@ -130,7 +130,7 @@ tests check that derivation and the paired analysis built on it.
 |---|---|
 | B+ is a separate default method; B is never replaced | bplus `test_b_plus_is_a_separate_default_method`, `test_b_plus_alone_reuses_the_stored_b_result_and_never_touches_it` |
 | no new first call: B+ reuses B's original response (stored result); valid B means B+ = B with no extra call | bplus `test_valid_b_means_b_plus_equals_b_with_no_extra_call`, `test_b_plus_alone_reuses_the_stored_b_result_and_never_touches_it` |
-| one bounded repair, only after a validation failure; prompt = B's input + original answer + errors, asking only to fix eids | bplus `test_repair_that_only_fixes_eids_is_accepted` |
+| one bounded repair, only after a validation failure; prompt = B's input + original answer + errors | bplus `test_repair_that_only_fixes_evidence_ids_is_accepted` |
 | a repair that changes the top answer is rejected and the invalid original counts wrong | bplus `test_repair_that_changes_the_answer_is_rejected_and_the_invalid_original_stands` |
 | a still-invalid, unparsable or failed repair counts wrong; no repair after an API failure or an unparsable original | bplus `test_repair_still_invalid_or_unparsable_counts_wrong`, `test_repair_api_failure_keeps_the_invalid_original`, `test_no_repair_after_an_api_failure_or_an_unparsable_original` |
 | B+ vs C has the same full paired table as A vs C, after the B vs C headline; B+ over B repair cost | bplus `test_b_plus_is_paired_against_c_with_the_same_prominence_as_a` |
@@ -163,3 +163,14 @@ tests check that derivation and the paired analysis built on it.
 | the shared part of the request response schema is byte-identical between B and C (and A uses B's exactly); C adds only declared C-specific fields | acc4 `test_shared_request_schema_is_byte_identical_between_b_and_c`; harness `test_b_prompt_holds_the_same_telemetry_and_topology_as_c_reads` |
 | the check fails on a one-byte change, a reordering, an undeclared added field or an undeclared required entry, and if A and B differ | acc4 `test_fairness_check_accepts_identical_and_declared_c_specific_schemas`, `test_fairness_check_fails_on_any_other_difference`, `test_fairness_check_fails_if_a_and_b_differ` |
 | A, B and C use the same model and generation settings and read identical data | acc4 `test_b_and_c_read_identical_data_with_the_same_model_and_settings` |
+
+## 13. B+ as bounded evidence repair (bplus-contract-v2, DECISIONS E27)
+
+| Covers | Test |
+|---|---|
+| accepted only if every field outside the evidence list is byte-identical (keys, key order, values) | bplus `test_every_other_change_is_rejected`, `test_repair_touching_hypothesis_eids_is_rejected_outside_evidence_changed` |
+| evidence list: same item count and order, only eid and claim text may change; any other change rejected | bplus `test_every_other_change_is_rejected`, `test_repair_that_only_fixes_evidence_ids_is_accepted` |
+| top answer unchanged | bplus `test_every_other_change_is_rejected`, `test_repair_that_changes_the_answer_is_rejected_and_the_invalid_original_stands` |
+| every changed eid and claim text is recorded (incl. the S09-like move of a valid id to another service) | bplus `test_changed_claim_texts_are_recorded_and_allowed`, `test_s09_like_repair_switching_a_valid_id_to_another_service_is_recorded` |
+| an unchanged repair is accepted and records nothing | bplus `test_unchanged_repair_is_accepted_and_changes_nothing` |
+| re-derivation from stored responses only: no call, previous record kept, logged | bplus `test_rederivation_uses_only_stored_responses_and_keeps_the_previous_record` |

@@ -11,8 +11,12 @@
  "run_path": "benchmark/S04-7",
  "telemetry_sha256": "9b2f03c31ce050b10197c2f88f19ed1a7a64999d92a3ee26435765888f5118cc",
  "topology_sha256": "8c14aedf3c4672152e451b5cf72872edff04b68906d1be70fd52fdd6c177c4ac",
- "status": "ok",
- "failure": null,
+ "status": "invalid_output",
+ "failure": {
+  "kind": "repair_rejected_outside_evidence_changed",
+  "message": "repair changed fields outside the evidence list: ['hypotheses']; rejected, the invalid original stands",
+  "original_failure": null
+ },
  "diagnosis": {
   "run_id": "inc-e2ed033b05",
   "abstain": false,
@@ -30,7 +34,7 @@
     "mechanism": "resource_exhaustion",
     "likelihood": 0.95,
     "supporting_eids": [
-     "L:inventory:69",
+     "L:69",
      "M:inventory:pool_in_use:235",
      "S:67f5a027dac4"
     ],
@@ -40,7 +44,7 @@
   ],
   "evidence": [
    {
-    "eid": "L:inventory:69",
+    "eid": "L:69",
     "claim": "Inventory service logged timed out waiting for a db connection after 1000ms with pool_size 10 and in_use 10."
    },
    {
@@ -177,7 +181,29 @@
     "resource_exhaustion"
    ]
   ],
-  "outcome": "accepted",
-  "b_source": "results/dev/B/inc-e2ed033b05.json"
+  "outcome": "rejected_outside_evidence_changed",
+  "b_source": "results/dev/B/inc-e2ed033b05.json",
+  "contract": "bplus-contract-v2",
+  "eid_changes": [
+   {
+    "index": 0,
+    "old": "L:69",
+    "new": "L:inventory:69"
+   }
+  ],
+  "claim_changes": [],
+  "outside_evidence_changed": [
+   "hypotheses"
+  ],
+  "evidence_problems": [],
+  "accepted": false
+ },
+ "rederived": {
+  "contract": "bplus-contract-v2",
+  "timestamp": "2026-11-27T13:43:46Z",
+  "model_calls": 0,
+  "from": "stored raw_responses[0] (B's first response) and raw_responses[1] (repair)",
+  "previous_outcome": "accepted",
+  "previous_status": "ok"
  }
 }

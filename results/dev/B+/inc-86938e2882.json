@@ -11,8 +11,12 @@
  "run_path": "benchmark/S09-7",
  "telemetry_sha256": "58e4f2d8d85c7c0032bc08497bbd0d3c670f00e2ddc39752230357f7f451ca68",
  "topology_sha256": "8c14aedf3c4672152e451b5cf72872edff04b68906d1be70fd52fdd6c177c4ac",
- "status": "ok",
- "failure": null,
+ "status": "invalid_output",
+ "failure": {
+  "kind": "repair_rejected_outside_evidence_changed",
+  "message": "repair changed fields outside the evidence list: ['hypotheses']; rejected, the invalid original stands",
+  "original_failure": null
+ },
  "diagnosis": {
   "run_id": "inc-86938e2882",
   "abstain": false,
@@ -32,9 +36,9 @@
     "mechanism": "process_crash",
     "likelihood": 0.99,
     "supporting_eids": [
-     "L:gateway:45",
-     "L:gateway:46",
-     "M:inventory:request_rate:163"
+     "L:45",
+     "L:46",
+     "M:orders:request_rate:163"
     ],
     "contradicting_eids": [],
     "rationale": "The orders service process stopped responding completely around 19:51:55, resulting in connection refused errors at the gateway and traffic/request metrics dropping to zero for orders, inventory, payments, and db."
@@ -42,12 +46,12 @@
   ],
   "evidence": [
    {
-    "eid": "L:gateway:45",
+    "eid": "L:45",
     "claim": "Gateway logs connection refused by orders starting at 19:51:55"
    },
    {
-    "eid": "M:inventory:request_rate:163",
-    "claim": "Inventory request rate drops to 0 at 19:52:00"
+    "eid": "M:orders:request_rate:163",
+    "claim": "Orders request rate drops to 0 at 19:52:00"
    }
   ],
   "uncertainties": [
@@ -175,7 +179,40 @@
     "process_crash"
    ]
   ],
-  "outcome": "accepted",
-  "b_source": "results/dev/B/inc-86938e2882.json"
+  "outcome": "rejected_outside_evidence_changed",
+  "b_source": "results/dev/B/inc-86938e2882.json",
+  "contract": "bplus-contract-v2",
+  "eid_changes": [
+   {
+    "index": 0,
+    "old": "L:45",
+    "new": "L:gateway:45"
+   },
+   {
+    "index": 1,
+    "old": "M:orders:request_rate:163",
+    "new": "M:inventory:request_rate:163"
+   }
+  ],
+  "claim_changes": [
+   {
+    "index": 1,
+    "old": "Orders request rate drops to 0 at 19:52:00",
+    "new": "Inventory request rate drops to 0 at 19:52:00"
+   }
+  ],
+  "outside_evidence_changed": [
+   "hypotheses"
+  ],
+  "evidence_problems": [],
+  "accepted": false
+ },
+ "rederived": {
+  "contract": "bplus-contract-v2",
+  "timestamp": "2026-11-27T13:43:45Z",
+  "model_calls": 0,
+  "from": "stored raw_responses[0] (B's first response) and raw_responses[1] (repair)",
+  "previous_outcome": "accepted",
+  "previous_status": "ok"
  }
 }

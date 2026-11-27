@@ -1,0 +1,181 @@
+{
+ "client": "gemini",
+ "llm_used": true,
+ "method": "B+",
+ "incident_id": "inc-86938e2882",
+ "run_id": "S09-7",
+ "scenario_id": "S09",
+ "split": "dev",
+ "reserve": false,
+ "source": "benchmark",
+ "run_path": "benchmark/S09-7",
+ "telemetry_sha256": "58e4f2d8d85c7c0032bc08497bbd0d3c670f00e2ddc39752230357f7f451ca68",
+ "topology_sha256": "8c14aedf3c4672152e451b5cf72872edff04b68906d1be70fd52fdd6c177c4ac",
+ "status": "ok",
+ "failure": null,
+ "diagnosis": {
+  "run_id": "inc-86938e2882",
+  "abstain": false,
+  "abstain_reason": null,
+  "root_cause_component": "orders",
+  "mechanism": "process_crash",
+  "affected_components": [
+   "gateway",
+   "payments",
+   "inventory",
+   "db"
+  ],
+  "confidence": 0.99,
+  "hypotheses": [
+   {
+    "component": "orders",
+    "mechanism": "process_crash",
+    "likelihood": 0.99,
+    "supporting_eids": [
+     "L:gateway:45",
+     "L:gateway:46",
+     "M:inventory:request_rate:163"
+    ],
+    "contradicting_eids": [],
+    "rationale": "The orders service process stopped responding completely around 19:51:55, resulting in connection refused errors at the gateway and traffic/request metrics dropping to zero for orders, inventory, payments, and db."
+   }
+  ],
+  "evidence": [
+   {
+    "eid": "L:gateway:45",
+    "claim": "Gateway logs connection refused by orders starting at 19:51:55"
+   },
+   {
+    "eid": "M:inventory:request_rate:163",
+    "claim": "Inventory request rate drops to 0 at 19:52:00"
+   }
+  ],
+  "uncertainties": [
+   "Exact trigger of the process crash (OOM, unhandled signal, panic)"
+  ],
+  "additional_evidence_needed": [
+   "Container exit code or system kernel logs for the orders service container"
+  ],
+  "proposed_action": {
+   "description": "Check the status and recent logs of the orders service container.",
+   "dry_run_command": "docker inspect orders",
+   "requires_approval": true
+  },
+  "usage": {
+   "model": "gemini-3.5-flash-lite",
+   "calls": 2,
+   "input_tokens": 123021,
+   "output_tokens": 877,
+   "latency_s": 5.515
+  },
+  "human_review": {
+   "state": "pending"
+  }
+ },
+ "usage": {
+  "model": "gemini-3.5-flash-lite",
+  "calls": 2,
+  "input_tokens": 123021,
+  "output_tokens": 877,
+  "latency_s": 5.515,
+  "http_retries": 0,
+  "http_429": 0,
+  "cache_hits": 0,
+  "spacing_wait_s": 62.891,
+  "cost_usd": 0.0
+ },
+ "truncation": {
+  "records_offered": 694,
+  "records_included": 694,
+  "records_dropped": 0,
+  "truncated": false,
+  "token_cap": 120000,
+  "prompt_tokens_est": 30707
+ },
+ "raw_responses": [
+  "{\n  \"abstain\": false,\n  \"abstain_reason\": null,\n  \"root_cause_component\": \"orders\",\n  \"mechanism\": \"process_crash\",\n  \"affected_components\": [\n    \"gateway\",\n    \"payments\",\n    \"inventory\",\n    \"db\"\n  ],\n  \"confidence\": 0.99,\n  \"hypotheses\": [\n    {\n      \"component\": \"orders\",\n      \"mechanism\": \"process_crash\",\n      \"likelihood\": 0.99,\n      \"supporting_eids\": [\n        \"L:45\",\n        \"L:46\",\n        \"M:orders:request_rate:163\"\n      ],\n      \"contradicting_eids\": [],\n      \"rationale\": \"The orders service process stopped responding completely around 19:51:55, resulting in connection refused errors at the gateway and traffic/request metrics dropping to zero for orders, inventory, payments, and db.\"\n    }\n  ],\n  \"evidence\": [\n    {\n      \"eid\": \"L:45\",\n      \"claim\": \"Gateway logs connection refused by orders starting at 19:51:55\"\n    },\n    {\n      \"eid\": \"M:orders:request_rate:163\",\n      \"claim\": \"Orders request rate drops to 0 at 19:52:00\"\n    }\n  ],\n  \"uncertainties\": [\n    \"Exact trigger of the process crash (OOM, unhandled signal, panic)\"\n  ],\n  \"additional_evidence_needed\": [\n    \"Container exit code or system kernel logs for the orders service container\"\n  ],\n  \"proposed_action\": {\n    \"description\": \"Check the status and recent logs of the orders service container.\",\n    \"dry_run_command\": \"docker inspect orders\"\n  }\n}",
+  "{\n  \"abstain\": false,\n  \"abstain_reason\": null,\n  \"root_cause_component\": \"orders\",\n  \"mechanism\": \"process_crash\",\n  \"affected_components\": [\n    \"gateway\",\n    \"payments\",\n    \"inventory\",\n    \"db\"\n  ],\n  \"confidence\": 0.99,\n  \"hypotheses\": [\n    {\n      \"component\": \"orders\",\n      \"mechanism\": \"process_crash\",\n      \"likelihood\": 0.99,\n      \"supporting_eids\": [\n        \"L:gateway:45\",\n        \"L:gateway:46\",\n        \"M:inventory:request_rate:163\"\n      ],\n      \"contradicting_eids\": [],\n      \"rationale\": \"The orders service process stopped responding completely around 19:51:55, resulting in connection refused errors at the gateway and traffic/request metrics dropping to zero for orders, inventory, payments, and db.\"\n    }\n  ],\n  \"evidence\": [\n    {\n      \"eid\": \"L:gateway:45\",\n      \"claim\": \"Gateway logs connection refused by orders starting at 19:51:55\"\n    },\n    {\n      \"eid\": \"M:inventory:request_rate:163\",\n      \"claim\": \"Inventory request rate drops to 0 at 19:52:00\"\n    }\n  ],\n  \"uncertainties\": [\n    \"Exact trigger of the process crash (OOM, unhandled signal, panic)\"\n  ],\n  \"additional_evidence_needed\": [\n    \"Container exit code or system kernel logs for the orders service container\"\n  ],\n  \"proposed_action\": {\n    \"description\": \"Check the status and recent logs of the orders service container.\",\n    \"dry_run_command\": \"docker inspect orders\"\n  }\n}"
+ ],
+ "config": {
+  "client": "gemini",
+  "model": "gemini-3.5-flash-lite",
+  "price_input_per_1m": 0.0,
+  "price_output_per_1m": 0.0,
+  "max_calls": 4,
+  "max_http_retries": 4,
+  "min_call_interval_s": 4.5,
+  "request_timeout_s": 300.0,
+  "temperature": 0.0,
+  "thinking_level": "(model default)",
+  "max_output_tokens": 8192,
+  "params": {
+   "baseline_frac": 0.25,
+   "metric_k_sigma": 4.0,
+   "metric_rel": 0.5,
+   "metric_floor": {
+    "p95_latency_ms": 50.0,
+    "error_rate": 0.02,
+    "request_rate": 5.0,
+    "cpu_pct": 15.0,
+    "mem_mb": 50.0,
+    "pool_in_use": 2.0,
+    "pool_size": 0.5
+   },
+   "span_slow_factor": 3.0,
+   "span_slow_floor_ms": 100.0,
+   "silence_factor": 2.0,
+   "default_interval_s": 15.0,
+   "onset_tolerance_s": null,
+   "ambiguity_margin": 0.2,
+   "min_confidence": 0.5,
+   "abstain_confidence_cap": 0.4,
+   "verifier_penalty": 0.5,
+   "consistency_penalty": 0.7,
+   "max_suspects": 3,
+   "max_log_templates_per_service": 4,
+   "max_traces": 3,
+   "bundle_token_cap": 6000
+  },
+  "params_sha256": "8ecbc189ad5ff6dfb0cd8fe250cbcb52a28697bb9667b4d134770154e2562b03",
+  "token_cap_A_B": 120000,
+  "token_spacing": {
+   "input_tokens_per_window": 150000,
+   "window_s": 65.0,
+   "est_chars_per_token": 2.0
+  },
+  "call_cap_C": 4,
+  "topology_sha256": "8c14aedf3c4672152e451b5cf72872edff04b68906d1be70fd52fdd6c177c4ac"
+ },
+ "commit": "38a8974191b06fffd5ebe23a6c8770b499591a5b",
+ "dirty": false,
+ "timestamp": "2026-11-27T06:41:03Z",
+ "wall_s": 63.468,
+ "derived_from": "B",
+ "bplus": {
+  "attempted": true,
+  "call_index": 2,
+  "validation_errors": [
+   "diagnosis: hypotheses[0]: malformed eids in supporting_eids: ['L:45', 'L:46']; diagnosis: evidence[0] malformed eid 'L:45'"
+  ],
+  "original_top": [
+   false,
+   "orders",
+   "process_crash",
+   [
+    "orders",
+    "process_crash"
+   ]
+  ],
+  "repaired_top": [
+   false,
+   "orders",
+   "process_crash",
+   [
+    "orders",
+    "process_crash"
+   ]
+  ],
+  "outcome": "accepted",
+  "b_source": "results/dev/B/inc-86938e2882.json"
+ }
+}

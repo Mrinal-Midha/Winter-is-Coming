@@ -475,3 +475,25 @@ E26. **Check 4 as decided by Mrinal.** The dated amendment to docs/ACCEPTANCE.md
     - **Ambiguity, resolved in favour of both pipelines:** "exactly one C-only field" is read as "at most this one". C's request schema WITHOUT the audit (c-v1, the current pipeline) still passes, so the suite runs against both c-v1 and c-v3. Requiring the field would fail every c-v1 run.
     - **Scripted answers (aa5c150):** `c_answer` adds a valid `alternatives_audit`. No expected call count or C-vs-C0 class was changed; the only assertions removed were the two old "B and C schemas identical" checks, replaced by the shared-part check. On the missing-telemetry fixture the audit uses status `unknown`, since payments has no record to cite.
     - **Left as is:** `test_c_passes_at_least_one_ambiguous_scenario` stays failing; it reflects the stored c-v1 S09 result.
+
+## 2026-11-27: B+ redefined as "bounded evidence repair" (eval chat)
+
+E27. **B+ is a "bounded evidence repair"** (`bplus-contract-v2`, `eval/baselines/bplus.py` `judge_repair`). It replaces the acceptance rule of E21.
+    - **Acceptance rule:** after the repair call, a repair is accepted only if:
+      - every field outside the evidence list is byte-identical to the first response (same keys, key order and serialized values);
+      - within the evidence list, the item count and order are unchanged and only each item's `eid` and `claim` text change;
+      - the top answer is unchanged, as before.
+    - **Recording:** every changed eid and claim text is recorded in the repair record (`bplus.eid_changes`, `bplus.claim_changes`), accepted or not. B+ is never described as an id-only repair.
+    - **Unchanged:** the repair PROMPT (`bplus-repair-v1`) is unchanged, so the stored repair responses could be re-judged without new calls. The contract version is in the manifest's B+ prompt hash. B's results are unchanged.
+    - **Why: the reviewer's S09 finding.** The finding's text was not given to this chat, so it is not quoted here. What the stored S09 repair shows:
+      - it rewrote a WELL-FORMED evidence id to another service, `M:orders:request_rate:163` -> `M:inventory:request_rate:163`;
+      - it rewrote that item's claim, "Orders request rate drops to 0 at 19:52:00" -> "Inventory request rate drops to 0 at 19:52:00";
+      - it changed the hypotheses' supporting eids in the same way, while keeping the top answer.
+
+      Under E21 this was accepted as an "eid repair", even though it changed what the evidence says.
+    - **Re-derivation (dev):** done with `python -m eval.rederive_bplus` from the stored first and repair responses, with no model call. The previous records are kept byte for byte under `results/superseded/dev/B+/`, and each re-derivation is logged in `results/attempts.log`.
+      - **S04:** accepted -> rejected (`outside_evidence_changed: hypotheses`). B+ goes from correct to wrong.
+      - **S07:** accepted -> rejected (hypotheses); stays wrong.
+      - **S09:** accepted -> rejected (hypotheses), with the changed id and claim recorded; stays wrong.
+      - **Development figures:** B+ is now 4/8, the same as B. B+ vs C: only C right 2, only B+ right 0, exact McNemar p = 0.500, so superiority was not established on this small benchmark.
+    - **Ambiguity:** "outside the evidence list" was read literally, so `hypotheses[].supporting_eids` must stay byte-identical. On dev every malformed id also appears in the hypotheses, so no dev repair can now be accepted. A reading that also allows id-only changes inside the hypotheses would accept S04 again, and is a decision for the user.
