@@ -13,6 +13,7 @@ JSON format: a root-cause component, a mechanism (one of five fault types), or "
 | **C** | our pipeline: deterministic pre-analysis (when did each service go wrong, who calls whom), an evidence bundle, Gemini, then a verifier and abstention rules | the thing we built |
 | **B** | the same raw telemetry and the same service map as C, in one Gemini prompt | **the fair baseline: the headline is B vs C** |
 | **A** | raw logs only, one Gemini prompt | a simple reference |
+| **B+** | B's own first answer, plus at most one repair call that may only fix badly written evidence ids | added after we saw B lose points to malformed ids (dev, 2026-11-27); shows how much of B's gap is citation format, not diagnosis |
 | **C0** | not a separate call: C's own first answer, before its verifier, repair call and abstention rules | shows what C's checking steps add, comparing the same investigation before and after |
 | **R** | no model: "blame the service with the most error logs" | what basic monitoring does |
 | **always-abstain** | always says "I don't know" | shows that abstaining alone cannot win |
@@ -99,6 +100,19 @@ incident-level data do not support.
 
 **Ambiguous and insufficient scenarios** are only a handful each. Their figures are raw counts (for example
 "2/3"), with no percentage or interval, and are labelled *exploratory*. Do not draw conclusions from them.
+
+## B+: is B's gap just citation format?
+
+On the dev split, several of B's answers were thrown out because B wrote evidence ids wrongly (for example
+`L:117` instead of `L:db:117`). B+ was added afterwards to check how much this matters. It is reported next to
+B and never replaces it.
+- It starts from B's original answer (no new first call).
+- If that answer failed validation, B+ makes one repair call that shows B its input, its answer and the errors,
+  and asks only to fix the ids.
+- If the repaired answer names a different service or fault type, the repair is rejected and B+ counts wrong,
+  so B+ can never "fix" a wrong diagnosis.
+- Because it was designed after seeing dev results, its dev numbers say less than B's; only the held-out
+  (test) run can show whether it holds up.
 
 ## C vs C0: what the checking steps change
 

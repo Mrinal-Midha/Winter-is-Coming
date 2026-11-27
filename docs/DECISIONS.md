@@ -394,3 +394,21 @@ E20. **The A/B "token cap" is counted at 4 characters per token, about half the 
     - Measured on the dev run, B's prompts were 61,212 to 149,154 real input tokens, while this count gave 30,707 to 74,938. So "120,000" allows roughly 210,000 to 240,000 real tokens.
     - No benchmark incident is truncated for A or B. `tests/test_eval_no_truncation.py` guards this over every benchmark run, so the label correction does not change any result.
     - The summary label, code comments and E3 now say how the cap is counted. CONTRACT and CONVENTIONS are the integrator's documents and were not edited.
+
+## 2026-11-27: method B+ (eval chat, approved by the user; introduced AFTER inspecting dev failures)
+
+E21. **B+ is a separate method, introduced on 2026-11-27 after inspecting the dev failures.** In those failures, B's log and metric eids had lost their service segment (for example `L:117`). B is never replaced, changed or re-run for B+, and B vs C stays the headline (RESULTS_READING_RULE section 1).
+    - **Source:** B+ is derived from B's ORIGINAL first response, the stored B result, which is identical to the cached response. It makes no new first call.
+    - **Repair:** at most one repair call, made only when B's response failed schema or evidence-id format validation (status invalid_output). The repair prompt (`bplus-repair-v1`, hashed into the freeze manifest) has three parts:
+      - B's original input, unchanged, so the valid eids are visible;
+      - B's original answer;
+      - the validation errors, with a request to correct ONLY the evidence ids.
+    - **Rejection:** the repair is rejected if it changes the top answer (abstain flag, root_cause_component, mechanism, or the first hypothesis' (component, mechanism)). The invalid original then stands and counts wrong.
+    - **Other failures:** a repair that is still invalid, unparsable or an API failure also leaves the invalid original standing. No repair is attempted after an API failure or an unparsable original.
+    - **Cost:** B+'s usage is end to end (B's first call plus the repair). The report also shows "B+ over B", the repair calls alone.
+    - **Reporting:** B+ is reported with the same prominence as A: the same headline-table row and the same full paired 2x2 table vs C.
+    - **Unchanged:** no prompt, ranking or threshold of any other method.
+    - **Dev run (development figures):** 3 repairs (S04, S07, S09), all accepted with the top answer unchanged, none rejected.
+      - Repair cost: 3 calls, 275,114 input and 1,653 output tokens, 10.1 s of latency and 120.8 s of rate-limiter wait.
+      - B+ vs C: 5/8 vs 6/8, b = 0, c = 1, exact McNemar p = 1.000, so superiority was not established on this small benchmark.
+      - The check1 runs on S01 were not part of this run.

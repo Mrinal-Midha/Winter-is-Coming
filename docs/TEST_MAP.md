@@ -10,7 +10,7 @@ results; they **skip until the benchmark exists** (status on 2026-11-27: no scen
 
 File prefixes: `contract` = tests/test_contract.py, `rules` = tests/test_scoring_rules.py,
 `pipeline` = tests/test_pipeline.py, `harness` = tests/test_eval_harness.py,
-`scorer` = tests/test_eval_scorer.py, `veffect` = tests/test_eval_verifier_effect.py, `paired` = tests/test_eval_paired.py, `nontrunc` = tests/test_eval_no_truncation.py,
+`scorer` = tests/test_eval_scorer.py, `veffect` = tests/test_eval_verifier_effect.py, `paired` = tests/test_eval_paired.py, `nontrunc` = tests/test_eval_no_truncation.py, `bplus` = tests/test_eval_bplus.py,
 `acc1`-`acc4` = tests/acceptance/test_check1_localization.py ... test_check4_fair_reproducible.py.
 
 ## 1. Wrong origin service
@@ -123,3 +123,14 @@ tests check that derivation and the paired analysis built on it.
 |---|---|
 | no benchmark incident is truncated for A or B at the configured token cap (the cap is counted at 4 characters per token, about half the real count; DECISIONS E20) | nontrunc `test_no_benchmark_incident_is_truncated_for_a_or_b`, `test_there_are_benchmark_runs_to_guard` |
 | truncation, when it happens, is reported per incident | harness `test_b_truncation_is_reported` |
+
+## 9. Method B+ (DECISIONS E21)
+
+| Covers | Test |
+|---|---|
+| B+ is a separate default method; B is never replaced | bplus `test_b_plus_is_a_separate_default_method`, `test_b_plus_alone_reuses_the_stored_b_result_and_never_touches_it` |
+| no new first call: B+ reuses B's original response (stored result); valid B means B+ = B with no extra call | bplus `test_valid_b_means_b_plus_equals_b_with_no_extra_call`, `test_b_plus_alone_reuses_the_stored_b_result_and_never_touches_it` |
+| one bounded repair, only after a validation failure; prompt = B's input + original answer + errors, asking only to fix eids | bplus `test_repair_that_only_fixes_eids_is_accepted` |
+| a repair that changes the top answer is rejected and the invalid original counts wrong | bplus `test_repair_that_changes_the_answer_is_rejected_and_the_invalid_original_stands` |
+| a still-invalid, unparsable or failed repair counts wrong; no repair after an API failure or an unparsable original | bplus `test_repair_still_invalid_or_unparsable_counts_wrong`, `test_repair_api_failure_keeps_the_invalid_original`, `test_no_repair_after_an_api_failure_or_an_unparsable_original` |
+| B+ vs C has the same full paired table as A vs C, after the B vs C headline; B+ over B repair cost | bplus `test_b_plus_is_paired_against_c_with_the_same_prominence_as_a` |
