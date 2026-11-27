@@ -515,3 +515,12 @@ E28. **B+ contract v3** (`bplus-contract-v3`). It is E27 plus one allowance, and
       - B+ strict (v2): 4/8; vs C: only C right 2, only B+ right 0, exact McNemar p = 0.500.
       - B+ bounded (v3, now reported as B+): 5/8; vs C: only C right 1, only B+ right 0, exact McNemar p = 1.000.
       - Both: superiority was not established on this small benchmark.
+
+## 2026-11-27: review packs are never overwritten (eval chat)
+
+E29. **A review pack that has been given out is never overwritten.**
+    - **New versions:** each new version gets a new file name (`<pack>_v<N>.zip`) and an appended entry in `C:\coderedeview-pack\SUPERSESSION_LOG.md`. That entry records the version, the dev-eval commit it was built from, the SHA-256 and the status. Pack build scripts refuse to write over an existing file.
+    - **Admission:** before this rule, `smoke_S01_review.zip` and `audit_dev_model_records.zip` were rebuilt in place. Version 2 of `audit_dev_model_records.zip` (SHA-256 f8f6f5eb...a052), which the reviewer's report cites, was overwritten and no longer exists; so were `smoke_S01_review.zip` v3 (4821fbce...7fc) and earlier unhashed versions of both.
+      - The exact bytes cannot be restored, because zip files embed build timestamps.
+      - The content can be regenerated from the dev-eval commit listed in the log.
+    - **Current versions (built from 18dbf2e):** `smoke_S01_review_v5.zip` (5c13d224...9873) and `audit_dev_model_records_v4.zip` (7d6045bc...24a5). The overwritten names keep their last versions (v4 and v3) unchanged.
