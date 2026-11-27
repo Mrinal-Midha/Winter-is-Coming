@@ -390,3 +390,11 @@ C3. **Evaluation of C1 (only).** Before any live call, offline checks on the 10 
     calls, tokens), which are kept unchanged. C0 is derived from C's first output, so it changes too. The
     adopt/reject decision is taken on dev before any test-split run; no threshold is changed after seeing the
     results. The competing-hypotheses change (c-v2) is held and not part of this evaluation.
+C3a. **C1 adopted (user decision, 2026-11-27).** Dev re-run of C through the eval runner (gemini-3.5-flash-lite,
+    live, branch rerun/c1-span-onset, results commit 2861cad), paired against c-v1 (n=10, dev): correct 7 vs 7
+    with 0 discordant; diagnosable exact match 6/8 vs 6/8; abstentions 1 vs 1 (unnecessary 0, appropriate 1);
+    failures 0; calls 10 vs 10; tokens 60,639/5,362 vs 61,107/5,217; every cited eid resolves (72/72, 68/68).
+    C0 is derived from the new first outputs and is identical to C in both runs. Offline checks before the run:
+    no top suspect, explained_by set or gate changed; onset_after_affected penalties 1 incident under both. The
+    c-v1 results stay preserved on dev-eval. Development figure only. span_onset_time = "end" is the C setting
+    from now on.
