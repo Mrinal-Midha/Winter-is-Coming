@@ -174,7 +174,7 @@ C0 is C's first call from the same investigation, so C0's row is part of C's row
 | R | 0 | 0 | 0 | 0.0 | 0.0000 | 0 | 0 | 0.00 |
 | ABSTAIN | 0 | 0 | 0 | 0.0 | 0.0000 | 0 | 0 | 0.00 |
 
-C call cap per incident: 4. A/B prompt token cap: 120000. C0's row is C's first call, already counted in C's row: it is not an extra call.
+C call cap per incident: 4. A/B prompt token cap: 120000 (counted at 4 characters per token, about half the real token count; real input tokens are in the cost tables). C0's row is C's first call, already counted in C's row: it is not an extra call.
 
 ### Truncated incidents (reported separately)
 

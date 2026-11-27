@@ -50,7 +50,7 @@ class EvalConfig:
     """Everything a run depends on, except the key. `public()` is safe to log and goes into results."""
     settings: Settings
     client: str = "gemini"                  # "gemini" (real) or "mock" (plumbing only, never reported)
-    token_cap: int = 120_000                # prompt token cap for A and B (estimated, ~4 chars per token)
+    token_cap: int = 120_000                # prompt token cap for A and B, counted at 4 chars per token (~half the real count)
     extra: dict = field(default_factory=dict)
 
     @classmethod

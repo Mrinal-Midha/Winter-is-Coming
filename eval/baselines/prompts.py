@@ -6,7 +6,8 @@ ranking, evidence bundle). Each raw record is prefixed by its eid so the model c
 the file line number (CONTRACT 2.2), not a derived feature. The mechanism descriptions are the same general
 knowledge C's prompt states, so B is not handicapped by vocabulary.
 
-Truncation: if the serialized prompt would exceed the token cap (estimated at 4 characters per token), the
+Truncation: if the serialized prompt would exceed the token cap (counted at 4 characters per token, which is
+about half the real token count for this telemetry; DECISIONS E20), the
 OLDEST records (by timestamp, across all files) are dropped until it fits, and the counts are reported per
 incident (records_offered, records_included, records_dropped, truncated). Benchmark windows are meant to fit.
 """

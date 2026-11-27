@@ -239,7 +239,7 @@ Docs and tests only. Nothing under pipeline/, eval/ or env/ changed. env/.env.ex
 E1. **dev-pipeline merged into dev-eval** (no edits to pipeline/). Before the merge, the pipeline existed only on dev-pipeline. C is called only through `pipeline.investigate.investigate(run_dir, settings, client, run_id, prompt_log_dir)`. C0 builds the bundle through the same functions the pipeline's offline CLI path uses. The pipeline's own `MockClient` is the mock for every offline test.
 E2. **Staging and ids.** The runner copies `telemetry/*.jsonl` byte for byte into `<tmp>/<random>/<inc-id>/`. `inc-id` is the pipeline's `opaque_incident_id` (a hash of the telemetry bytes). It is identical for every method and every re-run, which cache replay (ACCEPTANCE check 4) needs.
 E3. **B's prompt.** Every raw record is prefixed by its eid (its line number, CONTRACT 2.2) so B can cite evidence. This is not a derived feature. B also gets docs/topology.json verbatim.
-    - Token cap: `EVAL_TOKEN_CAP`, default 120000, estimated at 4 characters per token. If the prompt is over the cap, the oldest records are dropped first.
+    - Token cap: `EVAL_TOKEN_CAP`, default 120000, counted at 4 characters per token, which is about half the real token count (see E20). If the prompt is over the cap, the oldest records are dropped first.
     - Counts are recorded per incident and per method (`records_offered/included/dropped/truncated`).
     - A gets the same cap, on logs only.
     - A/B prompt version `ab-v1`, hashed into the manifest.
@@ -386,3 +386,11 @@ E19. **Rule: rate-limiter API failures before the freeze.** An API failure cause
     - The original result file is kept byte for byte under `results/superseded/`. The report builder does not read that folder.
     - The original attempt stays in `results/attempts.log`, which is append-only.
     - **Applied once:** S02 / B, dev split. The original was HTTP 429 with retries exhausted at 2026-11-26T20:52:36Z. The re-attempt at 2026-11-26T21:12:16Z was ok, with one HTTP 503 retry recovered.
+
+## 2026-11-27: token-cap label corrected (eval chat)
+
+E20. **The A/B "token cap" is counted at 4 characters per token, about half the real token count.** This corrects the label only; the behaviour is unchanged.
+    - `EVAL_TOKEN_CAP` (default 120,000) is compared against the prompt's characters / 4.
+    - Measured on the dev run, B's prompts were 61,212 to 149,154 real input tokens, while this count gave 30,707 to 74,938. So "120,000" allows roughly 210,000 to 240,000 real tokens.
+    - No benchmark incident is truncated for A or B. `tests/test_eval_no_truncation.py` guards this over every benchmark run, so the label correction does not change any result.
+    - The summary label, code comments and E3 now say how the cap is counted. CONTRACT and CONVENTIONS are the integrator's documents and were not edited.

@@ -10,7 +10,7 @@ results; they **skip until the benchmark exists** (status on 2026-11-27: no scen
 
 File prefixes: `contract` = tests/test_contract.py, `rules` = tests/test_scoring_rules.py,
 `pipeline` = tests/test_pipeline.py, `harness` = tests/test_eval_harness.py,
-`scorer` = tests/test_eval_scorer.py, `veffect` = tests/test_eval_verifier_effect.py, `paired` = tests/test_eval_paired.py,
+`scorer` = tests/test_eval_scorer.py, `veffect` = tests/test_eval_verifier_effect.py, `paired` = tests/test_eval_paired.py, `nontrunc` = tests/test_eval_no_truncation.py,
 `acc1`-`acc4` = tests/acceptance/test_check1_localization.py ... test_check4_fair_reproducible.py.
 
 ## 1. Wrong origin service
@@ -116,3 +116,10 @@ tests check that derivation and the paired analysis built on it.
 | failed or invalid pairs are not compared, but still count as wrong in paired accuracy | veffect `test_failed_or_invalid_pairs_are_not_comparable_but_stay_in_accuracy` |
 | the extra cost of verification is exactly C's calls after the first | veffect `test_extra_cost_of_verification_is_c_minus_its_first_call` |
 | end-to-end totals per method (A, B, C0, C) next to the C-over-C0 overhead; latency includes repair calls and excludes the rate-limiter wait, which is reported separately | veffect `test_end_to_end_table_latency_includes_repairs_and_excludes_rate_limiter_wait` |
+
+## 8. Truncation guard
+
+| Covers | Test |
+|---|---|
+| no benchmark incident is truncated for A or B at the configured token cap (the cap is counted at 4 characters per token, about half the real count; DECISIONS E20) | nontrunc `test_no_benchmark_incident_is_truncated_for_a_or_b`, `test_there_are_benchmark_runs_to_guard` |
+| truncation, when it happens, is reported per incident | harness `test_b_truncation_is_reported` |

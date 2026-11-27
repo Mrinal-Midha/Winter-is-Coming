@@ -644,7 +644,7 @@ def render_summary(agg: dict, rows: list[dict], meta: dict, ve: dict | None = No
             L.append(f"| {m} | {c['calls']} | {c['input_tokens']} | {c['output_tokens']} | {c['latency_s']:.1f} | "
                      f"{c['cost_usd']:.4f} | {c['http_retries']} | {c['http_429']} | "
                      f"{(c['calls'] / d['n_total']) if d['n_total'] else 0:.2f} |")
-        L += ["", f"C call cap per incident: {meta['call_cap']}. A/B prompt token cap: {meta['token_cap']}. "
+        L += ["", f"C call cap per incident: {meta['call_cap']}. A/B prompt token cap: {meta['token_cap']} (counted at 4 characters per token, about half the real token count; real input tokens are in the cost tables). "
                   "C0's row is C's first call, already counted in C's row: it is not an extra call.", ""]
         L += ["### Truncated incidents (reported separately)", ""]
         tr = {m: d["truncated"] for m, d in per.items() if d["truncated"]}
