@@ -17,7 +17,7 @@ Scenarios: diagnosable n=8, ambiguous n=1, insufficient n=1
 | B | 4/8 = 50.0% [95% CI 21.5-78.5] | 4/8 = 50.0% [95% CI 21.5-78.5] | baseline (headline comparison) |
 | C | 6/8 = 75.0% [95% CI 40.9-92.9] | 6/8 = 75.0% [95% CI 40.9-92.9] | our pipeline (headline comparison) |
 | A | 6/8 = 75.0% [95% CI 40.9-92.9] | 6/8 = 75.0% [95% CI 40.9-92.9] | reference (raw logs only) |
-| B+ | 4/8 = 50.0% [95% CI 21.5-78.5] | 4/8 = 50.0% [95% CI 21.5-78.5] | B plus one bounded evidence repair (added 2026-11-27 after inspecting dev failures; DECISIONS E21, E27) |
+| B+ | 5/8 = 62.5% [95% CI 30.6-86.3] | 5/8 = 62.5% [95% CI 30.6-86.3] | B plus one bounded evidence repair (added 2026-11-27 after inspecting dev failures; DECISIONS E21, E27, E28) |
 | C0 | 6/8 = 75.0% [95% CI 40.9-92.9] | 6/8 = 75.0% [95% CI 40.9-92.9] | ablation: C's first output before verification (same investigation as C) |
 | R | component localization only: 2/8 = 25.0% [95% CI 7.1-59.1] | component localization only: 2/8 = 25.0% [95% CI 7.1-59.1] | no-LLM most-errors rule; excluded from the exact-match headline |
 | always-abstain | 0/8 = 0.0% [95% CI 0.0-32.4] | 0/8 = 0.0% [95% CI 0.0-32.4] | reference |
@@ -35,8 +35,8 @@ Excluded scenarios (original scenario id and reason; decided from telemetry and 
 | B vs C (headline) | audited | 8 | 4/8 | 6/8 | 0 | 2 | +25.0 points | 0.500 | superiority was not established on this small benchmark |
 | A vs C | original | 8 | 6/8 | 6/8 | 0 | 0 | +0.0 points | 1.000 | superiority was not established on this small benchmark |
 | A vs C | audited | 8 | 6/8 | 6/8 | 0 | 0 | +0.0 points | 1.000 | superiority was not established on this small benchmark |
-| B+ vs C | original | 8 | 4/8 | 6/8 | 0 | 2 | +25.0 points | 0.500 | superiority was not established on this small benchmark |
-| B+ vs C | audited | 8 | 4/8 | 6/8 | 0 | 2 | +25.0 points | 0.500 | superiority was not established on this small benchmark |
+| B+ vs C | original | 8 | 5/8 | 6/8 | 0 | 1 | +12.5 points | 1.000 | superiority was not established on this small benchmark |
+| B+ vs C | audited | 8 | 5/8 | 6/8 | 0 | 1 | +12.5 points | 1.000 | superiority was not established on this small benchmark |
 | C0 vs C | original | 8 | 6/8 | 6/8 | 0 | 0 | +0.0 points | 1.000 | superiority was not established on this small benchmark |
 | C0 vs C | audited | 8 | 6/8 | 6/8 | 0 | 0 | +0.0 points | 1.000 | superiority was not established on this small benchmark |
 
@@ -78,14 +78,14 @@ Excluded incidents (never attempted by one of the two methods): none.
 
 #### B+ vs C (development figures)
 
-B+ correct: 4/8. C correct: 6/8. Failures counted as wrong (in n): B+ 2, C 0.
+B+ correct: 5/8. C correct: 6/8. Failures counted as wrong (in n): B+ 1, C 0.
 
 | | C right | C wrong |
 |---|---|---|
-| **B+ right** | both right: 4 | only B+: 0 |
-| **B+ wrong** | only C: 2 | both wrong: 2 |
+| **B+ right** | both right: 5 | only B+: 0 |
+| **B+ wrong** | only C: 1 | both wrong: 2 |
 
-b (only B+) = 0, c (only C) = 2, n = 8. Paired difference (C minus B+) = (c - b) / n = +25.0 points. Exact McNemar p = 0.500.
+b (only B+) = 0, c (only C) = 1, n = 8. Paired difference (C minus B+) = (c - b) / n = +12.5 points. Exact McNemar p = 1.000.
 
 Conclusion: superiority was not established on this small benchmark.
 
@@ -119,7 +119,7 @@ Excluded incidents (never attempted by one of the two methods): none.
 | B | 4/8 = 50.0% [95% CI 21.5-78.5] | 0/1 | 0/1 |
 | C | 6/8 = 75.0% [95% CI 40.9-92.9] | 0/1 | 1/1 |
 | A | 6/8 = 75.0% [95% CI 40.9-92.9] | 0/1 | 0/1 |
-| B+ | 4/8 = 50.0% [95% CI 21.5-78.5] | 0/1 | 0/1 |
+| B+ | 5/8 = 62.5% [95% CI 30.6-86.3] | 0/1 | 0/1 |
 | C0 | 6/8 = 75.0% [95% CI 40.9-92.9] | 0/1 | 1/1 |
 | R | 0/8 = 0.0% [95% CI 0.0-32.4] | 0/1 | 0/1 |
 | ABSTAIN | 0/8 = 0.0% [95% CI 0.0-32.4] | 0/1 | 1/1 |
@@ -131,7 +131,7 @@ Excluded incidents (never attempted by one of the two methods): none.
 | B | 4/8 = 50.0% [95% CI 21.5-78.5] | 5/8 = 62.5% [95% CI 30.6-86.3] | 4/8 = 50.0% [95% CI 21.5-78.5] | 0.876 (n=5) | 1/8 = 12.5% [95% CI 2.2-47.1] |
 | C | 7/8 = 87.5% [95% CI 52.9-97.8] | 6/8 = 75.0% [95% CI 40.9-92.9] | 7/8 = 87.5% [95% CI 52.9-97.8] | 0.923 (n=8) | 0/8 = 0.0% [95% CI 0.0-32.4] |
 | A | 6/8 = 75.0% [95% CI 40.9-92.9] | 6/8 = 75.0% [95% CI 40.9-92.9] | 6/8 = 75.0% [95% CI 40.9-92.9] | 0.877 (n=8) | 0/8 = 0.0% [95% CI 0.0-32.4] |
-| B+ | 4/8 = 50.0% [95% CI 21.5-78.5] | 5/8 = 62.5% [95% CI 30.6-86.3] | 4/8 = 50.0% [95% CI 21.5-78.5] | 0.876 (n=5) | 1/8 = 12.5% [95% CI 2.2-47.1] |
+| B+ | 5/8 = 62.5% [95% CI 30.6-86.3] | 6/8 = 75.0% [95% CI 40.9-92.9] | 5/8 = 62.5% [95% CI 30.6-86.3] | 0.897 (n=6) | 1/8 = 12.5% [95% CI 2.2-47.1] |
 | C0 | 7/8 = 87.5% [95% CI 52.9-97.8] | 6/8 = 75.0% [95% CI 40.9-92.9] | 7/8 = 87.5% [95% CI 52.9-97.8] | 0.923 (n=8) | 0/8 = 0.0% [95% CI 0.0-32.4] |
 | R | 2/8 = 25.0% [95% CI 7.1-59.1] | 0/8 = 0.0% [95% CI 0.0-32.4] | 2/8 = 25.0% [95% CI 7.1-59.1] | 0.000 (n=8) | 0/8 = 0.0% [95% CI 0.0-32.4] |
 | ABSTAIN | 0/8 = 0.0% [95% CI 0.0-32.4] | 0/8 = 0.0% [95% CI 0.0-32.4] | 0/8 = 0.0% [95% CI 0.0-32.4] | n=0 | 8/8 = 100.0% [95% CI 67.6-100.0] |
@@ -155,7 +155,7 @@ Excluded incidents (never attempted by one of the two methods): none.
 | B | 6/10 = 60.0% [95% CI 31.3-83.2] | 4/6 = 66.7% [95% CI 30.0-90.3] | 0/2 | 1/8 = 12.5% [95% CI 2.2-47.1] | 0 of 10 | 6 of 10 (3 invalid output) |
 | C | 9/10 = 90.0% [95% CI 59.6-98.2] | 6/9 = 66.7% [95% CI 35.4-87.9] | 1/2 | 0/8 = 0.0% [95% CI 0.0-32.4] | 0 of 10 | 3 of 10 (0 invalid output) |
 | A | 10/10 = 100.0% [95% CI 72.2-100.0] | 6/10 = 60.0% [95% CI 31.3-83.2] | 0/2 | 0/8 = 0.0% [95% CI 0.0-32.4] | 0 of 10 | 4 of 10 (0 invalid output) |
-| B+ | 6/10 = 60.0% [95% CI 31.3-83.2] | 4/6 = 66.7% [95% CI 30.0-90.3] | 0/2 | 1/8 = 12.5% [95% CI 2.2-47.1] | 0 of 10 | 6 of 10 (3 invalid output) |
+| B+ | 7/10 = 70.0% [95% CI 39.7-89.2] | 5/7 = 71.4% [95% CI 35.9-91.8] | 0/2 | 1/8 = 12.5% [95% CI 2.2-47.1] | 0 of 10 | 5 of 10 (2 invalid output) |
 | C0 | 9/10 = 90.0% [95% CI 59.6-98.2] | 6/9 = 66.7% [95% CI 35.4-87.9] | 1/2 | 0/8 = 0.0% [95% CI 0.0-32.4] | 0 of 10 | 3 of 10 (0 invalid output) |
 | R | 10/10 = 100.0% [95% CI 72.2-100.0] | 0/10 = 0.0% [95% CI 0.0-27.8] | 0/2 | 0/8 = 0.0% [95% CI 0.0-32.4] | 0 of 10 | 10 of 10 (0 invalid output) |
 | ABSTAIN | 0/10 = 0.0% [95% CI 0.0-27.8] | n=0 (no data) | 2/2 | 8/8 = 100.0% [95% CI 67.6-100.0] | 0 of 10 | 9 of 10 (0 invalid output) |
@@ -167,7 +167,7 @@ Excluded incidents (never attempted by one of the two methods): none.
 | B | 56/69 = 81.2% [95% CI 70.4-88.6] | 3/10 = 30.0% [95% CI 10.8-60.3] |
 | C | 72/72 = 100.0% [95% CI 94.9-100.0] | 0/10 = 0.0% [95% CI 0.0-27.8] |
 | A | 63/63 = 100.0% [95% CI 94.3-100.0] | 0/10 = 0.0% [95% CI 0.0-27.8] |
-| B+ | 56/69 = 81.2% [95% CI 70.4-88.6] | 3/10 = 30.0% [95% CI 10.8-60.3] |
+| B+ | 58/69 = 84.1% [95% CI 73.7-90.9] | 2/10 = 20.0% [95% CI 5.7-51.0] |
 | C0 | 72/72 = 100.0% [95% CI 94.9-100.0] | 0/10 = 0.0% [95% CI 0.0-27.8] |
 | R | 30/30 = 100.0% [95% CI 88.6-100.0] | 0/10 = 0.0% [95% CI 0.0-27.8] |
 | ABSTAIN | n=0 (no data) | n=0 (no data) |
@@ -179,7 +179,7 @@ Excluded incidents (never attempted by one of the two methods): none.
 | B | 2/2 | 1/4 | 1/2 | 0/2 |
 | C | 2/2 | 4/4 | 1/2 | 0/2 |
 | A | 2/2 | 3/4 | 1/2 | 0/2 |
-| B+ | 2/2 | 1/4 | 1/2 | 0/2 |
+| B+ | 2/2 | 2/4 | 1/2 | 0/2 |
 | C0 | 2/2 | 4/4 | 1/2 | 0/2 |
 | R | 0/2 | 0/4 | 0/2 | 0/2 |
 | ABSTAIN | 0/2 | 1/4 | 0/2 | 0/2 |
@@ -272,7 +272,7 @@ Accuracy, C vs C0 (diagnosable, exact match, paired; same test as in "Paired com
 
 - **A**: Sees raw logs only: no metrics, no spans, no topology. It cannot see a latency rise or a resource saturating, and it cannot tell callers from dependencies, so it tends to blame the loudest logger.
 - **B**: Sees the same raw telemetry and topology as C, but must find onsets, order them and follow the call graph itself inside one prompt. Long windows can exceed the token cap (truncation reported), and it has no verifier: invented or wrong eids and over-confident answers pass through unchanged.
-- **B+**: Bounded evidence repair, added on 2026-11-27 after inspecting dev failures (DECISIONS E21, E27). B's original first answer plus at most one repair call. The repair is accepted only if every field outside the evidence list is byte-identical to the first answer, the evidence list keeps its count and order, and only evidence ids and claim texts change; changed claims are recorded. So malformed ids inside the hypotheses cannot be repaired, and a wrong diagnosis is never recovered. The repair call re-sends B's whole input (roughly doubling B's tokens on repaired incidents).
+- **B+**: Bounded evidence repair, added on 2026-11-27 after inspecting dev failures (DECISIONS E21, E27, E28). B's original first answer plus at most one repair call. The repair is accepted only if every field outside the evidence list is byte-identical to the first answer (except a malformed id in a hypothesis restored by exactly the same substitution as in the evidence list), the evidence list keeps its count and order, and only evidence ids and claim texts change; changed ids and claims are recorded. A wrong diagnosis is never recovered. The repair call re-sends B's whole input (roughly doubling B's tokens on repaired incidents).
 - **C0**: Not a separate call: C's first raw output from the evidence bundle, before the verifier, the repair call and the abstention gates. Citation errors and confident answers on ambiguous or insufficient incidents are not caught. It isolates what C's verification adds (paired, same investigation).
 - **R**: No model and no mechanism: blames the service with the most ERROR log lines. In a cascade the most visible service (often the gateway) is usually a victim, not the origin. Scored on component localization only; it never abstains, so it fails every ambiguous and insufficient scenario.
 - **ABSTAIN**: Always abstains. It passes insufficient scenarios and nothing else; it is the floor that shows abstention alone cannot win (ambiguous needs 2-3 valid hypotheses).

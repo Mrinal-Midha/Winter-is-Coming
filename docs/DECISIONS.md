@@ -497,3 +497,21 @@ E27. **B+ is a "bounded evidence repair"** (`bplus-contract-v2`, `eval/baselines
       - **S09:** accepted -> rejected (hypotheses), with the changed id and claim recorded; stays wrong.
       - **Development figures:** B+ is now 4/8, the same as B. B+ vs C: only C right 2, only B+ right 0, exact McNemar p = 0.500, so superiority was not established on this small benchmark.
     - **Ambiguity:** "outside the evidence list" was read literally, so `hypotheses[].supporting_eids` must stay byte-identical. On dev every malformed id also appears in the hypotheses, so no dev repair can now be accepted. A reading that also allows id-only changes inside the hypotheses would accept S04 again, and is a decision for the user.
+
+## 2026-11-27: B+ allows mirrored id-only fixes inside hypotheses (eval chat, user's decision)
+
+E28. **B+ contract v3** (`bplus-contract-v3`). It is E27 plus one allowance, and everything else in E27 stands.
+    - **The allowance:** an id string inside a hypothesis' `supporting_eids` or `contradicting_eids` may change, but only if:
+      - (a) it is an id-only fix: a malformed id restored to a well-formed one of the same kind (L/M/S) and, for L and M, the same line number;
+      - (b) the IDENTICAL old->new substitution was applied to an evidence item in the same response.
+    - **Everything else is still rejected:** no other character of any hypothesis may change, including list length and order, rationale, likelihood and every other key. Each accepted fix is recorded in `bplus.hypothesis_eid_fixes`.
+    - **Reason:** B+ is a format repair. The same malformed id appears both in the evidence list and in the hypotheses, so a format repair must correct it in both places. The strict reading (E27) therefore rejected every dev repair, which would understate the baseline. The mirror requirement keeps the allowance to format fixes: a hypothesis id cannot be pointed at a different record than the evidence list now cites.
+    - **Re-derived dev B+ again** from the stored responses, with no model call:
+      - **S04:** accepted (`L:69` -> `L:inventory:69` in the evidence list and in the hypothesis), so B+ is correct.
+      - **S07:** rejected; the second hypothesis' fixed ids (`L:48`, `M:307`) appear in no evidence item.
+      - **S09:** rejected; its hypothesis changes include ids the evidence list did not change in the same way, and a well-formed id moved to another service.
+    - **The strict variant is kept** byte for byte under `results/superseded/dev/B+/bplus-contract-v2/`; the contract-v1 records stay in `results/superseded/dev/B+/`.
+    - **Both figures (development figures, diagnosable, n = 8):**
+      - B+ strict (v2): 4/8; vs C: only C right 2, only B+ right 0, exact McNemar p = 0.500.
+      - B+ bounded (v3, now reported as B+): 5/8; vs C: only C right 1, only B+ right 0, exact McNemar p = 1.000.
+      - Both: superiority was not established on this small benchmark.

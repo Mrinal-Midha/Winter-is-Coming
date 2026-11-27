@@ -121,11 +121,15 @@ On the dev split, several of B's answers were thrown out because B wrote evidenc
 B and never replaces it.
 - It starts from B's original answer (no new first call).
 - If that answer failed validation, B+ makes one repair call that shows B its input, its answer and the errors.
-- The repair is kept only if it is a bounded evidence repair: every field outside the evidence list is exactly
-  the same as before (byte for byte), the evidence list has the same items in the same order, and only each
-  item's id and claim text changed. Every changed claim is recorded. Anything else (a changed answer, a changed
-  hypothesis, an added or removed evidence item) is rejected and B+ counts wrong.
-- So B+ is not an "id-only" fix: claim texts may change, and ids inside the hypotheses may NOT.
+- The repair is kept only if it is a bounded evidence repair: the evidence list has the same items in the same
+  order and only each item's id and claim text changed, and everything outside the evidence list is exactly the
+  same as before (byte for byte). One exception: a badly written id inside a hypothesis may be corrected, but
+  only to exactly the same corrected id that the repair also used in the evidence list (so `L:69` becomes
+  `L:inventory:69` in both places). Every changed id and claim is recorded. Anything else (a changed answer, a
+  reworded hypothesis, a correct id swapped for another, an added or removed evidence item) is rejected and B+
+  counts wrong.
+- So B+ is not an "id-only" fix: claim texts may change, and ids inside the hypotheses may change only as the
+  mirror of an evidence-list fix.
 - Because it was designed after seeing dev results, its dev numbers say less than B's; only the held-out
   (test) run can show whether it holds up.
 

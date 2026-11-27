@@ -15,7 +15,11 @@
  "failure": {
   "kind": "repair_rejected_outside_evidence_changed",
   "message": "repair changed fields outside the evidence list: ['hypotheses']; rejected, the invalid original stands",
-  "original_failure": null
+  "original_failure": {
+   "kind": "repair_rejected_outside_evidence_changed",
+   "message": "repair changed fields outside the evidence list: ['hypotheses']; rejected, the invalid original stands",
+   "original_failure": null
+  }
  },
  "diagnosis": {
   "run_id": "inc-77ad345433",
@@ -201,7 +205,7 @@
   ],
   "outcome": "rejected_outside_evidence_changed",
   "b_source": "results/dev/B/inc-77ad345433.json",
-  "contract": "bplus-contract-v2",
+  "contract": "bplus-contract-v3",
   "eid_changes": [
    {
     "index": 0,
@@ -219,14 +223,15 @@
    "hypotheses"
   ],
   "evidence_problems": [],
-  "accepted": false
+  "accepted": false,
+  "hypothesis_eid_fixes": []
  },
  "rederived": {
-  "contract": "bplus-contract-v2",
-  "timestamp": "2026-11-27T13:43:45Z",
+  "contract": "bplus-contract-v3",
+  "timestamp": "2026-11-27T14:11:37Z",
   "model_calls": 0,
   "from": "stored raw_responses[0] (B's first response) and raw_responses[1] (repair)",
-  "previous_outcome": "accepted",
-  "previous_status": "ok"
+  "previous_outcome": "rejected_outside_evidence_changed",
+  "previous_status": "invalid_output"
  }
 }

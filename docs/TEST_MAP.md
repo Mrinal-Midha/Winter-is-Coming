@@ -174,3 +174,11 @@ tests check that derivation and the paired analysis built on it.
 | every changed eid and claim text is recorded (incl. the S09-like move of a valid id to another service) | bplus `test_changed_claim_texts_are_recorded_and_allowed`, `test_s09_like_repair_switching_a_valid_id_to_another_service_is_recorded` |
 | an unchanged repair is accepted and records nothing | bplus `test_unchanged_repair_is_accepted_and_changes_nothing` |
 | re-derivation from stored responses only: no call, previous record kept, logged | bplus `test_rederivation_uses_only_stored_responses_and_keeps_the_previous_record` |
+
+## 14. B+ id-only fixes inside hypotheses (bplus-contract-v3, DECISIONS E28)
+
+| Covers | Test |
+|---|---|
+| a malformed hypothesis id may change only to the identical substitution applied to an evidence item (same kind, same line number); recorded | bplus `test_mirrored_id_only_fix_in_a_hypothesis_is_accepted_and_recorded`, `test_mirrored_fix_end_to_end_makes_b_plus_valid` |
+| rejected: a hypothesis fix not mirrored in the evidence list (S07), a well-formed id moved even if mirrored (S09), kind or line number changed, any other character of a hypothesis changed, an id added | bplus `test_hypothesis_changes_beyond_mirrored_id_only_fixes_are_rejected` |
+| re-derivation keeps every previous contract's records as recorded variants | bplus `test_rederivation_keeps_each_previous_contract_variant` |
