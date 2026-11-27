@@ -56,11 +56,24 @@ def confident(component="payments", mechanism="latency_injection", eids=("M:paym
 MECHANISMS = ("process_crash", "latency_injection", "error_injection", "bad_config_value", "resource_exhaustion")
 
 
-def c_answer(component="payments", mechanism="latency_injection", eids=("M:payments:p95_latency_ms:26",)) -> dict:
+def c_answer(component="payments", mechanism="latency_injection", eids=("M:payments:p95_latency_ms:26",),
+             audit: str = "ruled_out") -> dict:
     """A scripted answer for METHOD C: confident() plus an alternatives_audit (prompt c-v3), so it passes c-v3's
     verifier without an extra repair call. The pipeline at c-v1 simply ignores the key, and C's final
-    diagnosis never carries it (CONTRACT 2.4). Never give this to A, B or B+: the audit is C's own component."""
+    diagnosis never carries it (CONTRACT 2.4). Never give this to A, B or B+: the audit is C's own component.
+
+    audit="ruled_out": each other mechanism is ruled out by the cited record of `component`.
+    audit="unknown":   for fixtures where `component`'s telemetry is ABSENT (no record of it can be cited):
+                       each other mechanism is unknown, with `needed` naming the missing signals."""
     d = confident(component, mechanism, eids)
+    if audit == "unknown":
+        d["alternatives_audit"] = [
+            {"mechanism": m, "status": "unknown", "eids": [],
+             "reason": f"{component} has no telemetry in the window, so {m} at {component} cannot be settled",
+             "likelihood": None, "needed": f"{component} p95_latency_ms, error_rate, cpu_pct and pool_in_use "
+                                          f"for the incident window"}
+            for m in MECHANISMS if m != mechanism]
+        return d
     d["alternatives_audit"] = [
         {"mechanism": m, "status": "ruled_out", "eids": list(eids),
          "reason": f"the cited {component} record contradicts {m} at {component}", "likelihood": None, "needed": None}

@@ -138,7 +138,7 @@ def test_class_b_component_change_after_repair_and_paired_accuracy(tmp_path):
 
 
 def test_class_c_flip_to_abstention_by_gate_names_the_gate(tmp_path):
-    recs = run(MISSING, ["C", "C0"], tmp_path, client=MockClient([{"output": c_answer()}] * 2))
+    recs = run(MISSING, ["C", "C0"], tmp_path, client=MockClient([{"output": c_answer(audit="unknown")}] * 2))
     ve, _ = _ve(recs.values())
     c = ve["c"]
     assert c["classes"]["c"] == 1 and c["changed"] == 1
@@ -173,7 +173,7 @@ def test_exact_mcnemar_known_values():
 
 
 def test_summary_section_is_paired_with_classes_and_causes(tmp_path):
-    recs = run(MISSING, ["C", "C0"], tmp_path, client=MockClient([{"output": c_answer()}] * 2))
+    recs = run(MISSING, ["C", "C0"], tmp_path, client=MockClient([{"output": c_answer(audit="unknown")}] * 2))
     ve, rows = _ve(recs.values())
     text = render_summary(aggregate(rows), rows, {"label": "t", "bucket": "b", "model": "m", "commits": [],
                                                   "call_cap": "4", "token_cap": "1", "supports_n": 0},
