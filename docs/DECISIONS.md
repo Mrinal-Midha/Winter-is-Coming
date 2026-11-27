@@ -399,3 +399,14 @@ E17. **Freeze.** eval/manifest.json gets `results_reading_rule_sha256`. `python 
       - `test_frozen_dev_blind_audit_is_unchanged` pins both SHA-256s and checks the JSON's `frozen_at_utc`, `source_archive_sha256` and FROZEN status.
       - `.gitattributes` marks `docs/audit/** -text`, so git never normalises line endings on these files. Both are LF-only, so nothing changed on commit.
     - **Independence (RESULTS_READING_RULE §9.5):** this audit covers dev cases only. §9.5 restricts the reviewer's *test-split* findings, so sharing this dev audit with the pipeline and eval chats is allowed. A test-split audit must not be committed where those chats can read it before the final run.
+
+## 2026-11-27: reviewer's dev truth-comparison and fairness reports stored (integrator, on main)
+
+80. **Two more reports from the independent reviewer, stored in `docs/audit/` byte-for-byte as received:**
+    - `codered_dev_truth_comparison_REPORT.md`, SHA-256 `a51c2cd3e8dfd6fe042d5fa8b88cd470ba31a54f68fe37c67c967bd0068724c7`. It compares the frozen blind predictions (#79) with the sealed dev truth. It is the "new, separately saved report" that the frozen record requires; the frozen files themselves are unchanged.
+    - `codered_dev_model_fairness_REPORT.md`, SHA-256 `b517302b457819f326860861aa8c3aaee3f3d3d8eb548db4ef0faec40f9704d8`. It is the reviewer's development-only fairness audit of the methods.
+    - **Before committing**, both hashes were verified against the values supplied with them. Both files are LF-only and covered by `docs/audit/** -text`, and the committed blobs hash identically.
+    - **Checks before putting them where the pipeline and eval chats can read them:**
+      - Neither file contains a scenario canary.
+      - Both mention only dev scenarios (S01–S10) and state that the held-out test pack was not opened. That is consistent with RESULTS_READING_RULE §9.5, which restricts only test-split findings.
+    - **Never edited.** `test_frozen_dev_blind_audit_is_unchanged` now pins all four `docs/audit/` files. The new `test_every_audit_file_is_pinned` fails if a file in `docs/audit/` is added without being pinned, or a pinned file goes missing.

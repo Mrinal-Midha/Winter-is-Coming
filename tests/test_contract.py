@@ -1540,7 +1540,17 @@ def test_results_reading_rule_is_dated_and_referenced():
 FROZEN_AUDIT_SHA256 = {
     "docs/audit/dev_blind_predictions_FROZEN.json": "a0099ac923d7afca4f442df2277dfd603c0dd8cf1a5b713a8cb36cbaea962575",
     "docs/audit/dev_blind_audit_REPORT.md": "d8ee0be842659f5e189d5210078b31083513c00b6c313c99c4c9d6117eed6c64",
+    # The reviewer's later dev reports (DECISIONS #80): truth comparison and model fairness.
+    "docs/audit/codered_dev_truth_comparison_REPORT.md": "a51c2cd3e8dfd6fe042d5fa8b88cd470ba31a54f68fe37c67c967bd0068724c7",
+    "docs/audit/codered_dev_model_fairness_REPORT.md": "b517302b457819f326860861aa8c3aaee3f3d3d8eb548db4ef0faec40f9704d8",
 }
+
+
+def test_every_audit_file_is_pinned():
+    present = {p.relative_to(REPO).as_posix() for p in (REPO / "docs" / "audit").rglob("*") if p.is_file()}
+    assert present == set(FROZEN_AUDIT_SHA256), \
+        f"docs/audit/ must hold exactly the pinned files; unpinned: {sorted(present - set(FROZEN_AUDIT_SHA256))}, " \
+        f"missing: {sorted(set(FROZEN_AUDIT_SHA256) - present)}"
 
 
 def test_frozen_dev_blind_audit_is_unchanged():
