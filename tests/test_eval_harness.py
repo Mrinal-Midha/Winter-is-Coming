@@ -140,7 +140,9 @@ def test_b_prompt_holds_the_same_telemetry_and_topology_as_c_reads(tmp_path):
             assert line in user, f"B is missing a record of {f}"
     assert recs["B"]["truncation"]["truncated"] is False
     c_prompt = json.loads(json.loads((tmp_path / "prompt_log" / inc / "C-1.json").read_text(encoding="utf-8"))["text"])
-    assert text["response_schema"] == c_prompt["response_schema"]        # same output schema
+    from eval.fairness import schema_fairness_errors
+    # shared output schema byte-identical; C may only add its declared method-specific fields (check 4, E24)
+    assert schema_fairness_errors(text["response_schema"], c_prompt["response_schema"]) == []
 
 
 def test_b_truncation_is_reported(tmp_path):
@@ -258,7 +260,8 @@ def test_every_llm_method_uses_the_pipelines_machine_wide_spacer(tmp_path, monke
     turns = []
     client.spacer.wait_turn = lambda: turns.append(1) or 0.0                 # count turns, skip real waiting
     n = {"i": 0}
-    ok = gemini_transport(_json.dumps(confident()))
+    from eval_helpers import c_answer, c_aware_transport
+    ok = c_aware_transport(_json.dumps(confident()), _json.dumps(c_answer()))   # C's answer carries its audit
 
     def flaky(request):                                                       # first attempt 503, then fine
         n["i"] += 1

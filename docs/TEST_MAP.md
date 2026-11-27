@@ -154,3 +154,12 @@ tests check that derivation and the paired analysis built on it.
 | only that key is dropped; any other unexpected key still fails the schema check | c0keys `test_only_the_listed_key_is_dropped_other_unexpected_keys_still_fail` |
 | a no-op when the key is absent (also for unparsable, non-object and nested cases); no record field is added | c0keys `test_no_op_when_the_key_is_absent`, `test_record_has_no_dropped_keys_field_when_nothing_was_dropped` |
 | every stored real C0 result is reproduced unchanged from its C record | c0keys `test_every_stored_real_c0_result_is_reproduced_unchanged` |
+
+## 12. Acceptance check 4, schema fairness as reinterpreted (DECISIONS E24)
+
+| Covers | Test |
+|---|---|
+| the final diagnosis schema (CONTRACT 2.4) is identical for A, B and C; the audit never reaches a diagnosis | acc4 `test_final_diagnosis_schema_is_identical_for_a_b_and_c` |
+| the shared part of the request response schema is byte-identical between B and C (and A uses B's exactly); C adds only declared C-specific fields | acc4 `test_shared_request_schema_is_byte_identical_between_b_and_c`; harness `test_b_prompt_holds_the_same_telemetry_and_topology_as_c_reads` |
+| the check fails on a one-byte change, a reordering, an undeclared added field or an undeclared required entry, and if A and B differ | acc4 `test_fairness_check_accepts_identical_and_declared_c_specific_schemas`, `test_fairness_check_fails_on_any_other_difference`, `test_fairness_check_fails_if_a_and_b_differ` |
+| A, B and C use the same model and generation settings and read identical data | acc4 `test_b_and_c_read_identical_data_with_the_same_model_and_settings` |

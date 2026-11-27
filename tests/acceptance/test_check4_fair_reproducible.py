@@ -13,7 +13,12 @@ from pathlib import Path
 import pytest
 
 from acceptance_data import real_results
-from eval_helpers import CASCADE, MISSING, REPO, cfg, confident, failing_transport, gemini_transport, real_client, run
+import copy
+
+from eval_helpers import (CASCADE, MISSING, REPO, c_answer, c_aware_transport, cfg, confident, failing_transport,
+                          is_c_request, real_client, run)
+from eval.fairness import C_SPECIFIC_FIELDS, schema_fairness_errors, shared_part
+from pipeline.prompt import response_schema
 from eval.freeze import build_manifest, final_guard, log_final
 from eval.report import build_report
 from eval.scoring.evidence import eid_index
@@ -21,26 +26,105 @@ from eval.scoring.scorer import score_all
 from eval.scoring.truth import load_scenarios
 
 
-def test_b_and_c_read_identical_data_with_the_same_model_and_schema(tmp_path):
+def _fair_run(tmp_path):
     c = cfg("gemini", tmp=tmp_path)
     calls: list = []
-    client = real_client(c, gemini_transport(json.dumps(confident()), calls))
-    recs = run(CASCADE, ["B", "C"], tmp_path, client=client, c=c)
+    client = real_client(c, c_aware_transport(json.dumps(confident()), json.dumps(c_answer()), calls))
+    return run(CASCADE, ["A", "B", "C"], tmp_path, client=client, c=c), calls
+
+
+def test_b_and_c_read_identical_data_with_the_same_model_and_settings(tmp_path):
+    recs, calls = _fair_run(tmp_path)
     b, cc = recs["B"], recs["C"]
     assert b["client"] == cc["client"] == "gemini"
     assert b["incident_id"] == cc["incident_id"] and b["telemetry_sha256"] == cc["telemetry_sha256"]
     assert b["topology_sha256"] == cc["topology_sha256"]
     assert b["config"]["model"] == cc["config"]["model"]
-    schemas = {json.dumps(x["generationConfig"]["responseSchema"], sort_keys=True) for x in calls}
-    temps = {x["generationConfig"]["temperature"] for x in calls}
-    assert len(schemas) == 1 and len(temps) == 1, "B and C must use the same output schema and temperature"
+    gen = [{k: v for k, v in x["generationConfig"].items() if k != "responseSchema"} for x in calls]
+    assert all(g == gen[0] for g in gen), "A, B and C must use the same temperature and generation settings"
+
+
+def test_final_diagnosis_schema_is_identical_for_a_b_and_c(tmp_path):
+    from eval.baselines.llm import DIAGNOSIS_KEYS
+    from eval.scoring.scorer import schema_errors
+    recs, _ = _fair_run(tmp_path)
+    for m in ("A", "B", "C"):
+        d = recs[m]["diagnosis"]
+        assert list(d) == DIAGNOSIS_KEYS and schema_errors(d) == [], m       # CONTRACT 2.4, exact key set
+        assert not set(C_SPECIFIC_FIELDS) & set(d), m                       # the audit never reaches a diagnosis
+
+
+def test_shared_request_schema_is_byte_identical_between_b_and_c(tmp_path):
+    _, calls = _fair_run(tmp_path)
+    c_schemas = [x["generationConfig"]["responseSchema"] for x in calls if is_c_request(x)]
+    ab_schemas = [x["generationConfig"]["responseSchema"] for x in calls if not is_c_request(x)]
+    assert c_schemas and len(ab_schemas) == 2
+    a_schema, b_schema = ab_schemas
+    assert schema_fairness_errors(b_schema, c_schemas[0], a_schema) == []
+    assert json.dumps(b_schema).encode() == json.dumps(response_schema(list(b_schema["properties"]["root_cause_component"]["enum"]))).encode()
+    added = set(c_schemas[0]["properties"]) - set(b_schema["properties"])
+    assert added <= set(C_SPECIFIC_FIELDS)                                  # c-v1: nothing added; c-v3: the audit
+
+
+def _b_schema():
+    return response_schema(["gateway", "orders", "payments", "inventory", "db"])
+
+
+def _c_schema_with_audit():
+    s = _b_schema()
+    s["properties"]["alternatives_audit"] = {"type": "array", "items": {"type": "object"}}
+    s["required"] = s["required"] + ["alternatives_audit"]
+    return s
+
+
+def test_fairness_check_accepts_identical_and_declared_c_specific_schemas():
+    assert schema_fairness_errors(_b_schema(), _b_schema(), _b_schema()) == []
+    assert schema_fairness_errors(_b_schema(), _c_schema_with_audit(), _b_schema()) == []
+    assert json.dumps(shared_part(_c_schema_with_audit())).encode() == json.dumps(_b_schema()).encode()
+
+
+def _one_byte_change(s):
+    s["properties"]["hypotheses"]["maxItems"] = 4                               # 3 -> 4: a single byte
+    return s
+
+
+def _undeclared_field(s):
+    s["properties"]["extra_hint"] = {"type": "string"}
+    return s
+
+
+def _undeclared_required(s):
+    s["required"] = s["required"] + ["evidence_rank"]
+    return s
+
+
+def _reordered(s):
+    s["properties"] = dict(reversed(list(s["properties"].items())))       # same content, different bytes
+    return s
+
+
+@pytest.mark.parametrize("change,needle", [
+    (_one_byte_change, "not byte-identical"),
+    (_undeclared_field, "undeclared fields ['extra_hint']"),
+    (_undeclared_required, "requires undeclared fields ['evidence_rank']"),
+    (_reordered, "not byte-identical"),
+])
+def test_fairness_check_fails_on_any_other_difference(change, needle):
+    for base in (_b_schema, _c_schema_with_audit):
+        errs = schema_fairness_errors(_b_schema(), change(base()))
+        assert any(needle in e for e in errs), (base.__name__, errs)
+
+
+def test_fairness_check_fails_if_a_and_b_differ():
+    errs = schema_fairness_errors(_b_schema(), _b_schema(), _one_byte_change(_b_schema()))
+    assert any("A's request schema is not byte-identical" in e for e in errs)
 
 
 def test_rerun_from_the_response_cache_reproduces_identical_outputs(tmp_path):
     c = cfg("gemini", tmp=tmp_path)
     c.settings.use_cache = True
     first = run(CASCADE, ["B", "C"], tmp_path / "1", c=c,
-                client=real_client(c, gemini_transport(json.dumps(confident()))))
+                client=real_client(c, c_aware_transport(json.dumps(confident()), json.dumps(c_answer()))))
     again = run(CASCADE, ["B", "C"], tmp_path / "2", c=c, client=real_client(c, failing_transport()))
     for m in ("B", "C"):
         assert again[m]["diagnosis"] == first[m]["diagnosis"], m

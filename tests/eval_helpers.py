@@ -53,6 +53,39 @@ def confident(component="payments", mechanism="latency_injection", eids=("M:paym
             "proposed_action": {"description": "inspect", "dry_run_command": "kubectl describe deploy payments"}}
 
 
+MECHANISMS = ("process_crash", "latency_injection", "error_injection", "bad_config_value", "resource_exhaustion")
+
+
+def c_answer(component="payments", mechanism="latency_injection", eids=("M:payments:p95_latency_ms:26",)) -> dict:
+    """A scripted answer for METHOD C: confident() plus an alternatives_audit (prompt c-v3), so it passes c-v3's
+    verifier without an extra repair call. The pipeline at c-v1 simply ignores the key, and C's final
+    diagnosis never carries it (CONTRACT 2.4). Never give this to A, B or B+: the audit is C's own component."""
+    d = confident(component, mechanism, eids)
+    d["alternatives_audit"] = [
+        {"mechanism": m, "status": "ruled_out", "eids": list(eids),
+         "reason": f"the cited {component} record contradicts {m} at {component}", "likelihood": None, "needed": None}
+        for m in MECHANISMS if m != mechanism]
+    return d
+
+
+def is_c_request(body: dict) -> bool:
+    """C's prompt is the evidence bundle; A and B get raw telemetry."""
+    return body["contents"][0]["parts"][0]["text"].startswith("EVIDENCE BUNDLE")
+
+
+def c_aware_transport(b_text: str, c_text: str, counter: list | None = None) -> httpx.MockTransport:
+    """Like gemini_transport, but C's requests get c_text and every other request gets b_text."""
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        if counter is not None:
+            counter.append(body)
+        text = c_text if is_c_request(body) else b_text
+        return httpx.Response(200, json={
+            "candidates": [{"content": {"parts": [{"text": text}]}, "finishReason": "STOP"}],
+            "usageMetadata": {"promptTokenCount": 100, "candidatesTokenCount": 20}, "modelVersion": "test-model"})
+    return httpx.MockTransport(handler)
+
+
 def gemini_transport(text: str, counter: list | None = None) -> httpx.MockTransport:
     """A fake Gemini HTTP endpoint that always answers `text` (used to exercise the REAL client + cache)."""
     def handler(request: httpx.Request) -> httpx.Response:

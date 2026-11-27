@@ -445,3 +445,21 @@ E23. **`derive_c0` drops the top-level key `alternatives_audit` from C's raw fir
     - **Record:** C0's raw output (`raw_responses`) is kept exactly as returned. When the key is dropped, C0's result file records `c0_dropped_keys`.
     - **No-op when absent:** the original text is used unchanged and no field is added. A test re-derives every stored real C0 result from its C record and gets identical diagnoses, statuses, raw outputs and usage, so no existing result changes.
     - **Unchanged:** C's pipeline code, every prompt, ranking and threshold. No model calls were made.
+
+## 2026-11-27: acceptance check 4 reinterpreted for C's method-specific request fields (eval chat; user's choice "Option A, eval adapts")
+
+E24. **Acceptance check 4 is reinterpreted, narrowly.** Pipeline prompt c-v3 (branch dev-pipeline-c-v3, DECISIONS C4/C4a there) sends C's request with `c_response_schema`. That is the shared `response_schema` plus a top-level `alternatives_audit` property and its `required` entry.
+    - **Old rule and why it changed:** check 4 used to demand one identical request schema for B and C. That would forbid any method-specific component in C. The reading that keeps the check meaningful is that the outputs and the shared request contract must be identical, and the method may add only declared extras of its own.
+    - **New rule, as tested:**
+      - the FINAL diagnosis schema (CONTRACT 2.4) is identical for A, B and C (exact key set, the same validator);
+      - the SHARED part of the request response schema is byte-identical between B and C: C's schema minus the declared C-specific fields (property and required entry), serialized with key order preserved, compared byte for byte;
+      - A's request schema is byte-identical to B's;
+      - C may add only the fields declared in `eval/fairness.py` `C_SPECIFIC_FIELDS` (now: `alternatives_audit`).
+    - **Failure cases (tested):** the check fails on a one-byte change, a reordering, an undeclared added field or an undeclared required entry.
+    - **Works for both versions:** it passes with c-v1 (C adds nothing) and with c-v3.
+    - **Scripted test answers:** eval's scripted C answers (`c_answer` in tests/eval_helpers.py) carry a valid audit, so they pass c-v3's verifier without a repair call. c-v1 ignores the key. `derive_c0` still drops the key (E23).
+E25. **The alternatives audit is a C-method component; B and B+ do not get it.**
+    - A, B and B+ keep the shared `response_schema` and their own prompts, unchanged. They are never asked for an audit, and their outputs are never checked for one.
+    - The audit never appears in any final diagnosis (CONTRACT 2.4), so every method is scored on the same output schema.
+    - Any cost of the audit (output tokens, an extra repair call when it is incomplete) is C's own and is reported in C's end-to-end cost.
+    - Verification: the full suite was run on dev-eval and on a temporary worktree that merged dev-pipeline-c-v3 into a copy of dev-eval. The worktree was deleted afterwards, and the branch was not merged into dev-eval.
