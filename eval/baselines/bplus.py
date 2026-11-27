@@ -9,8 +9,10 @@ B+ is derived from B:
   repair call. The repair prompt repeats B's original input unchanged (so the valid eids are visible), then
   B's original answer, then the validation errors, and asks ONLY to correct the evidence ids.
 - The repair is ACCEPTED only under the bounded-evidence-repair contract (judge_repair, bplus-contract-v2):
-  every field outside the evidence list is byte-identical to the first response; the evidence list keeps its
-  item count and order and only each item's eid and claim text may change; the top answer is unchanged
+  every field outside the evidence list is byte-identical to the first response, except id-only fixes of
+  malformed ids inside the hypotheses (same kind, same line number, and the identical old->new substitution
+  applied to an evidence item in the same response; E28); the evidence list keeps its item
+  count and order and only each item's eid and claim text may change; the top answer is unchanged
   (abstain flag, root_cause_component, mechanism, first hypothesis' (component, mechanism)). Otherwise it is
   REJECTED and the invalid original stands (counted wrong). Every changed eid and claim text is recorded.
 - No repair is attempted when B's original cannot be parsed (there is no answer to keep), when B failed with
@@ -21,6 +23,7 @@ B+ is derived from B:
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 from pipeline.gemini import LLMError
@@ -30,7 +33,11 @@ from .llm import MethodContext, MethodOutcome, count_429, log_prompt, prompt_tex
 from .prompts import BASELINE_SYSTEM, build_prompt
 
 REPAIR_VERSION = "bplus-repair-v1"      # the repair PROMPT (unchanged)
-CONTRACT_VERSION = "bplus-contract-v2"   # the acceptance rule: bounded evidence repair (DECISIONS E27)
+CONTRACT_VERSION = "bplus-contract-v3"   # bounded evidence repair (E27) + id-only fixes in hypotheses (E28)
+
+# CONTRACT 2.2 eid grammar (same as the contract validator), and the parts an id-only fix must keep.
+_EID_OK = re.compile(r"^(?:L:[a-z][a-z0-9_-]*:[1-9]\d*|M:[a-z][a-z0-9_-]*:[a-z0-9_]+:[1-9]\d*|S:[A-Za-z0-9_.-]+)$")
+_TAIL_NUM = re.compile(r":([1-9]\d*)$")
 ALL_FILES = ("logs.jsonl", "metrics.jsonl", "spans.jsonl")
 REPAIR_TEXT = (
     "Your answer above failed automatic validation:\n- {errors}\n\n"
@@ -136,11 +143,54 @@ def _b(v) -> bytes:
     return json.dumps(v, ensure_ascii=False).encode("utf-8")
 
 
+def is_id_only_fix(old, new) -> bool:
+    """An id-only fix (E28): the OLD id was malformed, the NEW id is well formed, and both keep the same kind
+    (L, M or S) and, for L and M, the same line number. It restores missing segments; it cannot point elsewhere."""
+    if not isinstance(old, str) or not isinstance(new, str) or old == new:
+        return False
+    if _EID_OK.match(old) or not _EID_OK.match(new):
+        return False
+    if old[:2] != new[:2]:
+        return False
+    if new.startswith(("L:", "M:")):
+        mo, mn = _TAIL_NUM.search(old), _TAIL_NUM.search(new)
+        return bool(mo and mn and mo.group(1) == mn.group(1))
+    return True                                         # S: a malformed span id replaced by a well-formed one
+
+
+def _hypotheses_differ_only_by_id_fixes(oh, nh, fixes: list, mirrored: set) -> bool:
+    """Same hypotheses, same order, same keys and key order; every field byte-identical except elements of
+    supporting_eids / contradicting_eids (same list length). Each changed element must (a) be an id-only fix and
+    (b) be exactly an old->new substitution that was also applied to an evidence item in the same response.
+    No other character of any hypothesis may change."""
+    if not isinstance(oh, list) or not isinstance(nh, list) or len(oh) != len(nh):
+        return False
+    for i, (a, b) in enumerate(zip(oh, nh)):
+        if not isinstance(a, dict) or not isinstance(b, dict) or list(a) != list(b):
+            return False
+        for k in a:
+            if k in ("supporting_eids", "contradicting_eids"):
+                la, lb = a[k], b[k]
+                if not isinstance(la, list) or not isinstance(lb, list) or len(la) != len(lb):
+                    return False
+                for j, (x, y) in enumerate(zip(la, lb)):
+                    if x == y:
+                        continue
+                    if not is_id_only_fix(x, y) or (x, y) not in mirrored:
+                        return False
+                    fixes.append({"hypothesis": i, "field": k, "index": j, "old": x, "new": y})
+            elif _b(a[k]) != _b(b[k]):
+                return False
+    return True
+
+
 def judge_repair(orig: dict, rep: dict) -> dict:
-    """The bounded-evidence-repair contract (bplus-contract-v2, DECISIONS E27), on the raw model JSON objects:
+    """The bounded-evidence-repair contract (bplus-contract-v3, DECISIONS E27 + E28), on the raw model JSON objects:
       1. the top answer is unchanged;
       2. every field outside the evidence list is byte-identical to the first response (same keys, same order of
-         keys, same serialized value);
+         keys, same serialized value), EXCEPT id-only fixes inside the hypotheses' supporting/contradicting eid
+         lists (E28): a malformed id restored to a well-formed one of the same kind and line number, AND the
+         identical old->new substitution was applied to an evidence item in the same response;
       3. the evidence list keeps its item count and order, and in each item only "eid" and "claim" may change
          (same keys, every other key byte-identical).
     Every changed eid and every changed claim text is recorded, accepted or not."""
@@ -161,8 +211,16 @@ def judge_repair(orig: dict, rep: dict) -> dict:
                 "message": f"repair changed the top answer from {to} to {tr}; rejected, the invalid original stands"}
     outside_o = [k for k in orig if k != "evidence"]
     outside_n = [k for k in rep if k != "evidence"]
+    hyp_fixes: list[dict] = []
+    out["hypothesis_eid_fixes"] = hyp_fixes
     changed = sorted({k for k in set(outside_o) | set(outside_n)
                       if k not in orig or k not in rep or _b(orig[k]) != _b(rep[k])})
+    mirrored = {(c["old"], c["new"]) for c in eid_changes}          # substitutions applied in the evidence list
+    if "hypotheses" in changed and _hypotheses_differ_only_by_id_fixes(orig.get("hypotheses"), rep.get("hypotheses"),
+                                                                       hyp_fixes, mirrored):
+        changed.remove("hypotheses")                    # id-only fixes inside the hypotheses are allowed (E28)
+    else:
+        hyp_fixes.clear()
     if not changed and outside_o != outside_n:
         changed = ["(key order outside the evidence list)"]
     out["outside_evidence_changed"] = changed

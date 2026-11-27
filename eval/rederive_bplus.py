@@ -4,9 +4,9 @@
 
 For every results/<bucket>/B+/*.json whose repair call returned a response, the stored first response
 (raw_responses[0]) and repair response (raw_responses[1]) are judged again with judge_repair (bplus-contract-v2,
-DECISIONS E27). Records without a repair response are left as they are. A changed record keeps its client,
+DECISIONS E27, E28). Records without a repair response are left as they are. A changed record keeps its client,
 usage and raw responses. It gains "rederived", and the previous record is kept byte for byte under
-results/superseded/<bucket>/B+/. Each re-derivation is appended to results/attempts.log.
+results/superseded/<bucket>/B+/ (contract v1) or results/superseded/<bucket>/B+/<previous contract>/. Each re-derivation is appended to results/attempts.log.
 """
 from __future__ import annotations
 
@@ -69,7 +69,10 @@ def rederive_bucket(bucket: str, results_dir: Path = RESULTS, attempts_log: Path
         new = rederive_record(rec)
         if new is None:
             continue
-        sup = Path(results_dir) / "superseded" / bucket / "B+" / f.name
+        prev = (rec.get("bplus") or {}).get("contract")
+        # contract-v1 records (no "contract" field) live flat in superseded/<bucket>/B+/; later contracts get a
+        # sub-folder named after the contract, so every recorded variant is kept side by side.
+        sup = Path(results_dir) / "superseded" / bucket / "B+" / (prev or "") / f.name
         sup.parent.mkdir(parents=True, exist_ok=True)
         if not sup.exists():
             shutil.copyfile(f, sup)                      # the previous record, byte for byte

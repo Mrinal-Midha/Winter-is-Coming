@@ -198,3 +198,72 @@ def test_rederivation_uses_only_stored_responses_and_keeps_the_previous_record(t
     assert json.loads((tmp_path / "bucket" / "superseded" / "dev" / "B+" / f.name).read_text(encoding="utf-8")) == old
     log = (tmp_path / "attempts.log").read_text(encoding="utf-8")
     assert '"outcome": "rederived:rejected_outside_evidence_changed"' in log
+
+
+
+# ---------------------------------------------------------------- id-only fixes inside hypotheses (E28)
+
+def _with_ids(hyp_ids, ev_ids, rationale=None):
+    d = json.loads(json.dumps(GOOD))
+    d["hypotheses"][0]["supporting_eids"] = list(hyp_ids)
+    d["evidence"] = [{"eid": e, "claim": f"payments record {i}"} for i, e in enumerate(ev_ids)]
+    if rationale is not None:
+        d["hypotheses"][0]["rationale"] = rationale
+    return d
+
+
+def test_mirrored_id_only_fix_in_a_hypothesis_is_accepted_and_recorded():
+    orig = _with_ids(["M:26"], ["M:26"])
+    rep = _with_ids(["M:payments:p95_latency_ms:26"], ["M:payments:p95_latency_ms:26"])
+    v = judge_repair(orig, rep)
+    assert v["accepted"] and v["outside_evidence_changed"] == []
+    assert v["hypothesis_eid_fixes"] == [{"hypothesis": 0, "field": "supporting_eids", "index": 0,
+                                          "old": "M:26", "new": "M:payments:p95_latency_ms:26"}]
+
+
+@pytest.mark.parametrize("orig,rep,why", [
+    (_with_ids(["M:26", "L:8"], ["M:26"]), _with_ids(["M:payments:p95_latency_ms:26", "L:payments:8"],
+                                                    ["M:payments:p95_latency_ms:26"]),
+     "hypothesis fix not applied to any evidence item (the S07 case)"),
+    (_with_ids(["M:orders:request_rate:163"], ["M:orders:request_rate:163"]),
+     _with_ids(["M:inventory:request_rate:163"], ["M:inventory:request_rate:163"]),
+     "a WELL-FORMED id moved to another service, even if mirrored (the S09 case)"),
+    (_with_ids(["L:26"], ["L:26"]), _with_ids(["M:payments:p95_latency_ms:26"], ["M:payments:p95_latency_ms:26"]),
+     "kind changed (L -> M)"),
+    (_with_ids(["M:26"], ["M:26"]), _with_ids(["M:payments:p95_latency_ms:27"], ["M:payments:p95_latency_ms:27"]),
+     "line number changed"),
+    (_with_ids(["M:26"], ["M:26"]), _with_ids(["M:payments:p95_latency_ms:26"], ["M:payments:p95_latency_ms:26"],
+                                              rationale="payments got slow first"),
+     "another character of the hypothesis changed"),
+    (_with_ids(["M:26"], ["M:26"]), _with_ids(["M:payments:p95_latency_ms:26", "L:payments:8"],
+                                              ["M:payments:p95_latency_ms:26"]),
+     "an id was added to the hypothesis"),
+])
+def test_hypothesis_changes_beyond_mirrored_id_only_fixes_are_rejected(orig, rep, why):
+    v = judge_repair(orig, rep)
+    assert v["accepted"] is False and v["outcome"] == "rejected_outside_evidence_changed", why
+    assert v["outside_evidence_changed"] == ["hypotheses"] and v["hypothesis_eid_fixes"] == [], why
+
+
+def test_mirrored_fix_end_to_end_makes_b_plus_valid(tmp_path):
+    bad = _with_ids(["M:26"], ["M:26"])
+    good = _with_ids(["M:payments:p95_latency_ms:26"], ["M:payments:p95_latency_ms:26"])
+    recs = run(CASCADE, ["B", "B+"], tmp_path, client=MockClient([{"output": bad}, {"output": good}]))
+    assert recs["B"]["status"] == "invalid_output"
+    bp = recs["B+"]
+    assert bp["status"] == "ok" and bp["bplus"]["outcome"] == "accepted" and _score(bp)["correct"] is True
+    assert bp["bplus"]["contract"] == "bplus-contract-v3" and len(bp["bplus"]["hypothesis_eid_fixes"]) == 1
+
+
+def test_rederivation_keeps_each_previous_contract_variant(tmp_path):
+    from eval.rederive_bplus import rederive_bucket
+    bad = _with_ids(["M:26"], ["M:26"]); good = _with_ids(["M:payments:p95_latency_ms:26"], ["M:payments:p95_latency_ms:26"])
+    rec = run(CASCADE, ["B", "B+"], tmp_path, client=MockClient([{"output": bad}, {"output": good}]))["B+"]
+    strict = {**rec, "status": "invalid_output", "bplus": {**rec["bplus"], "contract": "bplus-contract-v2",
+                                                           "outcome": "rejected_outside_evidence_changed"}}
+    d = tmp_path / "bucket" / "dev" / "B+"; d.mkdir(parents=True)
+    (d / "x.json").write_text(json.dumps(strict), encoding="utf-8")
+    changes = rederive_bucket("dev", results_dir=tmp_path / "bucket", attempts_log=tmp_path / "a.log")
+    assert changes[0]["now"] == ("ok", "accepted")
+    kept = tmp_path / "bucket" / "superseded" / "dev" / "B+" / "bplus-contract-v2" / "x.json"
+    assert json.loads(kept.read_text(encoding="utf-8")) == json.loads(json.dumps(strict))   # strict variant kept
