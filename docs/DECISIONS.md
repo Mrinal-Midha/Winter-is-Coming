@@ -371,3 +371,22 @@ E17. **Freeze.** eval/manifest.json gets `results_reading_rule_sha256`. `python 
 75. **Regenerated before hashing** (allowed: no method had run and nothing was hashed yet): S07-7 (a wall-clock jump during the run cut metrics short; the runner now records `clock_drift_s` and per-service metric tick counts and warns), S08 (40 ms call timeout almost never fired; now 12 ms), S13/S14 (P6 error rates 15%/30% gave no visible retry amplification; now 25%/40%), S03 (changed from db error_injection to db process_crash so db error_injection is only used by the held-out P6 scenarios).
 76. **Reserve S23-S28** stay spec-only as decided (#68): `"reserve": true`, `"eids_pending": true`, prose evidence, no runs/benchmark folders.
 77. **Hashes.** docs/dataset_hashes.txt lists the SHA-256 of every scenarios/*.json and benchmark/*/telemetry/*.jsonl plus a tree hash; docs/reserve_hashes.txt does the same for scenarios/reserve/*.json. `python -m env.hash_dataset --check` verifies them. Benchmark runs are never regenerated after hashing.
+
+## 2026-11-27: span onset timing (pipeline chat, dev-pipeline, approved by the user)
+
+C1. **Span anomalies are time-stamped when they become observable** (span start + duration), and a span
+    belongs to the baseline only if it ended before the baseline cutoff (PARAMS `span_onset_time = "end"`;
+    `"start"` reproduces the earlier behaviour). Reason: an anomaly cannot be detected before it is
+    observable; stamping at span start biased onsets towards callers, because a caller's span always starts
+    before its callee's. This corrects the onset definition; no threshold changed. Measured before the change
+    (deterministic stages only, the 10 dev runs): top suspect, explained_by sets and the missing-data gate
+    unchanged; victim order changed in 5 runs; bundle onset times changed in all runs. Risk: span-derived
+    onsets move later by up to the span duration, which can affect onset-order checks when a timeout
+    exceeds the onset tolerance.
+C3. **Evaluation of C1 (only).** Before any live call, offline checks on the 10 dev runs: diff of the
+    deterministic stages and the number of onset_after_affected penalties (x0.7) under old versus new
+    timestamps; any change of a top suspect stops the work for review. Then one re-run of C on the dev split
+    only, through the eval runner, reported paired against the earlier C results (exact match, abstentions,
+    calls, tokens), which are kept unchanged. C0 is derived from C's first output, so it changes too. The
+    adopt/reject decision is taken on dev before any test-split run; no threshold is changed after seeing the
+    results. The competing-hypotheses change (c-v2) is held and not part of this evaluation.

@@ -3,7 +3,8 @@
 Baseline = the first `baseline_frac` of the telemetry window. Ground-truth timing is never used.
 Four kinds of signal, each giving a first-anomaly time:
   metric  value leaves the baseline band for 2 consecutive samples (or the last sample)
-  span    status error/timeout, or duration far above the baseline for that service+operation
+  span    status error/timeout, or duration far above the baseline for that service+operation,
+          time-stamped when observable: span start + duration (PARAMS span_onset_time, DECISIONS C1)
   log     a WARN/ERROR/CRITICAL line whose message template never appeared in the baseline
   silence a service that stops emitting any telemetry well before the window ends
 A service's onset is the earliest of its signals.
@@ -121,14 +122,27 @@ def detect_metric_onsets(tel: Telemetry, baseline_end: float, p: dict) -> tuple[
     return onsets, no_base
 
 
+def span_time(s: dict, p: dict) -> float:
+    """When a span's anomaly is observable. "end" (default, DECISIONS C1): start + duration, because a
+    slow or failed call is only known when it returns or times out. "start": the c-v1 behaviour."""
+    mode = p.get("span_onset_time", "end")
+    if mode == "end":
+        return s["t_end"]
+    if mode == "start":
+        return s["t"]
+    raise ValueError(f"span_onset_time must be 'end' or 'start', got {mode!r}")
+
+
 def detect_span_anomalies(tel: Telemetry, baseline_end: float, p: dict) -> list[dict]:
+    # A span joins the baseline only if it was observable (ended, in "end" mode) before the cutoff.
     base = defaultdict(list)
     for s in tel.spans:
-        if s["t"] < baseline_end and s.get("status") == "ok":
+        if span_time(s, p) < baseline_end and s.get("status") == "ok":
             base[(s["service"], s.get("operation"))].append(float(s.get("duration_ms", 0)))
     out = []
     for s in tel.spans:
-        if s["t"] < baseline_end:
+        t = span_time(s, p)
+        if t < baseline_end:
             continue
         reason = None
         if s.get("status") in ("error", "timeout"):
@@ -141,7 +155,7 @@ def detect_span_anomalies(tel: Telemetry, baseline_end: float, p: dict) -> list[
                 if float(s.get("duration_ms", 0)) > limit:
                     reason = f"slow {s['duration_ms']:g}ms vs baseline median {med:g}ms"
         if reason:
-            out.append({"eid": s["eid"], "service": s["service"], "t": s["t"], "reason": reason})
+            out.append({"eid": s["eid"], "service": s["service"], "t": t, "reason": reason})
     return out
 
 
