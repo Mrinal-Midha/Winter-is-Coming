@@ -1,5 +1,5 @@
-"""Method B+ (introduced 2026-11-27, AFTER inspecting dev failures; docs/DECISIONS.md E21). A separate method;
-B is never replaced or changed.
+"""Method B+, "bounded evidence repair" (introduced 2026-11-27 AFTER inspecting dev failures, DECISIONS E21;
+contract tightened in E27). A separate method; B is never replaced or changed.
 
 B+ is derived from B:
 - It reuses B's ORIGINAL first response (the stored B result, identical to the cached response). It makes no
@@ -8,8 +8,11 @@ B+ is derived from B:
 - If B failed schema or evidence-id format validation (status invalid_output), B+ makes AT MOST ONE bounded
   repair call. The repair prompt repeats B's original input unchanged (so the valid eids are visible), then
   B's original answer, then the validation errors, and asks ONLY to correct the evidence ids.
-- The repair is REJECTED, and the invalid original stands (counted wrong), if the repaired answer changes the
-  top answer: abstain flag, root_cause_component, mechanism, or the first hypothesis' (component, mechanism).
+- The repair is ACCEPTED only under the bounded-evidence-repair contract (judge_repair, bplus-contract-v2):
+  every field outside the evidence list is byte-identical to the first response; the evidence list keeps its
+  item count and order and only each item's eid and claim text may change; the top answer is unchanged
+  (abstain flag, root_cause_component, mechanism, first hypothesis' (component, mechanism)). Otherwise it is
+  REJECTED and the invalid original stands (counted wrong). Every changed eid and claim text is recorded.
 - No repair is attempted when B's original cannot be parsed (there is no answer to keep), when B failed with
   an API error, or when B crashed. Those B+ results equal B's failure.
 - Usage = B's first call + the repair call, so B+'s cost is end to end. "B+ over B" in the report is the
@@ -26,7 +29,8 @@ from pipeline.prompt import response_schema
 from .llm import MethodContext, MethodOutcome, count_429, log_prompt, prompt_text, to_diagnosis
 from .prompts import BASELINE_SYSTEM, build_prompt
 
-REPAIR_VERSION = "bplus-repair-v1"
+REPAIR_VERSION = "bplus-repair-v1"      # the repair PROMPT (unchanged)
+CONTRACT_VERSION = "bplus-contract-v2"   # the acceptance rule: bounded evidence repair (DECISIONS E27)
 ALL_FILES = ("logs.jsonl", "metrics.jsonl", "spans.jsonl")
 REPAIR_TEXT = (
     "Your answer above failed automatic validation:\n- {errors}\n\n"
@@ -50,7 +54,7 @@ def top_answer(d: dict | None):
 
 def repair_template_hash() -> str:
     from ..common import sha256_text
-    return sha256_text(REPAIR_VERSION + BASELINE_SYSTEM + REPAIR_TEXT)
+    return sha256_text(REPAIR_VERSION + CONTRACT_VERSION + BASELINE_SYSTEM + REPAIR_TEXT)
 
 
 def _add_usage(base: dict, res, ctx: MethodContext, failed: LLMError | None = None) -> dict:
@@ -121,10 +125,68 @@ def derive_bplus(b_out: MethodOutcome, incident_id: str, ctx: MethodContext, inc
         return invalid_original("repair_unparsable", f"repaired answer is not valid JSON ({problem}); "
                                 "the invalid original stands", usage)
     rep["repaired_top"] = top_answer(repaired)
-    if top_answer(repaired) != top_answer(orig):
-        rep.update(outcome="rejected_answer_changed")
-        return invalid_original("repair_rejected_answer_changed",
-                                f"repair changed the top answer from {top_answer(orig)} to {top_answer(repaired)}; "
-                                "rejected, the invalid original stands", usage)
-    rep.update(outcome="accepted")
+    verdict = judge_repair(json.loads(orig_text), json.loads(res.text))
+    rep.update(contract=CONTRACT_VERSION, **{k: v for k, v in verdict.items() if k != "message"})
+    if not verdict["accepted"]:
+        return invalid_original(f"repair_{verdict['outcome']}", verdict["message"], usage)
     return MethodOutcome(repaired, "ok", usage=usage, truncation=trunc, raw_texts=raw, extra=extra)
+
+
+def _b(v) -> bytes:
+    return json.dumps(v, ensure_ascii=False).encode("utf-8")
+
+
+def judge_repair(orig: dict, rep: dict) -> dict:
+    """The bounded-evidence-repair contract (bplus-contract-v2, DECISIONS E27), on the raw model JSON objects:
+      1. the top answer is unchanged;
+      2. every field outside the evidence list is byte-identical to the first response (same keys, same order of
+         keys, same serialized value);
+      3. the evidence list keeps its item count and order, and in each item only "eid" and "claim" may change
+         (same keys, every other key byte-identical).
+    Every changed eid and every changed claim text is recorded, accepted or not."""
+    eid_changes, claim_changes = [], []
+    oe, ne = orig.get("evidence"), rep.get("evidence")
+    if isinstance(oe, list) and isinstance(ne, list):
+        for i, (a, b) in enumerate(zip(oe, ne)):
+            if isinstance(a, dict) and isinstance(b, dict):
+                if a.get("eid") != b.get("eid"):
+                    eid_changes.append({"index": i, "old": a.get("eid"), "new": b.get("eid")})
+                if a.get("claim") != b.get("claim"):
+                    claim_changes.append({"index": i, "old": a.get("claim"), "new": b.get("claim")})
+    out = {"eid_changes": eid_changes, "claim_changes": claim_changes, "outside_evidence_changed": [],
+           "evidence_problems": []}
+    to, tr = top_answer(orig), top_answer(rep)
+    if to != tr:
+        return {**out, "accepted": False, "outcome": "rejected_answer_changed",
+                "message": f"repair changed the top answer from {to} to {tr}; rejected, the invalid original stands"}
+    outside_o = [k for k in orig if k != "evidence"]
+    outside_n = [k for k in rep if k != "evidence"]
+    changed = sorted({k for k in set(outside_o) | set(outside_n)
+                      if k not in orig or k not in rep or _b(orig[k]) != _b(rep[k])})
+    if not changed and outside_o != outside_n:
+        changed = ["(key order outside the evidence list)"]
+    out["outside_evidence_changed"] = changed
+    if changed:
+        return {**out, "accepted": False, "outcome": "rejected_outside_evidence_changed",
+                "message": f"repair changed fields outside the evidence list: {changed}; rejected, the invalid "
+                           f"original stands"}
+    problems = []
+    if not isinstance(oe, list) or not isinstance(ne, list):
+        problems.append("evidence is not a list")
+    elif len(oe) != len(ne):
+        problems.append(f"evidence item count changed ({len(oe)} -> {len(ne)})")
+    else:
+        for i, (a, b) in enumerate(zip(oe, ne)):
+            if not isinstance(a, dict) or not isinstance(b, dict) or list(a) != list(b):
+                problems.append(f"evidence[{i}]: keys changed")
+                continue
+            for k in a:
+                if k not in ("eid", "claim") and _b(a[k]) != _b(b[k]):
+                    problems.append(f"evidence[{i}].{k} changed")
+    out["evidence_problems"] = problems
+    if problems:
+        return {**out, "accepted": False, "outcome": "rejected_evidence_structure_changed",
+                "message": f"repair changed the evidence list beyond ids and claim text: {problems}; rejected, the "
+                           f"invalid original stands"}
+    return {**out, "accepted": True, "outcome": "accepted",
+            "message": f"accepted: {len(eid_changes)} evidence id(s) and {len(claim_changes)} claim text(s) changed"}

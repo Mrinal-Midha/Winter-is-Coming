@@ -13,7 +13,7 @@ JSON format: a root-cause component, a mechanism (one of five fault types), or "
 | **C** | our pipeline: deterministic pre-analysis (when did each service go wrong, who calls whom), an evidence bundle, Gemini, then a verifier and abstention rules | the thing we built |
 | **B** | the same raw telemetry and the same service map as C, in one Gemini prompt | **the fair baseline: the headline is B vs C** |
 | **A** | raw logs only, one Gemini prompt | a simple reference |
-| **B+** | B's own first answer, plus at most one repair call that may only fix badly written evidence ids | added after we saw B lose points to malformed ids (dev, 2026-11-27); shows how much of B's gap is citation format, not diagnosis |
+| **B+** | B's own first answer, plus at most one "bounded evidence repair" call: only the evidence list's ids and claim texts may change, everything else must stay byte-identical | added after we saw B lose points to malformed ids (dev, 2026-11-27); shows how much of B's gap is citation format, not diagnosis |
 | **C0** | not a separate call: C's own first answer, before its verifier, repair call and abstention rules | shows what C's checking steps add, comparing the same investigation before and after |
 | **R** | no model: "blame the service with the most error logs" | what basic monitoring does |
 | **always-abstain** | always says "I don't know" | shows that abstaining alone cannot win |
@@ -114,16 +114,18 @@ because a method failed on it. The list lives in `eval/exclusions.json` and is f
 - Exclusions cost power. With 6 diagnosable scenarios, a difference can only be shown if C wins all of
   at least 6 disagreements (6 vs 0, p = 0.031). The report prints this limit for each denominator.
 
-## B+: is B's gap just citation format?
+## B+: bounded evidence repair
 
 On the dev split, several of B's answers were thrown out because B wrote evidence ids wrongly (for example
-`L:117` instead of `L:db:117`). B+ was added afterwards to check how much this matters. It is reported next to
+`L:117` instead of `L:db:117`). B+ was added afterwards to see how much this matters. It is reported next to
 B and never replaces it.
 - It starts from B's original answer (no new first call).
-- If that answer failed validation, B+ makes one repair call that shows B its input, its answer and the errors,
-  and asks only to fix the ids.
-- If the repaired answer names a different service or fault type, the repair is rejected and B+ counts wrong,
-  so B+ can never "fix" a wrong diagnosis.
+- If that answer failed validation, B+ makes one repair call that shows B its input, its answer and the errors.
+- The repair is kept only if it is a bounded evidence repair: every field outside the evidence list is exactly
+  the same as before (byte for byte), the evidence list has the same items in the same order, and only each
+  item's id and claim text changed. Every changed claim is recorded. Anything else (a changed answer, a changed
+  hypothesis, an added or removed evidence item) is rejected and B+ counts wrong.
+- So B+ is not an "id-only" fix: claim texts may change, and ids inside the hypotheses may NOT.
 - Because it was designed after seeing dev results, its dev numbers say less than B's; only the held-out
   (test) run can show whether it holds up.
 

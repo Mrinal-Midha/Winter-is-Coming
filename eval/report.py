@@ -38,9 +38,11 @@ LIMITATIONS = {
     "B": "Sees the same raw telemetry and topology as C, but must find onsets, order them and follow the call "
          "graph itself inside one prompt. Long windows can exceed the token cap (truncation reported), and it "
          "has no verifier: invented or wrong eids and over-confident answers pass through unchanged.",
-    "B+": "Added on 2026-11-27 after inspecting dev failures (DECISIONS E21). B's original first answer plus at "
-          "most one repair call that may only correct evidence ids; a repair that changes the answer is rejected. "
-          "It fixes citation format only, so it cannot recover a wrong diagnosis, and its repair call re-sends B's "
+    "B+": "Bounded evidence repair, added on 2026-11-27 after inspecting dev failures (DECISIONS E21, E27). B's "
+          "original first answer plus at most one repair call. The repair is accepted only if every field outside "
+          "the evidence list is byte-identical to the first answer, the evidence list keeps its count and order, "
+          "and only evidence ids and claim texts change; changed claims are recorded. So malformed ids inside the "
+          "hypotheses cannot be repaired, and a wrong diagnosis is never recovered. The repair call re-sends B's "
           "whole input (roughly doubling B's tokens on repaired incidents).",
     "C0": "Not a separate call: C's first raw output from the evidence bundle, before the verifier, the repair "
           "call and the abstention gates. Citation errors and confident answers on ambiguous or insufficient "
@@ -661,7 +663,7 @@ def render_summary(agg: dict, rows: list[dict], meta: dict, ve: dict | None = No
                                         if m in per_aud else "n=0 (no data)")
         roles = {"B": "baseline (headline comparison)", "C": "our pipeline (headline comparison)",
                  "A": "reference (raw logs only)",
-                 "B+": "B plus one bounded evidence-id repair (added 2026-11-27 after inspecting dev failures)", "C0": "ablation: C's first output before verification (same investigation as C)"}
+                 "B+": "B plus one bounded evidence repair (added 2026-11-27 after inspecting dev failures; DECISIONS E21, E27)", "C0": "ablation: C's first output before verification (same investigation as C)"}
         for m in HEADLINE_LLM:
             if m in per:
                 d = per[m]["diagnosable"]
