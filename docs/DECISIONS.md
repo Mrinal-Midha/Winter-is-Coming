@@ -412,3 +412,18 @@ E21. **B+ is a separate method, introduced on 2026-11-27 after inspecting the de
       - Repair cost: 3 calls, 275,114 input and 1,653 output tokens, 10.1 s of latency and 120.8 s of rate-limiter wait.
       - B+ vs C: 5/8 vs 6/8, b = 0, c = 1, exact McNemar p = 1.000, so superiority was not established on this small benchmark.
       - The check1 runs on S01 were not part of this run.
+
+## 2026-11-27: reading-rule addendum (integrator, on main)
+
+78. **`docs/RESULTS_READING_RULE.md` gained section 9, "Addendum, 2026-11-27 (pre-freeze)".** It was appended at the end. Sections 1–8 are byte-for-byte unchanged from ae02818, and their SHA-256 is still `3770f4e9…57965d7d`. The whole document's SHA-256 is now `3709522cb0002079d1c97c83567fe4691568792b956ef151c21bdfa4673a0a27`, and that is the value the freeze manifest will record (`results_reading_rule_sha256`).
+    - **9.1:** B+ (B plus at most one bounded schema/evidence-id repair that may not change the top hypothesis) is a separate control. It was introduced after dev failures were inspected, which the doc states openly. The headline stays B vs C. A vs C and B+ vs C get equal prominence in the same paired tables, and no "strongest baseline" is chosen after seeing test results.
+    - **9.2:** the original denominator (all 8 diagnosable test scenarios) and the audited denominator are reported side by side. Excluded scenarios are listed by original id and reason, and are still reported separately.
+    - **9.3:** the exclusion rule for held-out scenarios is fixed before the test audit pack is opened.
+      - Exclusion is allowed only for an independently documented validity defect, in one of five listed categories. A valid but difficult scenario stays.
+      - Reviewer–author disagreement alone does not exclude a scenario. The author must demonstrate observability, the project lead decides from the telemetry and both written arguments, and any scenario kept over an objection is disclosed together with the dissent.
+      - Exclusions are decided from validity only, never from method outputs. They are final before the final run, apply equally to every method, and the excluded scenario is never regenerated or replaced.
+    - **9.4:** exclusions reduce power. With 6 diagnosable scenarios, only 6 vs 0 reaches p < 0.05 under the exact McNemar test (p = 0.031; 5 vs 0 gives 0.0625). Both figures were checked with the section 1 formula. The criteria are never adjusted to preserve significance.
+    - **9.5:** the blind reviewer's test-split findings must not reach the pipeline-development chats before the final run. Only scenario ids and defect categories are recorded.
+    - **Reason:** B+ and the exclusion rule were proposed while dev data was being inspected. Writing them down, dated, before the freeze and before the test audit pack is opened is what keeps them from being chosen after the results.
+    - **Guard test:** the new `test_results_reading_rule_original_text_unchanged_and_addendum_present` pins the SHA-256 of sections 1–8 (the ae02818 text) and checks that the addendum is present, dated and contains its key rules. Any edit to sections 1–8 now fails CI; additions must be new dated sections.
+    - **For the eval chat:** B+ itself, the two-denominator tables and the exclusion listing still have to be implemented in eval/ (eval/report.py). This commit changes docs and tests only.
