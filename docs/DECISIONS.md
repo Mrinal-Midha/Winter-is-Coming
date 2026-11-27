@@ -398,3 +398,17 @@ C3a. **C1 adopted (user decision, 2026-11-27).** Dev re-run of C through the eva
     no top suspect, explained_by set or gate changed; onset_after_affected penalties 1 incident under both. The
     c-v1 results stay preserved on dev-eval. Development figure only. span_onset_time = "end" is the C setting
     from now on.
+C7. **Review pack audit_dev_c_source_v1.zip (dev only; pipeline chat, 2026-11-27).** For the independent reviewer:
+    (a) the pipeline source at execution commit ca11de79b527e485b8d75aeb183014e3d6abe3e6 (extracted with git show,
+    blob hashes checked), with a map of which files compute baseline_until, first_anomaly_per_service,
+    silent_services, time_aware_ranking, error_span_chains and deterministic_missing_data_check, and a standalone
+    script that rebuilds C's bundle offline from an audit_dev case folder. Verified: all 10 dev bundles in
+    audit_dev_model_records_2.zip are reproduced byte-for-byte (against request_bundle.json and against the bundle
+    text inside C's recorded prompt), with no code change. (b) The Change T replay: first_anomaly_per_service under
+    span_onset_time start versus end for the 10 dev cases (T source at 864ea8e, identical in pipeline/ to the T
+    run commit c54ff4c; "start" reproduces the sent bundles byte-for-byte), a table of moved entries with deltas,
+    and the STORED predictions of the T re-run (results commit 2861cad; no new model call; scenario ids, run ids,
+    split and run paths removed). Built from dev data only: no test scenario, no sealed truth, no injector
+    internals, no Gemini call, no pipeline code change, no branch switch.
+    Pack: C:\codered\review-pack\audit_dev_c_source_v1.zip, 43 files, SHA-256
+    7276d3c0277df37f0648d6c44f31aa5350a233d9dbd8ba4a63a0c6b48d67022e (per-file SHA-256 in its MANIFEST.json).
