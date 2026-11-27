@@ -255,3 +255,30 @@ def test_freeze_without_the_reading_rule_records_no_hash_and_final_refuses(froze
     (r / "eval" / "manifest.json").write_text(json.dumps(m, indent=1), encoding="utf-8")
     problems = _guard(r, c)
     assert any("manifest has no SHA-256 of docs/RESULTS_READING_RULE.md" in p for p in problems), problems
+
+
+def _with_audit_field(s):
+    s["properties"]["alternatives_audit"] = {"type": "array", "items": {"type": "object"}}
+    s["required"] = s["required"] + ["alternatives_audit"]
+    return s
+
+
+@pytest.mark.parametrize("who", ["A", "B", "A and B"])
+def test_fairness_check_fails_if_a_or_b_gains_the_c_only_field(who):
+    """alternatives_audit is C's alone (E24-E26): A's or B's request schema must never carry it."""
+    a = _with_audit_field(_b_schema()) if "A" in who else _b_schema()
+    b = _with_audit_field(_b_schema()) if "B" in who else _b_schema()
+    for c in (_b_schema(), _c_schema_with_audit()):
+        errs = schema_fairness_errors(b, c, a)
+        assert errs, (who, c is _b_schema)
+        assert any("not byte-identical" in e for e in errs), errs
+        for name in ("A", "B"):
+            if name in who:
+                assert any(f"{name}'s request schema carries a C-only field ['alternatives_audit']" in e
+                           for e in errs), errs
+
+
+def test_fairness_check_fails_if_c_changes_a_shared_field_while_adding_the_audit():
+    c = _c_schema_with_audit()
+    c["properties"]["confidence"] = {"type": "number", "minimum": 0}            # shared field altered
+    assert any("not byte-identical" in e for e in schema_fairness_errors(_b_schema(), c, _b_schema()))

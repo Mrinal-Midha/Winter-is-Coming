@@ -463,3 +463,15 @@ E25. **The alternatives audit is a C-method component; B and B+ do not get it.**
     - The audit never appears in any final diagnosis (CONTRACT 2.4), so every method is scored on the same output schema.
     - Any cost of the audit (output tokens, an extra repair call when it is incomplete) is C's own and is reported in C's end-to-end cost.
     - Verification: the full suite was run on dev-eval and on a temporary worktree that merged dev-pipeline-c-v3 into a copy of dev-eval. The worktree was deleted afterwards, and the branch was not merged into dev-eval.
+
+## 2026-11-27: check 4 as decided by Mrinal; negative tests (eval chat)
+
+E26. **Check 4 as decided by Mrinal.** The dated amendment to docs/ACCEPTANCE.md will be added by the git chat, not here.
+    - **The rule:** the diagnosis output schema is identical for A, B and C. C's request schema is the shared request schema plus exactly one C-only field, `alternatives_audit`, and nothing else.
+    - **Already in place:** E24 and E25 (ce6b9f9, aa5c150) implemented this rule. This entry adds the remaining negative cases. `eval/fairness.py` now also fails when A's or B's request schema carries `alternatives_audit`, alone or together, and the tests check each case.
+    - **Behaviour, by test:**
+      - **The two comparison tests:** `test_shared_request_schema_is_byte_identical_between_b_and_c` (check 4) and `test_b_prompt_holds_the_same_telemetry_and_topology_as_c_reads` compare the shared part byte for byte.
+      - **Negative tests:** the check fails for a one-byte change, a reordering, an undeclared field, an undeclared required entry, a shared field altered while the audit is added, and A or B gaining the C-only field.
+    - **Ambiguity, resolved in favour of both pipelines:** "exactly one C-only field" is read as "at most this one". C's request schema WITHOUT the audit (c-v1, the current pipeline) still passes, so the suite runs against both c-v1 and c-v3. Requiring the field would fail every c-v1 run.
+    - **Scripted answers (aa5c150):** `c_answer` adds a valid `alternatives_audit`. No expected call count or C-vs-C0 class was changed; the only assertions removed were the two old "B and C schemas identical" checks, replaced by the shared-part check. On the missing-telemetry fixture the audit uses status `unknown`, since payments has no record to cite.
+    - **Left as is:** `test_c_passes_at_least_one_ambiguous_scenario` stays failing; it reflects the stored c-v1 S09 result.

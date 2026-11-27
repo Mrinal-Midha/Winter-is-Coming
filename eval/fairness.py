@@ -49,4 +49,7 @@ def schema_fairness_errors(b_schema: dict, c_schema: dict, a_schema: dict | None
         errors.append("the shared part of C's request schema is not byte-identical to B's")
     if a_schema is not None and _bytes(a_schema) != _bytes(b_schema):
         errors.append("A's request schema is not byte-identical to B's")
+    for name, sch in (("A", a_schema), ("B", b_schema)):
+        if sch is not None and set(C_SPECIFIC_FIELDS) & set((sch.get("properties") or {})):
+            errors.append(f"{name}'s request schema carries a C-only field {sorted(set(C_SPECIFIC_FIELDS) & set(sch['properties']))}")
     return errors
