@@ -386,3 +386,16 @@ E17. **Freeze.** eval/manifest.json gets `results_reading_rule_sha256`. `python 
     - **Reason:** B+ and the exclusion rule were proposed while dev data was being inspected. Writing them down, dated, before the freeze and before the test audit pack is opened is what keeps them from being chosen after the results.
     - **Guard test:** the new `test_results_reading_rule_original_text_unchanged_and_addendum_present` pins the SHA-256 of sections 1–8 (the ae02818 text) and checks that the addendum is present, dated and contains its key rules. Any edit to sections 1–8 now fails CI; additions must be new dated sections.
     - **For the eval chat:** B+ itself, the two-denominator tables and the exclusion listing still have to be implemented in eval/ (eval/report.py). This commit changes docs and tests only.
+
+## 2026-11-27: frozen dev blind audit stored (integrator, on main)
+
+79. **The independent reviewer's frozen dev blind audit is stored in `docs/audit/`, byte-for-byte as received.**
+    - **Files:**
+      - `dev_blind_predictions_FROZEN.json`, SHA-256 `a0099ac923d7afca4f442df2277dfd603c0dd8cf1a5b713a8cb36cbaea962575`. This is the authoritative prediction record. The hash was verified against the value supplied with it before committing.
+      - `dev_blind_audit_REPORT.md`, SHA-256 `d8ee0be842659f5e189d5210078b31083513c00b6c313c99c4c9d6117eed6c64`, its human-readable report.
+    - **Frozen at 2026-11-27T06:56:33Z (UTC)**, before the sealed dev truth was shared with the reviewer. The record says the reviewer opened no ground truth, no model outputs and no held-out test data.
+    - **Source pack:** `audit_dev.zip`, SHA-256 `35c14bab140ecea4bec3357c1b11ddca2df83a7823d35d6620bc7d6c6e7e32a8`. It contains ten opaque dev cases, and the reviewer classed them as 6 diagnosable, 3 ambiguous and 1 insufficient. These are the reviewer's judgments, not ground truth.
+    - **Never edited.** Comparing these predictions to the sealed truth, and any adjudication, goes in a NEW, separately saved report, as the record itself requires.
+      - `test_frozen_dev_blind_audit_is_unchanged` pins both SHA-256s and checks the JSON's `frozen_at_utc`, `source_archive_sha256` and FROZEN status.
+      - `.gitattributes` marks `docs/audit/** -text`, so git never normalises line endings on these files. Both are LF-only, so nothing changed on commit.
+    - **Independence (RESULTS_READING_RULE §9.5):** this audit covers dev cases only. §9.5 restricts the reviewer's *test-split* findings, so sharing this dev audit with the pipeline and eval chats is allowed. A test-split audit must not be committed where those chats can read it before the final run.

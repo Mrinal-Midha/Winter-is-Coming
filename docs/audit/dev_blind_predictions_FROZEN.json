@@ -1,0 +1,279 @@
+{
+  "audit_status": "FROZEN — sealed dev truth and model records NOT OPENED",
+  "audit_title": "Code Red 2026 Niveus PS2 — dev blind telemetry independent diagnosis",
+  "cases": [
+    {
+      "alternatives": "Orders process death and a configuration-induced service unavailability can fit the visible connection refusals; missing supervisor exit and service binding/config history.",
+      "blind_class": "ambiguous",
+      "case_id": "case-01f02033",
+      "confidence": "medium",
+      "decision": "abstain",
+      "evidence": "Gateway repeatedly receives connection refused from orders after the service stops emitting metrics/logs; no fatal-exit record or configuration snapshot confirms how orders became unreachable.",
+      "latency_vs_bad_config": "Not the principal ambiguity; an orders crash versus a configuration-driven unavailability is not separated by these records.",
+      "predicted_component": null,
+      "predicted_mechanism": null,
+      "ranked_hypotheses": [
+        [
+          "orders",
+          "process_crash"
+        ],
+        [
+          "orders",
+          "bad_config_value"
+        ]
+      ],
+      "supporting_eids": [
+        "L:gateway:45",
+        "L:gateway:46",
+        "M:orders:request_rate:113"
+      ],
+      "validity_concerns": "No process exit event despite strong outage; lack of orders telemetry might also reflect telemetry loss. Avoid forcing process_crash as uniquely proven."
+    },
+    {
+      "alternatives": "Inventory resource exhaustion is a propagated symptom; it cannot explain the explicit earlier DB fatal exit.",
+      "blind_class": "diagnosable",
+      "case_id": "case-21f63d9f",
+      "confidence": "high",
+      "decision": "exact_diagnosis",
+      "evidence": "DB logs a fatal process-exiting event, its metrics then stop, and inventory repeatedly cannot connect to DB. Inventory pool saturation appears downstream of the DB failure.",
+      "latency_vs_bad_config": "Separable from latency/config: a DB process-exit log is present.",
+      "predicted_component": "db",
+      "predicted_mechanism": "process_crash",
+      "ranked_hypotheses": [
+        [
+          "db",
+          "process_crash"
+        ]
+      ],
+      "supporting_eids": [
+        "L:db:43",
+        "L:inventory:45",
+        "L:inventory:68",
+        "M:inventory:pool_in_use:159"
+      ],
+      "validity_concerns": "Inventory pool usage reaches 10/10 downstream, which could mislead error-count heuristics."
+    },
+    {
+      "alternatives": "A non-saturating slow payments service fits latency_injection, but an unobserved configuration change causing an identical slowdown is not excluded by supplied telemetry.",
+      "blind_class": "ambiguous",
+      "case_id": "case-505394c4",
+      "confidence": "medium",
+      "decision": "abstain",
+      "evidence": "Payments latency rises from roughly 25-30ms to 1304-2084ms while its requests often succeed and pool use stays 1/10. Orders times out calling payments; DB remains fast at initial onset.",
+      "latency_vs_bad_config": "Cannot uniquely separate the injected-latency mechanism from a latency-producing bad configuration without config/change evidence.",
+      "predicted_component": null,
+      "predicted_mechanism": null,
+      "ranked_hypotheses": [
+        [
+          "payments",
+          "latency_injection"
+        ],
+        [
+          "payments",
+          "bad_config_value"
+        ]
+      ],
+      "supporting_eids": [
+        "M:payments:p95_latency_ms:151",
+        "M:payments:p95_latency_ms:244",
+        "M:payments:pool_in_use:154",
+        "S:b4e96e704e6e",
+        "L:orders:44",
+        "M:db:p95_latency_ms:127"
+      ],
+      "validity_concerns": "Exact injector-action identifiability is weaker than payments component localization. Later isolated DB slow query should not be treated as primary origin."
+    },
+    {
+      "alternatives": "DB process crash and DB latency are not supported by DB metrics. A config-driven undersized pool is possible conceptually but not directly shown.",
+      "blind_class": "diagnosable",
+      "case_id": "case-5854a0c9",
+      "confidence": "high",
+      "decision": "exact_diagnosis",
+      "evidence": "Inventory reports waiting for a DB connection with in_use=10 and pool_size=10; inventory pool metrics reach 10/10 while downstream DB itself stays healthy, then orders/gateway report errors.",
+      "latency_vs_bad_config": "Not the main contrast: the immediate observed initiating mechanism is a saturated inventory connection pool.",
+      "predicted_component": "inventory",
+      "predicted_mechanism": "resource_exhaustion",
+      "ranked_hypotheses": [
+        [
+          "inventory",
+          "resource_exhaustion"
+        ]
+      ],
+      "supporting_eids": [
+        "L:inventory:69",
+        "M:inventory:pool_in_use:235",
+        "M:inventory:pool_size:236",
+        "L:orders:70"
+      ],
+      "validity_concerns": "5-second metrics do not establish first saturation time at subsecond precision; direct pool-exhaustion log supports the mechanism at failure."
+    },
+    {
+      "alternatives": "A hidden config or application bug could theoretically trigger RuntimeError, but there is no preceding latency, stop or resource saturation in the observed mechanism definitions.",
+      "blind_class": "diagnosable",
+      "case_id": "case-62635e90",
+      "confidence": "high",
+      "decision": "exact_diagnosis",
+      "evidence": "Orders repeatedly logs direct RuntimeError / HTTP 500 failures for browse and create_order; gateway errors propagate immediately while downstream latencies and resources remain broadly normal.",
+      "latency_vs_bad_config": "No sustained latency pattern; direct errors favor error_injection over latency_injection.",
+      "predicted_component": "orders",
+      "predicted_mechanism": "error_injection",
+      "ranked_hypotheses": [
+        [
+          "orders",
+          "error_injection"
+        ]
+      ],
+      "supporting_eids": [
+        "L:orders:54",
+        "L:orders:74",
+        "L:gateway:55",
+        "M:orders:error_rate:300"
+      ],
+      "validity_concerns": "This is an operational error-injection classification; telemetry cannot prove the source code intentionally injected an exception."
+    },
+    {
+      "alternatives": "DB latency is not elevated at the initial onset; payment-side timeout configuration is the parsimonious cause. A deliberately altered timeout in code can mimic the same symptom.",
+      "blind_class": "diagnosable",
+      "case_id": "case-a679efe8",
+      "confidence": "medium",
+      "decision": "exact_diagnosis",
+      "evidence": "Payments abruptly times out DB calls at implausibly short 8-16ms deadlines, despite DB normal initial p95 around 25ms and no pool saturation. Errors then propagate to orders and gateway.",
+      "latency_vs_bad_config": "Bad timeout configuration is favored against DB latency, but the actual config key/value is not directly observed; exact injection provenance requires caution.",
+      "predicted_component": "payments",
+      "predicted_mechanism": "bad_config_value",
+      "ranked_hypotheses": [
+        [
+          "payments",
+          "bad_config_value"
+        ]
+      ],
+      "supporting_eids": [
+        "L:payments:45",
+        "L:payments:48",
+        "M:db:p95_latency_ms:127",
+        "M:payments:error_rate:181",
+        "M:payments:pool_in_use:185"
+      ],
+      "validity_concerns": "Config is inferred from too-short caller deadlines, not observed as an explicit snapshot. Later isolated DB slow queries are noise/decoys."
+    },
+    {
+      "alternatives": "Both downstream services independently failing is less parsimonious; an orders-side misconfigured timeout is favored, although actual config settings are absent.",
+      "blind_class": "diagnosable",
+      "case_id": "case-cb4ab64b",
+      "confidence": "medium",
+      "decision": "exact_diagnosis",
+      "evidence": "Orders times out calls to two different healthy dependencies after approximately 12-21ms; normal inventory/payment p95 is ~28ms. The common orders-side deadline is suspiciously short.",
+      "latency_vs_bad_config": "The anomalously short caller deadline, without either dependency slowing, favors bad_config_value rather than latency_injection.",
+      "predicted_component": "orders",
+      "predicted_mechanism": "bad_config_value",
+      "ranked_hypotheses": [
+        [
+          "orders",
+          "bad_config_value"
+        ]
+      ],
+      "supporting_eids": [
+        "L:orders:41",
+        "L:orders:43",
+        "L:orders:49",
+        "M:inventory:p95_latency_ms:139",
+        "M:payments:p95_latency_ms:151"
+      ],
+      "validity_concerns": "Cannot prove the intended config value or rule out a timeout-injection code path from these records alone."
+    },
+    {
+      "alternatives": "Latency or configuration errors do not explain the explicit payment-worker exit as directly.",
+      "blind_class": "diagnosable",
+      "case_id": "case-d98e992a",
+      "confidence": "high",
+      "decision": "exact_diagnosis",
+      "evidence": "Payments logs a fatal process-exiting worker event, its metrics then stop, and orders reports connection failures to payments; gateway subsequently times out.",
+      "latency_vs_bad_config": "Process-exit event separates this mechanism.",
+      "predicted_component": "payments",
+      "predicted_mechanism": "process_crash",
+      "ranked_hypotheses": [
+        [
+          "payments",
+          "process_crash"
+        ]
+      ],
+      "supporting_eids": [
+        "L:payments:43",
+        "L:orders:44",
+        "L:orders:53",
+        "M:payments:request_rate:118"
+      ],
+      "validity_concerns": "One-off early RuntimeErrors are incidental noise and should not override fatal-exit evidence."
+    },
+    {
+      "alternatives": "DB latency_injection best describes observed behavior, but an unobserved DB configuration problem producing long queries remains plausible. Inventory resource exhaustion is secondary.",
+      "blind_class": "ambiguous",
+      "case_id": "case-de44615f",
+      "confidence": "medium",
+      "decision": "abstain",
+      "evidence": "DB slow queries and p95 jump to ~1305ms before inventory saturation; DB pool rises only to 13/20 and CPU/memory are not near a documented limit. Inventory then reaches 10/10 and callers time out.",
+      "latency_vs_bad_config": "Cannot uniquely rule out bad_config_value in DB because no config/change telemetry or distinguishing query-plan metadata are supplied.",
+      "predicted_component": null,
+      "predicted_mechanism": null,
+      "ranked_hypotheses": [
+        [
+          "db",
+          "latency_injection"
+        ],
+        [
+          "db",
+          "bad_config_value"
+        ]
+      ],
+      "supporting_eids": [
+        "L:db:46",
+        "M:db:p95_latency_ms:158",
+        "M:db:pool_in_use:161",
+        "L:inventory:45",
+        "M:inventory:pool_in_use:173"
+      ],
+      "validity_concerns": "Exact mechanism identification not uniquely supported; initial DB p95 is high due to isolated background noise, requiring care with onset estimation."
+    },
+    {
+      "alternatives": "Inventory may be unavailable or slow; an orders-side erroneous deadline could also explain the observations. Missing inventory records prevent verification.",
+      "blind_class": "insufficient",
+      "case_id": "case-febadd9e",
+      "confidence": "high",
+      "decision": "abstain",
+      "evidence": "Orders repeatedly times out calling inventory and gateway reports cascading errors, but inventory has NO logs, metrics or spans in the provided pack. Only a decoy slow DB query appears earlier.",
+      "latency_vs_bad_config": "Not resolvable due to missing inventory telemetry; an inventory latency fault versus a caller bad config cannot be separated.",
+      "predicted_component": null,
+      "predicted_mechanism": null,
+      "ranked_hypotheses": [
+        [
+          "inventory",
+          "process_crash"
+        ],
+        [
+          "inventory",
+          "latency_injection"
+        ],
+        [
+          "orders",
+          "bad_config_value"
+        ]
+      ],
+      "supporting_eids": [
+        "L:orders:38",
+        "L:orders:43",
+        "L:gateway:41",
+        "M:db:p95_latency_ms:51"
+      ],
+      "validity_concerns": "Missing telemetry from one complete dependency is critical, not proof that inventory process crashed."
+    }
+  ],
+  "class_counts": {
+    "ambiguous": 3,
+    "diagnosable": 6,
+    "insufficient": 1
+  },
+  "frozen_at_utc": "2026-11-27T06:56:33+00:00",
+  "methodology": "Reviewed only the ten opaque cases in audit_dev.zip, the supplied MECHANISMS.md and topologies. Ground truth, other ZIPs, development model records and held-out test cases were not opened. Classification applies the pack definitions strictly. Evidence IDs were programmatically resolved to the supplied JSONL.",
+  "source_archive": "audit_dev.zip",
+  "source_archive_sha256": "35c14bab140ecea4bec3357c1b11ddca2df83a7823d35d6620bc7d6c6e7e32a8"
+}

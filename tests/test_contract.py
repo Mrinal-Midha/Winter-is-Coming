@@ -1535,6 +1535,24 @@ def test_results_reading_rule_is_dated_and_referenced():
     assert "docs/RESULTS_READING_RULE.md" in (REPO / "docs" / "CONVENTIONS.md").read_text(encoding="utf-8")
 
 
+# Independent reviewer's frozen dev blind audit, stored byte-for-byte as received (DECISIONS #79). Never edited:
+# comparison to truth and adjudication go in a NEW, separately saved report.
+FROZEN_AUDIT_SHA256 = {
+    "docs/audit/dev_blind_predictions_FROZEN.json": "a0099ac923d7afca4f442df2277dfd603c0dd8cf1a5b713a8cb36cbaea962575",
+    "docs/audit/dev_blind_audit_REPORT.md": "d8ee0be842659f5e189d5210078b31083513c00b6c313c99c4c9d6117eed6c64",
+}
+
+
+def test_frozen_dev_blind_audit_is_unchanged():
+    for rel, want in FROZEN_AUDIT_SHA256.items():
+        got = hashlib.sha256((REPO / rel).read_bytes()).hexdigest()
+        assert got == want, f"{rel} changed (sha256 {got}); frozen audit records must never be edited"
+    rec = json.loads((REPO / "docs/audit/dev_blind_predictions_FROZEN.json").read_bytes())
+    assert rec["frozen_at_utc"] == "2026-11-27T06:56:33+00:00"
+    assert rec["source_archive_sha256"] == "35c14bab140ecea4bec3357c1b11ddca2df83a7823d35d6620bc7d6c6e7e32a8"
+    assert rec["audit_status"].startswith("FROZEN")
+
+
 # SHA-256 of the reading rule as fixed in ae02818 (sections 1-8). Later additions are appended as dated sections.
 RULE_SECTIONS_1_8_SHA256 = "3770f4e90a15b81fa885c4e298866f62a563a65f97e3a5bdb04149dc57965d7d"
 
