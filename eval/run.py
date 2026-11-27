@@ -21,6 +21,7 @@ import time
 from pathlib import Path
 
 from .baselines import run_method
+from .baselines.bplus import derive_bplus
 from .baselines.registry import DERIVED, derive_c0
 from .baselines.llm import MethodContext, MethodOutcome, make_client
 from .common import (ALL_METHODS, DEFAULT_METHODS, PROMPT_LOG, REPO, RESULTS, TOPOLOGY_FILE, EvalConfig,
@@ -52,8 +53,21 @@ def run_incident(ref: RunRef, methods, cfg: EvalConfig, bucket_dir: Path, prompt
     if "C0" in methods and methods.index("C0") < methods.index("C"):
         methods.remove("C0")
         methods.insert(methods.index("C") + 1, "C0")
-    client = client if client is not None else make_client(cfg)
     outcomes: dict[str, MethodOutcome] = {}
+    if "B+" in methods and "B" not in methods:   # B+ reuses B's ORIGINAL stored result (no new first call)
+        from pipeline.investigate import opaque_incident_id
+        stored = result_path(bucket_dir, "B", opaque_incident_id(ref.run_dir))
+        if stored.is_file():
+            r = json.loads(stored.read_text(encoding="utf-8"))
+            outcomes["B"] = MethodOutcome(r["diagnosis"], r["status"], failure=r["failure"], usage=r["usage"],
+                                          truncation=r["truncation"], raw_texts=r.get("raw_responses") or [],
+                                          extra={"from_stored_result": _rel(stored)})
+        else:                                     # no stored B: run B first (it is then recorded as B)
+            methods.insert(methods.index("B+"), "B")
+    if "B+" in methods and "B" in methods and methods.index("B+") < methods.index("B"):
+        methods.remove("B+")
+        methods.insert(methods.index("B") + 1, "B+")
+    client = client if client is not None else make_client(cfg)
     with staged(ref.run_dir) as inc:
         ctx = MethodContext(cfg, client, prompt_log_dir, TOPOLOGY_FILE)
         for m in methods:
@@ -64,6 +78,8 @@ def run_incident(ref: RunRef, methods, cfg: EvalConfig, bucket_dir: Path, prompt
                     if src is None or src.status == "error" and not (src.extra or {}).get("llm_calls"):
                         out = MethodOutcome(None, "error", failure={"kind": "source_failed",
                                             "message": f"{DERIVED[m]} produced no investigation record"})
+                    elif m == "B+":
+                        out = derive_bplus(src, inc.incident_id, ctx, inc.dir)
                     else:
                         out = derive_c0(src, inc.incident_id, ctx)
                 else:
@@ -74,10 +90,13 @@ def run_incident(ref: RunRef, methods, cfg: EvalConfig, bucket_dir: Path, prompt
             if out.status == "ok":
                 errs = schema_errors(out.diagnosis)
                 if errs:
-                    out.status, out.failure = "invalid_output", {"kind": "schema", "message": "; ".join(errs[:5])}
+                    out.status, out.failure = "invalid_output", {"kind": "schema", "message": "; ".join(errs[:5]),
+                                                                 "errors": errs}
+                    if m == "B+" and (out.extra or {}).get("repair", {}).get("outcome") == "accepted":
+                        out.extra["repair"]["outcome"] = "accepted_but_still_invalid"
             rec = {
                 "client": ctx.client_name,                 # "gemini" only for the real client
-                "llm_used": m in ("A", "B", "C", "C0"),
+                "llm_used": m in ("A", "B", "B+", "C", "C0"),
                 "method": m,
                 "incident_id": inc.incident_id,
                 "run_id": ref.run_id, "scenario_id": ref.scenario_id, "split": ref.split,
@@ -92,7 +111,11 @@ def run_incident(ref: RunRef, methods, cfg: EvalConfig, bucket_dir: Path, prompt
                 "timestamp": now_iso(), "wall_s": round(time.monotonic() - t0, 3),
             }
             if m in DERIVED:
-                rec["derived_from"] = DERIVED[m]          # same investigation, no extra model call
+                rec["derived_from"] = DERIVED[m]          # computed from that method's record
+            if m == "B+":
+                rec["bplus"] = {**(out.extra or {}).get("repair", {}),
+                                "b_source": (outcomes.get("B").extra or {}).get("from_stored_result", "this run")
+                                if outcomes.get("B") else None}
             if m == "C":
                 rec["pipeline"] = {k: out.extra.get(k) for k in ("verifier", "bundle_stats", "prompt", "llm_calls",
                                                                   "schema_errors", "budget_cap_hit")}

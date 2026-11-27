@@ -48,6 +48,7 @@ def build_manifest(cfg: EvalConfig, reserve: bool = False, repo: Path = REPO) ->
     from pipeline.config import params_hash
     from pipeline.prompt import PROMPT_VERSION as C_VERSION, prompt_hash as c_prompt_hash
     from .baselines.prompts import PROMPT_VERSION as AB_VERSION, prompt_hash as ab_prompt_hash
+    from .baselines.bplus import REPAIR_VERSION as BPLUS_VERSION, repair_template_hash as bplus_repair_hash
     s = cfg.settings
     bench = benchmark_files(repo)
     scen = scenario_hashes(repo)
@@ -66,7 +67,8 @@ def build_manifest(cfg: EvalConfig, reserve: bool = False, repo: Path = REPO) ->
         "thinking_level": s.thinking_level or "(model default)",
         "max_output_tokens": s.max_output_tokens,
         "prompts": {"C": {"version": C_VERSION, "sha256": c_prompt_hash()},
-                    "A_B": {"version": AB_VERSION, "sha256": ab_prompt_hash()}},
+                    "A_B": {"version": AB_VERSION, "sha256": ab_prompt_hash()},
+                    "B+_repair": {"version": BPLUS_VERSION, "sha256": bplus_repair_hash()}},
         "topology_sha256": sha256_file(repo / TOPOLOGY_FILE.relative_to(REPO)),
         "ranking_weights_and_thresholds": s.params,
         "params_sha256": params_hash(s.params),

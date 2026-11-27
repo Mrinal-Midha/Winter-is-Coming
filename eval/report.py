@@ -27,7 +27,7 @@ from .scoring.scorer import score_all
 from .scoring.truth import load_scenarios
 from .common import REPO
 
-HEADLINE_LLM = ("B", "C", "A", "C0")
+HEADLINE_LLM = ("B", "C", "A", "B+", "C0")
 CLASSES = ("diagnosable", "ambiguous", "insufficient")
 SUPPORTS_SAMPLE_SIZE = 30
 SUPPORTS_SEED = 20261126
@@ -38,6 +38,10 @@ LIMITATIONS = {
     "B": "Sees the same raw telemetry and topology as C, but must find onsets, order them and follow the call "
          "graph itself inside one prompt. Long windows can exceed the token cap (truncation reported), and it "
          "has no verifier: invented or wrong eids and over-confident answers pass through unchanged.",
+    "B+": "Added on 2026-11-27 after inspecting dev failures (DECISIONS E21). B's original first answer plus at "
+          "most one repair call that may only correct evidence ids; a repair that changes the answer is rejected. "
+          "It fixes citation format only, so it cannot recover a wrong diagnosis, and its repair call re-sends B's "
+          "whole input (roughly doubling B's tokens on repaired incidents).",
     "C0": "Not a separate call: C's first raw output from the evidence bundle, before the verifier, the repair "
           "call and the abstention gates. Citation errors and confident answers on ambiguous or insufficient "
           "incidents are not caught. It isolates what C's verification adds (paired, same investigation).",
@@ -109,7 +113,7 @@ def _rows(rows, **match):
 
 def method_order(rows) -> list[str]:
     present = {r["method"] for r in rows}
-    return [m for m in ("B", "C", "A", "C0", "R", "ABSTAIN") if m in present]
+    return [m for m in ("B", "C", "A", "B+", "C0", "R", "ABSTAIN") if m in present]
 
 
 def aggregate(rows: list[dict]) -> dict:
@@ -231,7 +235,7 @@ def _answer(d: dict | None):
 
 ALPHA = 0.05
 NOT_ESTABLISHED = "superiority was not established on this small benchmark"
-PAIRED_COMPARISONS = (("B", "C"), ("A", "C"), ("C0", "C"))     # (other, C): B vs C is the headline
+PAIRED_COMPARISONS = (("B", "C"), ("A", "C"), ("B+", "C"), ("C0", "C"))   # B vs C is the headline; A and B+ alike
 
 
 def counts(k: int, n: int) -> str:
@@ -514,7 +518,7 @@ def render_verifier_effect(ve: dict) -> list[str]:
     return L
 
 
-E2E_METHODS = ("A", "B", "C0", "C")
+E2E_METHODS = ("A", "B", "B+", "C0", "C")
 
 
 def render_end_to_end(per: dict) -> list[str]:
@@ -536,6 +540,10 @@ def render_end_to_end(per: dict) -> list[str]:
                 f"{per_inc} | {c['cost_usd']:.4f} | {c.get('spacing_wait_s', 0):.1f} |")
     for m in ms:
         L.append(row(m, per[m]["n_total"], per[m]["cost"]))
+    if "B+" in per and "B" in per:
+        bp, bb = per["B+"]["cost"], per["B"]["cost"]
+        L.append(row("**B+ over B (B+'s repair calls only)**", per["B+"]["n_total"],
+                     {k: round(bp.get(k, 0) - bb.get(k, 0), 6) for k in bp}))
     if "C" in per and "B" in per:
         c, cb = per["C"]["cost"], per["B"]["cost"]
         L.append(row("**C over B (incremental: C's extra cost over B)**", per["C"]["n_total"],
@@ -575,7 +583,8 @@ def render_summary(agg: dict, rows: list[dict], meta: dict, ve: dict | None = No
                "### Exact match on (component, mechanism), diagnosable scenarios (development figures, not the headline)"), "",
               "| Method | Exact match (single-method 95% interval; not for comparing methods) | Role |", "|---|---|---|"]
         roles = {"B": "baseline (headline comparison)", "C": "our pipeline (headline comparison)",
-                 "A": "reference (raw logs only)", "C0": "ablation: C's first output before verification (same investigation as C)"}
+                 "A": "reference (raw logs only)",
+                 "B+": "B plus one bounded evidence-id repair (added 2026-11-27 after inspecting dev failures)", "C0": "ablation: C's first output before verification (same investigation as C)"}
         for m in HEADLINE_LLM:
             if m in per:
                 d = per[m]["diagnosable"]
@@ -651,7 +660,7 @@ def render_summary(agg: dict, rows: list[dict], meta: dict, ve: dict | None = No
         L += ([f"- {m}: {', '.join(v)}" for m, v in tr.items()] if tr else ["- none"]) + [""]
     L += render_verifier_effect(ve or {})
     L += ["## Each baseline's specific limitation", ""]
-    L += [f"- **{m}**: {LIMITATIONS[m]}" for m in ("A", "B", "C0", "R", "ABSTAIN", "C")]
+    L += [f"- **{m}**: {LIMITATIONS[m]}" for m in ("A", "B", "B+", "C0", "R", "ABSTAIN", "C")]
     L += ["", "## Reading these numbers", "",
           "- Fixture runs are plumbing tests and never appear here.",
           "- Dev scenarios may have been used for tuning; only test-split numbers from a logged `--final` run "

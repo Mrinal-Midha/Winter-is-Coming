@@ -27,9 +27,9 @@ TOPOLOGY_FILE = REPO / "docs" / "topology.json"
 SCORING_SPEC = REPO / "docs" / "SCORING_SPEC.md"
 TELEMETRY_FILES = ("logs.jsonl", "metrics.jsonl", "spans.jsonl")
 
-LLM_METHODS = ("A", "B", "C", "C0")
-ALL_METHODS = ("A", "B", "C", "C0", "R", "ABSTAIN")
-DEFAULT_METHODS = ("A", "B", "C", "C0", "R", "ABSTAIN")   # C0 is derived from C's record (no extra call) in every standard and final run
+LLM_METHODS = ("A", "B", "B+", "C", "C0")
+ALL_METHODS = ("A", "B", "B+", "C", "C0", "R", "ABSTAIN")
+DEFAULT_METHODS = ("A", "B", "B+", "C", "C0", "R", "ABSTAIN")   # C0 is derived from C's record (no extra call) in every standard and final run
 
 
 def _env(name: str, default):

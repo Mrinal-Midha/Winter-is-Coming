@@ -174,7 +174,7 @@ def method_abstain(inc_dir: Path, incident_id: str, ctx: MethodContext) -> Metho
 
 
 METHODS = {"A": method_a, "B": method_b, "C": method_c, "R": method_r, "ABSTAIN": method_abstain}
-DERIVED = {"C0": "C"}           # derived method -> the method whose record it is computed from
+DERIVED = {"C0": "C", "B+": "B"}   # derived method -> the method whose record it is computed from
 
 
 def run_method(name: str, inc_dir: Path, incident_id: str, ctx: MethodContext) -> MethodOutcome:
