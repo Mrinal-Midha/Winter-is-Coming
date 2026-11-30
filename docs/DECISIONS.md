@@ -566,3 +566,26 @@ E32. **The E30 reading stands** (a pair cut off mid-attempt is not re-attempted 
 ## 2026-11-30: exposure to held-out scenario design notes in this chat (eval chat)
 
 E33. **Exposure record.** While reading DECISIONS entries for this task, this chat read the env chat's entries 74-75 (2026-11-27), which describe the design of held-out scenarios: S21 and S22 (test, P10) and the held-out P6 scenarios S13 and S14 (regenerated error rates). It also read the same entries' notes on S11 and S16, whose split this chat does not know. No scenario file, telemetry file, ground truth, `docs/scenario_catalog.md`, test audit pack or test result was opened. The test suite read benchmark and scenario files programmatically, and only pass/fail output was seen. Nothing was sent outside this repository. This chat changed only harness code and the A, B and B+ prompts (with text supplied by the user, not derived from these notes); it did not change C, ranking or thresholds.
+
+## 2026-11-30: the shared block is the only mechanism text in A, B and B+ (eval chat, user-approved)
+
+E34. **Rule 2's recognition examples are removed from the A/B system text** (prompt ab-v3; B+ sends the same system text with its repair, bplus-repair-v3). This gives A, B and B+ the same parity as C after dev-pipeline db78c4e (DECISIONS C8 there): the shared block (unchanged, SHA-256 a11f1c89...88af) is the only text that tells the model how a mechanism looks.
+    - **Audit (shown to and approved by the user before editing):** every sentence of the A/B rules, the B+ repair text and the user-message frame was checked. Only rule 2's bracket tells the model how to recognise or tell apart a mechanism:
+      - "a pool filling up because calls got slow": tells the model a pool that fills after a slowdown is a symptom of latency, not resource exhaustion;
+      - "timeouts and errors at callers": tells the model how latency and error injection look from the caller.
+    - **Kept:** rules 1 and 3-8 (citing, format, abstention, confidence, dry-run action), the rest of rule 2 (origin versus propagation, without an example), the B+ repair text (names fields only; unchanged since v1, SHA-256 20ab4df4...b971), the user-message frame (topology direction) and the shared response schema (mechanism names as allowed values, no description; shared with C).
+    - **Removed text (exact):** rule 2 changed from
+      "   Propagated effects (timeouts and errors at callers, a pool filling up because calls got slow) are evidence,\n   not the label."
+      to "   Propagated effects are evidence, not the label." It is now worded exactly as C's rule 2 after db78c4e.
+    - **Size:** the text before the block went from 1,422 characters and 18 lines to 1,344 characters and 17 lines; the full system text is now 3,262 characters and 35 lines (36 before).
+    - **Hashes:**
+
+      | Prompt | Old | New |
+      |---|---|---|
+      | A/B (`prompts.prompt_hash`) | ab-v2 `86e0ac640792191a2838813830d364df7158e636504d8235c8ad16ff22d2a375` | ab-v3 `07e6a04e32968c9d067b6b20b6404d8f24f0704acab980d0dec9883a0c322ecb` |
+      | B+ repair (`bplus.repair_template_hash`) | bplus-repair-v2 `1526a004be87a107b1349fcb377fbcf75a773b2f60f2a5c01a12887d9ab9ca74` | bplus-repair-v3 `70d6b8daf2c79c1a7c9990b76c7dd1c6e16cc95993c7c0dee20f03fbe1a5c213` |
+      | A/B/B+ system text (`BASELINE_SYSTEM`) | `170364ff1db59c3e8f5062d63222c8b10d6a1a1bbb7c0a7eac59cdc9e2e44abc` | `760203410a4744e76bafbd7a73e4050b3d6b149a94c03c29e3dff49de46d1f78` |
+      | Text before the block (`BASELINE_SYSTEM_RULES`) | `f5e0ddcadd0d61a1041d89b3a9c655c6b6652c4603a3d93b32405b79289fbaae` | `551d193cb0d460f3fd80f95d0a89b1c0a14b2038d585e6b8b6ace0422e895e02` |
+    - **Guard tests** (tests/test_shared_definitions.py): the two removed phrases may not return in the A/B/B+ system text, the repair text or any A, B or B+ request as sent; no mechanism name or recognition word (pool, slow, timeout, latency, crash, memory, cpu, config, resource, saturation, exhaustion, delay, leak, retry, unavailable, refused, queue, spike) may appear outside the block; the versions and hashes above are pinned.
+    - **Not changed:** the shared block and its hash, C, the response schema, the B+ contract (bplus-contract-v3). No model call. Stored A, B and B+ dev results were made with ab-v1 / bplus-repair-v1 and are development data for those prompts.
+    - **DECISIONS.md line count:** 568 lines before this entry, 591 after (append only; the earlier 568 lines are byte-identical).

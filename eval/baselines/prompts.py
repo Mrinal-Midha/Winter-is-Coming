@@ -21,7 +21,7 @@ from shared.definitions import mechanism_definitions
 
 from ..common import sha256_text
 
-PROMPT_VERSION = "ab-v2"   # ab-v1 + the shared mechanism definitions v1.1 (DECISIONS E31)
+PROMPT_VERSION = "ab-v3"   # ab-v2 minus rule 2's recognition examples; the block is the only mechanism text (E34)
 
 BASELINE_SYSTEM_RULES = """You are an incident investigation assistant for a small microservice system.
 You receive RAW TELEMETRY for one incident. Every record is on its own line, prefixed by its evidence id (eid).
@@ -30,8 +30,7 @@ Produce a root-cause HYPOTHESIS as JSON that matches the response schema.
 Rules
 1. Cite only eids that appear verbatim in the input. Never invent, alter or guess an eid.
 2. The label is where the fault ORIGINATED (root_cause_component) and the fault mechanism (one enum value).
-   Propagated effects (timeouts and errors at callers, a pool filling up because calls got slow) are evidence,
-   not the label.
+   Propagated effects are evidence, not the label.
 3. Give 1 to 3 competing hypotheses, most likely first, each with at least one supporting eid.
 4. affected_components = services other than the root cause that show symptoms caused by it.
 5. ABSTAIN (abstain=true, root_cause_component=null, mechanism=null, abstain_reason filled in) when telemetry
