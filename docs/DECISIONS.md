@@ -412,3 +412,27 @@ C7. **Review pack audit_dev_c_source_v1.zip (dev only; pipeline chat, 2026-11-27
     internals, no Gemini call, no pipeline code change, no branch switch.
     Pack: C:\codered\review-pack\audit_dev_c_source_v1.zip, 43 files, SHA-256
     7276d3c0277df37f0648d6c44f31aa5350a233d9dbd8ba4a63a0c6b48d67022e (per-file SHA-256 in its MANIFEST.json).
+
+## 2026-11-30: shared mechanism definitions in C's prompt (pipeline chat, dev-pipeline, approved by the user)
+
+C8. **C's system prompt embeds the shared mechanism definitions v1.1 byte for byte (prompt c-v1-sd1.1).**
+    shared/mechanism_definitions.txt and shared/definitions.py were brought in from dev-eval 9eaf247 as a
+    file-level copy (git checkout dev-eval -- <two files>), not a merge; the block (SHA-256
+    a11f1c89ececa4ff23dfae0885391a7002771affb758d2a2b985ad10bd1d88af) is byte-identical to the reference block
+    supplied by the user. dev-eval's .gitattributes rule "shared/mechanism_definitions.txt text eol=lf" was also
+    added (user-approved), because core.autocrlf otherwise checks the block out with CRLF and definitions.py
+    refuses it. SYSTEM = SYSTEM_RULES + mechanism_definitions(), the same layout as A and B; response_schema is
+    unchanged. Old SYSTEM (c-v1): 3240 characters, SHA-256
+    ef435b8fcbed87a4b75eb9ec2aa1235b6ff3d6fa15e5af8d931e64b288bc374f. New SYSTEM (c-v1-sd1.1): 4282 characters,
+    SHA-256 66e7e7f617eb4db89cdd801043ae286d66fad18719b5f30bf094e12a5e69b41b. Removed, so the shared block is the
+    only mechanism text: (1) rule 2's example "(timeouts and 500s at callers, a pool filling up because calls got
+    slow)" (separates resource_exhaustion from latency); (2) the heading "Mechanisms (exactly one is the
+    origin's):"; (3)-(7) the five per-mechanism bullets (process_crash: telemetry stops, connection refused,
+    request_rate drops; latency_injection: p95 and span durations rise while own requests succeed;
+    error_injection: errors without a latency rise first; bad_config_value: configuration-related log lines or
+    configuration-like metrics; resource_exhaustion: the resource runs out first). All other rules are unchanged.
+    C's earlier results (c-v1, including 6/8 exact match on the diagnosable dev cases, and the Change T re-run)
+    were produced under the old prompt and must be re-run before any C figure is reported with this prompt.
+    The eval chat's test_c_sends_the_block_byte_for_byte (dev-eval, xfail strict) passes against this change when
+    its marker is ignored; the marker must be removed on dev-eval. Note for parity: A/B rule 2 on dev-eval still
+    contains "a pool filling up because calls got slow". The c-v3 branch (dev-pipeline-c-v3) is not updated.

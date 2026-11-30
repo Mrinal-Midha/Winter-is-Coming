@@ -409,7 +409,8 @@ def test_prompt_log_matches_contract_format(tmp_path):
         r = json.loads(f.read_text(encoding="utf-8"))
         assert set(r) == {"incident_id", "method", "call_index", "sha256", "text"} and r["method"] == "C"
         assert r["sha256"] == hashlib.sha256(r["text"].encode("utf-8")).hexdigest()
-        assert "fixture_cascade" not in r["text"] and "scenario" not in r["text"].lower()
+        # no scenario-revealing names (CONTRACT 2.7); the shared mechanism block legitimately says "scenario"
+        assert "fixture_cascade" not in r["text"] and "scenario.json" not in r["text"] and "scenarios/" not in r["text"]
 
 
 def test_investigator_reads_only_the_staged_folder_topology_and_config(tmp_path, monkeypatch):
@@ -588,3 +589,25 @@ def test_fixture_cascade_gateway_span_signal_uses_end_time():
     an = analyze(tel, settings().params)
     assert an.services["gateway"].signals["span"]["eid"] == "S:s13"
     assert an.services["gateway"].signals["span"]["t"] == pytest.approx(tel.index["S:s13"]["t"] + 1.010)
+
+
+# ------------------------------------------------------------------ shared mechanism definitions (DECISIONS C8)
+
+def test_c_prompt_embeds_the_shared_block_byte_for_byte_and_no_other_mechanism_text():
+    from shared.definitions import RECORDED_SHA256, definitions_bytes, definitions_sha256, mechanism_definitions
+    from pipeline.prompt import PROMPT_VERSION, SYSTEM, SYSTEM_RULES
+    block = mechanism_definitions()
+    assert definitions_sha256() == RECORDED_SHA256 and block.encode("utf-8") == definitions_bytes()
+    assert SYSTEM == SYSTEM_RULES + block and SYSTEM.count(block) == 1
+    assert PROMPT_VERSION == "c-v1-sd1.1"
+    removed = ["Mechanisms (exactly one is the origin's):", "a pool filling up because calls got slow",
+               "its request_rate drops", "while its own requests", "without a latency rise first",
+               "configuration-related log lines", "runs out FIRST"]
+    assert not [r for r in removed if r in SYSTEM]
+    # the rules part names no mechanism at all: the shared block is the only mechanism text
+    from pipeline.config import MECHANISMS
+    assert not [m for m in MECHANISMS if m in SYSTEM_RULES]
+    # and the request C actually sends carries the block exactly once
+    llm = FakeLLM(cascade_answer())
+    investigate(CASCADE, settings=settings(), client=llm)
+    assert llm.calls and all(c["system"].count(block) == 1 and c["system"] == SYSTEM for c in llm.calls)
