@@ -110,8 +110,11 @@ def run_incident(ref: RunRef, methods, cfg: EvalConfig, bucket_dir: Path, prompt
                 elif m in DERIVED:
                     src = outcomes.get(DERIVED[m])
                     if src is None or src.status == "error" and not (src.extra or {}).get("llm_calls"):
-                        out = MethodOutcome(None, "error", failure={"kind": "source_failed",
-                                            "message": f"{DERIVED[m]} produced no investigation record"})
+                        cut = (src is not None and (src.failure or {}).get("kind") == "interrupted")
+                        out = MethodOutcome(None, "error", failure={
+                            "kind": "source_interrupted" if cut else "source_failed",
+                            "message": f"{DERIVED[m]} produced no investigation record" +
+                                       (" (its attempt was cut off by an interruption)" if cut else "")})
                     elif m == "B+":
                         out = derive_bplus(src, inc.incident_id, ctx, inc.dir)
                     else:

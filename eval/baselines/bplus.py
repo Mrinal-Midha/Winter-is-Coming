@@ -32,7 +32,7 @@ from pipeline.prompt import response_schema
 from .llm import MethodContext, MethodOutcome, count_429, log_prompt, prompt_text, to_diagnosis
 from .prompts import BASELINE_SYSTEM, build_prompt
 
-REPAIR_VERSION = "bplus-repair-v1"      # the repair PROMPT (unchanged)
+REPAIR_VERSION = "bplus-repair-v2"      # v1 repair text; its system text (B's) now embeds the shared definitions (E31)
 CONTRACT_VERSION = "bplus-contract-v3"   # bounded evidence repair (E27) + id-only fixes in hypotheses (E28)
 
 # CONTRACT 2.2 eid grammar (same as the contract validator), and the parts an id-only fix must keep.

@@ -1,0 +1,18 @@
+Mechanism labels identify the initiating fault action, not downstream symptoms.
+Exactly one primary fault is initiated per benchmark scenario.
+The signatures below are indicative, not exclusive. Different mechanisms can produce overlapping telemetry, and not every signature must appear in the available observations.
+1. process_crash
+The component's process terminates or is forcibly stopped. New operations cease, although buffered logs, delayed metrics or previously recorded spans may still appear.
+2. resource_exhaustion
+A finite resource (CPU, memory, connection pool or connection capacity) reaches its effective limit. Usage may rise gradually, jump suddenly or appear saturated from the first available sample.
+3. latency_injection
+Artificial delay is introduced into the component's operations. Typical observations include long component-owned spans, eventual successful responses, normal resource usage and fast dependencies. Callers may time out as a consequence.
+4. error_injection
+Failures are deliberately introduced into the component's operations without process termination being the initiating action. Affected requests often fail quickly, but fast failure is not mandatory.
+5. bad_config_value
+An incorrect configuration setting is introduced, such as a timeout that is too short or a connection-pool limit that is too low.
+Effects can include errors, latency, resource saturation or service unavailability. In this benchmark, configuration values are not directly logged, so their effects must be evaluated using operational telemetry.
+Timing interpretation
+To distinguish a slow component from a caller with an excessively short timeout, compare correlated callee span durations with the time at which the caller gives up.
+Account for retries, queuing, asynchronous completion and timestamp alignment.
+This comparison is a diagnostic heuristic, not conclusive proof of the initiating mechanism.

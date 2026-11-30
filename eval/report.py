@@ -758,6 +758,37 @@ def render_summary(agg: dict, rows: list[dict], meta: dict, ve: dict | None = No
     return "\n".join(L)
 
 
+INTERRUPTED_KINDS = ("interrupted", "source_interrupted")   # DECISIONS E30/E32
+
+
+def render_interruption_sensitivity(results: list[dict], rows: list[dict]) -> list[str]:
+    """Sensitivity row per paired comparison with every incident dropped on which either method's pair was cut off
+    by an interruption (failure kind interrupted, or source_interrupted for a method derived from such a pair).
+    The headline keeps those pairs as wrong (E30); this row is a sensitivity check, never the headline."""
+    cut = {(r["incident_id"], r["method"]) for r in results
+           if (r.get("failure") or {}).get("kind") in INTERRUPTED_KINDS}
+    L = ["## Sensitivity: interrupted pairs excluded (not the headline; DECISIONS E32)", ""]
+    if not cut:
+        return L + ["No pair was cut off by an interruption, so this sensitivity analysis equals the paired "
+                    "comparisons.", ""]
+    L += [f"{len(cut)} (incident, method) pair(s) were cut off by an interruption and are counted wrong in the "
+          "headline. Here every incident on which either method of a comparison was cut off is dropped from that "
+          "comparison.", "",
+          "| Split | Comparison | n | Other correct | C correct | b | c | Exact McNemar p | Conclusion |",
+          "|---|---|---|---|---|---|---|---|---|"]
+    for split in ("test", "dev"):
+        for other, base in PAIRED_COMPARISONS:
+            drop = {i for (i, m) in cut if m in (other, base)}
+            kept = [r for r in rows if r["incident_id"] not in drop]
+            c = paired_comparison(kept, split, other, base)
+            if not c or not c.get("n"):
+                continue
+            L.append(f"| {split} | {other} vs {base}, interrupted pairs excluded ({len(drop)} incident(s) dropped) | "
+                     f"{c['n']} | {c['other_correct']}/{c['n']} | {c['base_correct']}/{c['n']} | {c['b']} | "
+                     f"{c['c']} | {c['p']:.3f} | {paired_verdict(c)} |")
+    return L + [""]
+
+
 def run_history(final_log_entries: list[dict], reserve: bool = False) -> list[str]:
     """Report lines on how the latest final run of this set ran: uninterrupted, or interrupted and resumed
     (DECISIONS E30). Every resume is stated with its timestamp; it is never left out."""
@@ -826,7 +857,8 @@ def build_report(final: bool = False, reserve: bool = False, results_dir: Path =
     text = render_summary(agg, rows, meta, ve, exclusions)
     if final:
         from .freeze import read_final_log
-        hist = run_history(read_final_log(final_log), reserve=reserve)
+        hist = (run_history(read_final_log(final_log), reserve=reserve) +
+                render_interruption_sensitivity(results, rows))
         if hist:
             head, sep, rest = text.partition("\n\n")     # after the title line
             text = head + sep + "\n".join(hist) + "\n" + rest

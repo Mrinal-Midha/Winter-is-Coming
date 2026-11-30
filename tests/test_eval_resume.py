@@ -84,7 +84,7 @@ def test_simulated_interruption_then_resume_attempts_only_pairs_without_a_record
     b = json.loads(result_path(tmp_path / "final", "B", FX1).read_text(encoding="utf-8"))
     assert b["status"] == "error" and b["failure"]["kind"] == "interrupted" and b["usage"]["calls"] == 0
     bp = json.loads(result_path(tmp_path / "final", "B+", FX1).read_text(encoding="utf-8"))
-    assert bp["status"] == "error" and bp["failure"]["kind"] == "source_failed"
+    assert bp["status"] == "error" and bp["failure"]["kind"] == "source_interrupted"
     # every pair now has exactly one outcome, and every pair has a result file
     outs = _outcomes(_lines(tmp_path))
     assert set(outs) == {(i, m) for i in (FX1, FX2) for m in METHODS}
@@ -206,3 +206,18 @@ def test_report_states_that_the_run_was_interrupted_and_resumed():
     assert "interrupted and resumed" in text and "2026-12-01T09:00:00Z" in text and "B on inc-x" in text
     plain = "\n".join(run_history([STARTED]))
     assert "without interruption" in plain and "resumed" not in plain
+
+
+def test_report_sensitivity_row_excludes_interrupted_pairs():
+    from eval.report import render_interruption_sensitivity
+    def row(i, m, ok):
+        return {"incident_id": i, "scenario_id": i, "method": m, "split": "test", "class": "diagnosable",
+                "correct": ok, "status": "ok" if ok else "error"}
+    rows = [row("i1", "B", False), row("i1", "C", True), row("i2", "B", True), row("i2", "C", True),
+            row("i3", "B", True), row("i3", "C", False)]
+    results = [{"incident_id": "i1", "method": "B", "failure": {"kind": "interrupted"}},
+               {"incident_id": "i2", "method": "B", "failure": None}]
+    text = "\n".join(render_interruption_sensitivity(results, rows))
+    assert "| test | B vs C, interrupted pairs excluded (1 incident(s) dropped) | 2 | 2/2 | 1/2 | 1 | 0 |" in text
+    assert "not the headline" in text
+    assert "equals the paired comparisons" in "\n".join(render_interruption_sensitivity([], rows))

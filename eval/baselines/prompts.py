@@ -3,8 +3,8 @@
 Fairness (CONTRACT 2.5): B receives the SAME raw telemetry window C reads (all three files, every record) and
 the SAME topology file, under the same output schema and model, but NOT C's derived features (onsets,
 ranking, evidence bundle). Each raw record is prefixed by its eid so the model can cite it; the eid is only
-the file line number (CONTRACT 2.2), not a derived feature. The mechanism descriptions are the same general
-knowledge C's prompt states, so B is not handicapped by vocabulary.
+the file line number (CONTRACT 2.2), not a derived feature. The mechanism descriptions are the shared block in
+shared/mechanism_definitions.txt (DECISIONS E31), embedded byte for byte, so B is not handicapped by vocabulary.
 
 Truncation: if the serialized prompt would exceed the token cap (counted at 4 characters per token, which is
 about half the real token count for this telemetry; DECISIONS E20), the
@@ -17,11 +17,13 @@ import json
 import math
 from pathlib import Path
 
+from shared.definitions import mechanism_definitions
+
 from ..common import sha256_text
 
-PROMPT_VERSION = "ab-v1"
+PROMPT_VERSION = "ab-v2"   # ab-v1 + the shared mechanism definitions v1.1 (DECISIONS E31)
 
-BASELINE_SYSTEM = """You are an incident investigation assistant for a small microservice system.
+BASELINE_SYSTEM_RULES = """You are an incident investigation assistant for a small microservice system.
 You receive RAW TELEMETRY for one incident. Every record is on its own line, prefixed by its evidence id (eid).
 Produce a root-cause HYPOTHESIS as JSON that matches the response schema.
 
@@ -39,14 +41,9 @@ Rules
 7. confidence = your probability that the top hypothesis is right on BOTH component and mechanism.
 8. proposed_action is a dry-run suggestion that a human must approve; dry_run_command must be read-only.
 
-Mechanisms (exactly one is the origin's):
-- process_crash: the process stops; its telemetry stops or callers see connection refused / unavailable.
-- latency_injection: the service gets slow while its own requests mostly still succeed.
-- error_injection: the service itself returns errors without a latency rise first.
-- bad_config_value: a wrong configuration value at the service makes it misbehave.
-- resource_exhaustion: a resource of the service (cpu, memory, connection pool) runs out FIRST, and latency
-  or errors follow the saturation.
 """
+# The mechanism block is the shared definitions file, embedded byte for byte (DECISIONS E31).
+BASELINE_SYSTEM = BASELINE_SYSTEM_RULES + mechanism_definitions()
 
 TOKENS_PER_CHAR = 0.25
 

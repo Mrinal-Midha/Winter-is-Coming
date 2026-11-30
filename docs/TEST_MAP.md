@@ -10,7 +10,7 @@ results; they **skip until the benchmark exists** (status on 2026-11-27: no scen
 
 File prefixes: `contract` = tests/test_contract.py, `rules` = tests/test_scoring_rules.py,
 `pipeline` = tests/test_pipeline.py, `harness` = tests/test_eval_harness.py,
-`scorer` = tests/test_eval_scorer.py, `veffect` = tests/test_eval_verifier_effect.py, `paired` = tests/test_eval_paired.py, `nontrunc` = tests/test_eval_no_truncation.py, `bplus` = tests/test_eval_bplus.py, `sec9` = tests/test_eval_section9.py, `c0keys` = tests/test_eval_c0_ignored_keys.py, `resume` = tests/test_eval_resume.py,
+`scorer` = tests/test_eval_scorer.py, `veffect` = tests/test_eval_verifier_effect.py, `paired` = tests/test_eval_paired.py, `nontrunc` = tests/test_eval_no_truncation.py, `bplus` = tests/test_eval_bplus.py, `sec9` = tests/test_eval_section9.py, `c0keys` = tests/test_eval_c0_ignored_keys.py, `resume` = tests/test_eval_resume.py, `defs` = tests/test_shared_definitions.py,
 `acc1`-`acc4` = tests/acceptance/test_check1_localization.py ... test_check4_fair_reproducible.py.
 
 ## 1. Wrong origin service
@@ -194,3 +194,15 @@ tests check that derivation and the paired analysis built on it.
 | resume requires the same freeze tag and tag commit, manifest SHA-256, code commit (clean tree) and methods | resume `test_resume_allowed_only_with_the_same_tag_manifest_commit_and_methods`, `test_interrupted_run_is_the_last_started_without_completed` |
 | a plain `--final` restart is refused while a run is interrupted; refusals are logged with timestamps | resume `test_main_refuses_a_restart_and_a_mismatched_resume_and_logs_both` |
 | the report states that the run was interrupted and resumed, with timestamps | resume `test_report_states_that_the_run_was_interrupted_and_resumed` |
+| sensitivity row: each paired comparison without incidents whose pair was cut off (E32) | resume `test_report_sensitivity_row_excludes_interrupted_pairs` |
+
+## 16. Shared mechanism definitions (shared/mechanism_definitions.txt, DECISIONS E31)
+
+| Covers | Test |
+|---|---|
+| the file is LF, UTF-8, no title, one trailing newline | defs `test_block_file_is_lf_utf8_with_one_trailing_newline_and_no_title` |
+| the block cannot change without RECORDED_SHA256 (and DECISIONS) being updated; a one-byte or line-ending change is caught | defs `test_block_cannot_change_without_the_recorded_hash_being_updated`, `test_hash_check_detects_a_one_byte_change` |
+| A, B and B+ send the block byte for byte (system text as sent, and as logged) | defs `test_a_and_b_send_the_block_byte_for_byte`, `test_b_plus_repair_sends_the_block_byte_for_byte` |
+| nothing else in the A, B and B+ prompts changed (rules text and repair text pinned) | defs `test_nothing_else_in_the_a_b_and_b_plus_prompts_changed` |
+| C embeds the block: **expected to fail** (strict xfail) until the pipeline chat changes C's prompt | defs `test_c_sends_the_block_byte_for_byte` |
+| MECHANISMS.md header claims every method only when true; status taken from the texts methods send; never overwrites | defs `test_mechanisms_md_header_claims_every_method_only_when_true`, `test_mechanisms_md_status_reflects_the_texts_methods_send`, `test_mechanisms_md_writer_never_overwrites` |

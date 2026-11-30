@@ -24,6 +24,12 @@ The evaluation has exactly ONE final run. Read section 6 ("Do not") before you s
 5. **The free-tier budget for today is unused** (see section 3). Start at the beginning of the quota day, with no
    other session calling Gemini on this machine or with this key.
 6. **The machine stays awake for the whole run:** disable sleep and keep the network up.
+   - Disable sleep, hibernation and display-off sleep for the duration of the run (Windows: Settings > System >
+     Power, "Never" while plugged in), and close the laptop lid only if lid-close is set to "Do nothing".
+   - Use stable power: keep the machine plugged in on mains power (not battery) for the whole run.
+   - Use a stable network: a wired or reliable connection; no VPN switch, network change or metered-data limit
+     during the run. An interruption is still recoverable with `--final --resume` (section 5), but it is disclosed
+     in the report.
 7. **No `--final` run has been completed:** `eval/final_runs.log` has no line with `"event": "completed"`.
    ```powershell
    Select-String -Path eval\final_runs.log -Pattern '"event": "completed"'
@@ -177,7 +183,9 @@ probe). The binding limit is input tokens per minute, which the harness paces.
     (pairs skipped, pairs closed as interrupted, pairs attempted), and `"interrupted"` on Ctrl+C. A resume may
     itself be interrupted and resumed again.
   - **The report** states in its "Run history" section that the run was interrupted and resumed, with every
-    timestamp and the cut-off pairs. Tell the project lead.
+    timestamp and the cut-off pairs. Its "Sensitivity: interrupted pairs excluded" section repeats each paired
+    comparison without the incidents whose pair was cut off; the headline still counts them wrong. Tell the
+    project lead.
   - Runs started before resume mode existed have no `final_run_id` and cannot be resumed; that case stays the
     project lead's decision, recorded in `docs/DECISIONS.md` before anything is run again.
 - **Files the run produces:**

@@ -536,3 +536,33 @@ E30. **An interrupted `--final` run is continued with `python -m eval.run --fina
     - **Ambiguity, resolved conservatively (eval chat's reading):** a pair whose `"begin"` line has no outcome line was cut off mid-attempt and a request may have been sent. It counts as a recorded attempt, so it is NOT re-attempted. The resume records it as an `interrupted` failure (counts wrong and stays in n, as every attempted failure under E16), or keeps its result file if one was already written. A derived method whose source was cut off (B+ from B, C0 from C) then fails with `source_failed`. The other reading, re-attempting a pair with no outcome line, could send a second request for the same pair.
     - **Limit:** a run started before this change has no `final_run_id` and cannot be resumed. No final run has been started yet.
     - **Scope:** harness only; no prompt, method, ranking, threshold or pipeline code changed, and no model call was made. The harness hash in a future manifest changes because `eval/run.py`, `eval/report.py` and the new `eval/resume.py` changed; no freeze exists yet.
+
+## 2026-11-30: shared mechanism definitions in the A, B and B+ prompts (eval chat, user's text v1.1)
+
+E31. **A, B and B+ now embed the shared mechanism definitions block, byte for byte, in place of their own mechanism list.**
+    - **The block:** `shared/mechanism_definitions.txt`, version v1.1 as given by the user (used instead of the planned v0): no title line, LF line endings, one trailing newline, 1,918 bytes, SHA-256 `a11f1c89ececa4ff23dfae0885391a7002771affb758d2a2b985ad10bd1d88af`. `shared/definitions.py` loads it as raw bytes (it refuses CR characters) and pins `RECORDED_SHA256`; `.gitattributes` forces LF for the file.
+    - **What was replaced:** in `BASELINE_SYSTEM` (`eval/baselines/prompts.py`), the section from "Mechanisms (exactly one is the origin's):" to the end (the heading and five bullets). The heading was replaced as well, because it belongs to the old list; the new block starts directly after the blank line that ends rule 8. A and B send `BASELINE_SYSTEM`; B+ sends it as the system text of its repair call, so all three embed the same block.
+    - **Nothing else changed in these prompts:** the text before the block (`BASELINE_SYSTEM_RULES`) has SHA-256 `f5e0ddcadd0d61a1041d89b3a9c655c6b6652c4603a3d93b32405b79289fbaae`, identical to ab-v1's text before its old list; B+'s `REPAIR_TEXT` is unchanged (`20ab4df488096a222e951a8f4590ce4a866584f4164322c7ee7128e4f92cb971`); the user message, the response schema and the repair contract (`bplus-contract-v3`) are unchanged. Both are pinned by tests.
+    - **Version labels:** `ab-v1` -> `ab-v2`, `bplus-repair-v1` -> `bplus-repair-v2`. The labels are recorded, not sent to the model.
+    - **Prompt hashes (as the freeze manifest will record them):**
+
+      | Prompt | Old | New |
+      |---|---|---|
+      | A/B (`prompts.prompt_hash`) | ab-v1 `7ea344b2c038e4e0bade782d3b68ea94a2663afe4c8e662043468e58c388b668` | ab-v2 `86e0ac640792191a2838813830d364df7158e636504d8235c8ad16ff22d2a375` |
+      | B+ repair (`bplus.repair_template_hash`) | bplus-repair-v1 `20313d4f8e2a55060e598e073880d44a59803ecdff0770b3df66e941e672f484` | bplus-repair-v2 `1526a004be87a107b1349fcb377fbcf75a773b2f60f2a5c01a12887d9ab9ca74` |
+      | A/B/B+ system text (`BASELINE_SYSTEM`) | `4b23012f71eac000c7b71bf93ef5821cb43df7745e87a57fc7c3eaf4b300cbcc` | `170364ff1db59c3e8f5062d63222c8b10d6a1a1bbb7c0a7eac59cdc9e2e44abc` |
+      | C (`pipeline.prompt.prompt_hash`, c-v1) | `d2041ea61db0b72830d1d4f7f8501e0bc6e44952df0f2e01843779499a07fe1b` | unchanged (not touched here) |
+    - **C:** C's prompt lives in `pipeline/prompt.py` and will be changed by the pipeline chat. `tests/test_shared_definitions.py::test_c_sends_the_block_byte_for_byte` is a strict expected failure until C embeds the block; when it does, the test passes unexpectedly and fails the suite, so the marker must be removed then.
+    - **Audit pack:** `python -m shared.write_mechanisms_md --out <path>` writes MECHANISMS.md from the file. Its header says every model-using method embeds the block only when the system texts A, B, B+, C and C0 send all contain it; today it says "NOT every method embeds this block" and names C and C0. It refuses to overwrite an existing file (E29). No pack was built in this change.
+    - **Consequences:** the stored dev results of A, B and B+ were produced with ab-v1 and bplus-repair-v1 and are development data for the old prompts; a re-run of A and B no longer matches cached responses and needs fresh calls. No model call was made here.
+
+## 2026-11-30: interruption sensitivity row; power and network line in the runbook (eval chat, user's request)
+
+E32. **The E30 reading stands** (a pair cut off mid-attempt is not re-attempted and counts wrong). Added:
+    - **Sensitivity row:** the final report has a section "Sensitivity: interrupted pairs excluded (not the headline)". For each paired comparison and split it drops every incident on which either method's pair was cut off and gives n, correct counts, b, c, exact McNemar p and the fixed-wording conclusion. With no interrupted pair it says that the sensitivity analysis equals the paired comparisons. The headline is unchanged.
+    - **Derived methods:** a method derived from a cut-off pair (B+ from B, C0 from C) now fails with kind `source_interrupted` instead of `source_failed`, so the sensitivity row drops it too.
+    - **Runbook:** precondition 6 now says to disable sleep and hibernation, run on mains power and use a stable network for the whole run.
+
+## 2026-11-30: exposure to held-out scenario design notes in this chat (eval chat)
+
+E33. **Exposure record.** While reading DECISIONS entries for this task, this chat read the env chat's entries 74-75 (2026-11-27), which describe the design of held-out scenarios: S21 and S22 (test, P10) and the held-out P6 scenarios S13 and S14 (regenerated error rates). It also read the same entries' notes on S11 and S16, whose split this chat does not know. No scenario file, telemetry file, ground truth, `docs/scenario_catalog.md`, test audit pack or test result was opened. The test suite read benchmark and scenario files programmatically, and only pass/fail output was seen. Nothing was sent outside this repository. This chat changed only harness code and the A, B and B+ prompts (with text supplied by the user, not derived from these notes); it did not change C, ranking or thresholds.
