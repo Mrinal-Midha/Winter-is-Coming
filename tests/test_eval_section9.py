@@ -115,6 +115,7 @@ def test_manifest_records_the_whole_rule_doc_and_the_exclusion_list():
     m = build_manifest(EvalConfig.load(client="mock"))
     raw = (REPO / "docs" / "RESULTS_READING_RULE.md").read_bytes()
     assert b"## 9. Addendum, 2026-11-27 (pre-freeze)" in raw                      # section 9 is inside the hash
+    # The manifest must record the hash of the rule doc as it is now (every section, any later dated addendum);
+    # no value is hard-coded here, so a new dated section on main does not break this test (DECISIONS E35).
     assert m["results_reading_rule_sha256"] == hashlib.sha256(raw).hexdigest()
-    assert m["results_reading_rule_sha256"].startswith("3709522c")
     assert m["exclusions_sha256"] == hashlib.sha256((REPO / "eval" / "exclusions.json").read_bytes()).hexdigest()
