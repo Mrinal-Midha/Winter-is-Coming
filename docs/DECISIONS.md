@@ -733,3 +733,20 @@ E34. **Rule 2's recognition examples are removed from the A/B system text** (pro
     - The eval chat marked the test `xfail(strict=True)` until C's prompt embeds `shared/mechanism_definitions.txt`.
     - dev-pipeline (C8, prompt c-v1-sd1.1) now embeds the block byte for byte. So after dev-pipeline and dev-eval were merged into main, the test passed unexpectedly, and the strict marker turned that into a suite failure, as the marker's own text anticipated.
     - The test now runs as an ordinary test and passes.
+
+## 2026-11-30: sealed-truth comparison and section 9 audit report, hash only (integrator, on main)
+
+87. **The independent reviewer's sealed-truth comparison and section 9 audit report is recorded by hash only. The file is deliberately NOT in the repository.**
+    - **File:** `CodeRed_PS2_Sealed_Test_Truth_Comparison_Section9.md`, SHA-256 `a24dee8c26c863935d229eebb04d1509c3faea3ca5da09386e346bdb74536d2f`.
+    - **Stated creation time:** 2026-11-30T17:58:51Z, from the reviewer's own date command. It is self-reported, not independently clocked.
+    - **Order:** the report was produced after the frozen test predictions (#81, `4b4605f5…`) and after the v1.1 class addendum (#84, `36769d68…`), before any A, B, B+ or C held-out output was read, and before any adjudication.
+    - **Where it was verified:** the intended location is `C:\codered\review-pack\test_audit\`, but at recording time the file was not there; that folder held only the frozen predictions and the v1.1 addendum. The copy that matches this hash was found at `C:\Users\asus\Downloads\` and was verified there with `sha256sum`, without its content being printed or read. It was not moved or copied. Placing it in `test_audit\` is left to the project lead.
+    - **Not copied into the repository and not described.** This entry deliberately gives no content.
+
+## 2026-11-30: case-to-scenario mapping shown in the integrator's tool output (integrator, on main)
+
+88. **During the integration check on 2026-11-30, the integrator chat's tool output briefly showed the mapping between opaque review-pack case ids and benchmark scenarios.**
+    - **How:** the check confirmed that no file had been copied from `C:\codered\review-pack` into the repository by comparing SHA-256 hashes. Its first version printed each byte-identical pair, which paired pack case folders with `benchmark/` run folders.
+    - **Packs concerned:** `audit_dev.zip` (all of its cases) and `audit_test.zip` (part of its cases, because the printed list was cut off).
+    - **Contained:** it appeared only in this chat's tool output, shown to the project lead. It was not written to any file or commit and was not repeated. The follow-up checks printed only counts and file-type summaries.
+    - **No model outputs:** this integrator chat reads no model outputs. Stored results were merged as files and never displayed.
