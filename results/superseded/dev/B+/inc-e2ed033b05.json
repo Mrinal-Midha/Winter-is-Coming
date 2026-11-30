@@ -1,0 +1,183 @@
+{
+ "client": "gemini",
+ "llm_used": true,
+ "method": "B+",
+ "incident_id": "inc-e2ed033b05",
+ "run_id": "S04-7",
+ "scenario_id": "S04",
+ "split": "dev",
+ "reserve": false,
+ "source": "benchmark",
+ "run_path": "benchmark/S04-7",
+ "telemetry_sha256": "9b2f03c31ce050b10197c2f88f19ed1a7a64999d92a3ee26435765888f5118cc",
+ "topology_sha256": "8c14aedf3c4672152e451b5cf72872edff04b68906d1be70fd52fdd6c177c4ac",
+ "status": "ok",
+ "failure": null,
+ "diagnosis": {
+  "run_id": "inc-e2ed033b05",
+  "abstain": false,
+  "abstain_reason": null,
+  "root_cause_component": "inventory",
+  "mechanism": "resource_exhaustion",
+  "affected_components": [
+   "orders",
+   "gateway"
+  ],
+  "confidence": 0.95,
+  "hypotheses": [
+   {
+    "component": "inventory",
+    "mechanism": "resource_exhaustion",
+    "likelihood": 0.95,
+    "supporting_eids": [
+     "L:inventory:69",
+     "M:inventory:pool_in_use:235",
+     "S:67f5a027dac4"
+    ],
+    "contradicting_eids": [],
+    "rationale": "The inventory service ran out of database connections (pool_size=10, in_use=10) leading to connection timeouts when trying to reserve stock or get stock, which cascaded to orders and gateway."
+   }
+  ],
+  "evidence": [
+   {
+    "eid": "L:inventory:69",
+    "claim": "Inventory service logged timed out waiting for a db connection after 1000ms with pool_size 10 and in_use 10."
+   },
+   {
+    "eid": "M:inventory:pool_in_use:235",
+    "claim": "Inventory pool_in_use reached max capacity of 10."
+   },
+   {
+    "eid": "S:67f5a027dac4",
+    "claim": "Inventory reserve spans started timing out after 1000ms."
+   }
+  ],
+  "uncertainties": [
+   "Exact root cause of why the database connection pool in inventory became saturated (e.g., slow queries or traffic spike)."
+  ],
+  "additional_evidence_needed": [
+   "Database slow query logs during the incident window."
+  ],
+  "proposed_action": {
+   "description": "Inspect inventory service database connection pool configuration and active queries.",
+   "dry_run_command": "kubectl describe deployment inventory",
+   "requires_approval": true
+  },
+  "usage": {
+   "model": "gemini-3.5-flash-lite",
+   "calls": 2,
+   "input_tokens": 215548,
+   "output_tokens": 1000,
+   "latency_s": 6.531
+  },
+  "human_review": {
+   "state": "pending"
+  }
+ },
+ "usage": {
+  "model": "gemini-3.5-flash-lite",
+  "calls": 2,
+  "input_tokens": 215548,
+  "output_tokens": 1000,
+  "latency_s": 6.531,
+  "http_retries": 0,
+  "http_429": 0,
+  "cache_hits": 0,
+  "spacing_wait_s": 2.0,
+  "cost_usd": 0.0
+ },
+ "truncation": {
+  "records_offered": 1146,
+  "records_included": 1146,
+  "records_dropped": 0,
+  "truncated": false,
+  "token_cap": 120000,
+  "prompt_tokens_est": 53276
+ },
+ "raw_responses": [
+  "{\n  \"abstain\": false,\n  \"abstain_reason\": null,\n  \"root_cause_component\": \"inventory\",\n  \"mechanism\": \"resource_exhaustion\",\n  \"affected_components\": [\n    \"orders\",\n    \"gateway\"\n  ],\n  \"confidence\": 0.95,\n  \"hypotheses\": [\n    {\n      \"component\": \"inventory\",\n      \"mechanism\": \"resource_exhaustion\",\n      \"likelihood\": 0.95,\n      \"supporting_eids\": [\n        \"L:69\",\n        \"M:inventory:pool_in_use:235\",\n        \"S:67f5a027dac4\"\n      ],\n      \"contradicting_eids\": [],\n      \"rationale\": \"The inventory service ran out of database connections (pool_size=10, in_use=10) leading to connection timeouts when trying to reserve stock or get stock, which cascaded to orders and gateway.\"\n    }\n  ],\n  \"evidence\": [\n    {\n      \"eid\": \"L:69\",\n      \"claim\": \"Inventory service logged timed out waiting for a db connection after 1000ms with pool_size 10 and in_use 10.\"\n    },\n    {\n      \"eid\": \"M:inventory:pool_in_use:235\",\n      \"claim\": \"Inventory pool_in_use reached max capacity of 10.\"\n    },\n    {\n      \"eid\": \"S:67f5a027dac4\",\n      \"claim\": \"Inventory reserve spans started timing out after 1000ms.\"\n    }\n  ],\n  \"uncertainties\": [\n    \"Exact root cause of why the database connection pool in inventory became saturated (e.g., slow queries or traffic spike).\"\n  ],\n  \"additional_evidence_needed\": [\n    \"Database slow query logs during the incident window.\"\n  ],\n  \"proposed_action\": {\n    \"description\": \"Inspect inventory service database connection pool configuration and active queries.\",\n    \"dry_run_command\": \"kubectl describe deployment inventory\"\n  }\n}",
+  "{\n  \"abstain\": false,\n  \"abstain_reason\": null,\n  \"root_cause_component\": \"inventory\",\n  \"mechanism\": \"resource_exhaustion\",\n  \"affected_components\": [\n    \"orders\",\n    \"gateway\"\n  ],\n  \"confidence\": 0.95,\n  \"hypotheses\": [\n    {\n      \"component\": \"inventory\",\n      \"mechanism\": \"resource_exhaustion\",\n      \"likelihood\": 0.95,\n      \"supporting_eids\": [\n        \"L:inventory:69\",\n        \"M:inventory:pool_in_use:235\",\n        \"S:67f5a027dac4\"\n      ],\n      \"contradicting_eids\": [],\n      \"rationale\": \"The inventory service ran out of database connections (pool_size=10, in_use=10) leading to connection timeouts when trying to reserve stock or get stock, which cascaded to orders and gateway.\"\n    }\n  ],\n  \"evidence\": [\n    {\n      \"eid\": \"L:inventory:69\",\n      \"claim\": \"Inventory service logged timed out waiting for a db connection after 1000ms with pool_size 10 and in_use 10.\"\n    },\n    {\n      \"eid\": \"M:inventory:pool_in_use:235\",\n      \"claim\": \"Inventory pool_in_use reached max capacity of 10.\"\n    },\n    {\n      \"eid\": \"S:67f5a027dac4\",\n      \"claim\": \"Inventory reserve spans started timing out after 1000ms.\"\n    }\n  ],\n  \"uncertainties\": [\n    \"Exact root cause of why the database connection pool in inventory became saturated (e.g., slow queries or traffic spike).\"\n  ],\n  \"additional_evidence_needed\": [\n    \"Database slow query logs during the incident window.\"\n  ],\n  \"proposed_action\": {\n    \"description\": \"Inspect inventory service database connection pool configuration and active queries.\",\n    \"dry_run_command\": \"kubectl describe deployment inventory\"\n  }\n}"
+ ],
+ "config": {
+  "client": "gemini",
+  "model": "gemini-3.5-flash-lite",
+  "price_input_per_1m": 0.0,
+  "price_output_per_1m": 0.0,
+  "max_calls": 4,
+  "max_http_retries": 4,
+  "min_call_interval_s": 4.5,
+  "request_timeout_s": 300.0,
+  "temperature": 0.0,
+  "thinking_level": "(model default)",
+  "max_output_tokens": 8192,
+  "params": {
+   "baseline_frac": 0.25,
+   "metric_k_sigma": 4.0,
+   "metric_rel": 0.5,
+   "metric_floor": {
+    "p95_latency_ms": 50.0,
+    "error_rate": 0.02,
+    "request_rate": 5.0,
+    "cpu_pct": 15.0,
+    "mem_mb": 50.0,
+    "pool_in_use": 2.0,
+    "pool_size": 0.5
+   },
+   "span_slow_factor": 3.0,
+   "span_slow_floor_ms": 100.0,
+   "silence_factor": 2.0,
+   "default_interval_s": 15.0,
+   "onset_tolerance_s": null,
+   "ambiguity_margin": 0.2,
+   "min_confidence": 0.5,
+   "abstain_confidence_cap": 0.4,
+   "verifier_penalty": 0.5,
+   "consistency_penalty": 0.7,
+   "max_suspects": 3,
+   "max_log_templates_per_service": 4,
+   "max_traces": 3,
+   "bundle_token_cap": 6000
+  },
+  "params_sha256": "8ecbc189ad5ff6dfb0cd8fe250cbcb52a28697bb9667b4d134770154e2562b03",
+  "token_cap_A_B": 120000,
+  "token_spacing": {
+   "input_tokens_per_window": 150000,
+   "window_s": 65.0,
+   "est_chars_per_token": 2.0
+  },
+  "call_cap_C": 4,
+  "topology_sha256": "8c14aedf3c4672152e451b5cf72872edff04b68906d1be70fd52fdd6c177c4ac"
+ },
+ "commit": "38a8974191b06fffd5ebe23a6c8770b499591a5b",
+ "dirty": false,
+ "timestamp": "2026-11-27T06:38:54Z",
+ "wall_s": 3.735,
+ "derived_from": "B",
+ "bplus": {
+  "attempted": true,
+  "call_index": 2,
+  "validation_errors": [
+   "diagnosis: hypotheses[0]: malformed eids in supporting_eids: ['L:69']; diagnosis: evidence[0] malformed eid 'L:69'"
+  ],
+  "original_top": [
+   false,
+   "inventory",
+   "resource_exhaustion",
+   [
+    "inventory",
+    "resource_exhaustion"
+   ]
+  ],
+  "repaired_top": [
+   false,
+   "inventory",
+   "resource_exhaustion",
+   [
+    "inventory",
+    "resource_exhaustion"
+   ]
+  ],
+  "outcome": "accepted",
+  "b_source": "results/dev/B/inc-e2ed033b05.json"
+ }
+}

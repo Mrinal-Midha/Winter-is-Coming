@@ -13,6 +13,7 @@ JSON format: a root-cause component, a mechanism (one of five fault types), or "
 | **C** | our pipeline: deterministic pre-analysis (when did each service go wrong, who calls whom), an evidence bundle, Gemini, then a verifier and abstention rules | the thing we built |
 | **B** | the same raw telemetry and the same service map as C, in one Gemini prompt | **the fair baseline: the headline is B vs C** |
 | **A** | raw logs only, one Gemini prompt | a simple reference |
+| **B+** | B's own first answer, plus at most one "bounded evidence repair" call: only the evidence list's ids and claim texts may change, everything else must stay byte-identical | added after we saw B lose points to malformed ids (dev, 2026-11-27); shows how much of B's gap is citation format, not diagnosis |
 | **C0** | not a separate call: C's own first answer, before its verifier, repair call and abstention rules | shows what C's checking steps add, comparing the same investigation before and after |
 | **R** | no model: "blame the service with the most error logs" | what basic monitoring does |
 | **always-abstain** | always says "I don't know" | shows that abstaining alone cannot win |
@@ -99,6 +100,38 @@ incident-level data do not support.
 
 **Ambiguous and insufficient scenarios** are only a handful each. Their figures are raw counts (for example
 "2/3"), with no percentage or interval, and are labelled *exploratory*. Do not draw conclusions from them.
+
+## Two denominators and exclusions (reading rule, section 9)
+
+Before the final run, the blind reviewer may find that a held-out scenario is broken: for example, its
+telemetry is missing pieces, or the evidence it relies on does not exist. Such a scenario may be excluded,
+but only for one of five validity defects written down in advance. It is never excluded because it is hard or
+because a method failed on it. The list lives in `eval/exclusions.json` and is frozen with everything else.
+- Every headline figure is shown twice, side by side: on the **original** denominator (all diagnosable
+  scenarios) and on the **audited** one (after exclusions).
+- The report lists each excluded scenario, the reason, who decided and when ("none" while the list is
+  empty). It still shows how every method did on it, separately.
+- Exclusions cost power. With 6 diagnosable scenarios, a difference can only be shown if C wins all of
+  at least 6 disagreements (6 vs 0, p = 0.031). The report prints this limit for each denominator.
+
+## B+: bounded evidence repair
+
+On the dev split, several of B's answers were thrown out because B wrote evidence ids wrongly (for example
+`L:117` instead of `L:db:117`). B+ was added afterwards to see how much this matters. It is reported next to
+B and never replaces it.
+- It starts from B's original answer (no new first call).
+- If that answer failed validation, B+ makes one repair call that shows B its input, its answer and the errors.
+- The repair is kept only if it is a bounded evidence repair: the evidence list has the same items in the same
+  order and only each item's id and claim text changed, and everything outside the evidence list is exactly the
+  same as before (byte for byte). One exception: a badly written id inside a hypothesis may be corrected, but
+  only to exactly the same corrected id that the repair also used in the evidence list (so `L:69` becomes
+  `L:inventory:69` in both places). Every changed id and claim is recorded. Anything else (a changed answer, a
+  reworded hypothesis, a correct id swapped for another, an added or removed evidence item) is rejected and B+
+  counts wrong.
+- So B+ is not an "id-only" fix: claim texts may change, and ids inside the hypotheses may change only as the
+  mirror of an evidence-list fix.
+- Because it was designed after seeing dev results, its dev numbers say less than B's; only the held-out
+  (test) run can show whether it holds up.
 
 ## C vs C0: what the checking steps change
 

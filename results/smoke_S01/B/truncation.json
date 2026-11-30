@@ -1,0 +1,8 @@
+{
+ "records_offered": 1032,
+ "records_included": 1032,
+ "records_dropped": 0,
+ "truncated": false,
+ "token_cap": 120000,
+ "prompt_tokens_est": 48320
+}

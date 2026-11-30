@@ -1,0 +1,14 @@
+{
+ "note": "B and C received exactly these bytes (staged under an opaque folder named after incident_id)",
+ "incident_id": "inc-ebbe9277ef",
+ "telemetry_sha256_B": "0f9981e433d69613b96e445944857ef49b0949611548e6d4f68d6bca61825d8b",
+ "telemetry_sha256_C": "0f9981e433d69613b96e445944857ef49b0949611548e6d4f68d6bca61825d8b",
+ "topology_sha256_B": "8c14aedf3c4672152e451b5cf72872edff04b68906d1be70fd52fdd6c177c4ac",
+ "topology_sha256_C": "8c14aedf3c4672152e451b5cf72872edff04b68906d1be70fd52fdd6c177c4ac",
+ "files": {
+  "logs.jsonl": "7b6767ea87239f8711f1f03f44c088268b04aab6f104626ea4e747bce18d87d3",
+  "metrics.jsonl": "240ae0491d200f8f78b8dd20f3a9b455f7faeed6bd35fccb71e4a588a69eb1e3",
+  "spans.jsonl": "0e60a36abd85982485d756ce6c3c0a0babec786d55254cf086c0bd2fd9fc7eef"
+ },
+ "source_run": "benchmark/S01-7"
+}

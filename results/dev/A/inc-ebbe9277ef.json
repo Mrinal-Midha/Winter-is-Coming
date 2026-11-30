@@ -1,0 +1,147 @@
+{
+ "client": "gemini",
+ "llm_used": true,
+ "method": "A",
+ "incident_id": "inc-ebbe9277ef",
+ "run_id": "S01-7",
+ "scenario_id": "S01",
+ "split": "dev",
+ "reserve": false,
+ "source": "benchmark",
+ "run_path": "benchmark/S01-7",
+ "telemetry_sha256": "0f9981e433d69613b96e445944857ef49b0949611548e6d4f68d6bca61825d8b",
+ "topology_sha256": "8c14aedf3c4672152e451b5cf72872edff04b68906d1be70fd52fdd6c177c4ac",
+ "status": "ok",
+ "failure": null,
+ "diagnosis": {
+  "run_id": "inc-ebbe9277ef",
+  "abstain": false,
+  "abstain_reason": null,
+  "root_cause_component": "payments",
+  "mechanism": "latency_injection",
+  "affected_components": [
+   "gateway",
+   "orders"
+  ],
+  "confidence": 0.95,
+  "hypotheses": [
+   {
+    "component": "payments",
+    "mechanism": "latency_injection",
+    "likelihood": 0.95,
+    "supporting_eids": [
+     "L:orders:44",
+     "L:orders:45",
+     "L:orders:48",
+     "L:orders:51"
+    ],
+    "contradicting_eids": [],
+    "rationale": "Orders service repeatedly times out when calling payments for /charge, which propagates upstream to gateway as 504 gateway timeouts on /api/checkout."
+   }
+  ],
+  "evidence": [
+   {
+    "eid": "L:orders:44",
+    "claim": "Orders times out waiting for payments."
+   },
+   {
+    "eid": "L:gateway:47",
+    "claim": "Gateway returns 504 due to upstream timeout from orders."
+   }
+  ],
+  "uncertainties": [
+   "Exact internal cause of payment latency (e.g., slow queries or external dependency)"
+  ],
+  "additional_evidence_needed": [
+   "Internal latency breakdown or metrics from the payments service"
+  ],
+  "proposed_action": {
+   "description": "Inspect metrics and logs on the payments service to identify slow database queries or resource contention.",
+   "dry_run_command": "curl -s http://payments-internal/metrics",
+   "requires_approval": true
+  },
+  "usage": {
+   "model": "gemini-3.5-flash-lite",
+   "calls": 1,
+   "input_tokens": 20820,
+   "output_tokens": 411,
+   "latency_s": 2.187
+  },
+  "human_review": {
+   "state": "pending"
+  }
+ },
+ "usage": {
+  "model": "gemini-3.5-flash-lite",
+  "calls": 1,
+  "input_tokens": 20820,
+  "output_tokens": 411,
+  "latency_s": 2.187,
+  "http_retries": 0,
+  "http_429": 0,
+  "cache_hits": 0,
+  "spacing_wait_s": 0.016,
+  "cost_usd": 0.0
+ },
+ "truncation": {
+  "records_offered": 183,
+  "records_included": 183,
+  "records_dropped": 0,
+  "truncated": false,
+  "token_cap": 120000,
+  "prompt_tokens_est": 11862,
+  "records_offered_all_files": 1032
+ },
+ "raw_responses": [
+  "{\n  \"abstain\": false,\n  \"abstain_reason\": null,\n  \"root_cause_component\": \"payments\",\n  \"mechanism\": \"latency_injection\",\n  \"affected_components\": [\n    \"gateway\",\n    \"orders\"\n  ],\n  \"confidence\": 0.95,\n  \"hypotheses\": [\n    {\n      \"component\": \"payments\",\n      \"mechanism\": \"latency_injection\",\n      \"likelihood\": 0.95,\n      \"supporting_eids\": [\n        \"L:orders:44\",\n        \"L:orders:45\",\n        \"L:orders:48\",\n        \"L:orders:51\"\n      ],\n      \"contradicting_eids\": [],\n      \"rationale\": \"Orders service repeatedly times out when calling payments for /charge, which propagates upstream to gateway as 504 gateway timeouts on /api/checkout.\"\n    }\n  ],\n  \"evidence\": [\n    {\n      \"eid\": \"L:orders:44\",\n      \"claim\": \"Orders times out waiting for payments.\"\n    },\n    {\n      \"eid\": \"L:gateway:47\",\n      \"claim\": \"Gateway returns 504 due to upstream timeout from orders.\"\n    }\n  ],\n  \"uncertainties\": [\n    \"Exact internal cause of payment latency (e.g., slow queries or external dependency)\"\n  ],\n  \"additional_evidence_needed\": [\n    \"Internal latency breakdown or metrics from the payments service\"\n  ],\n  \"proposed_action\": {\n    \"description\": \"Inspect metrics and logs on the payments service to identify slow database queries or resource contention.\",\n    \"dry_run_command\": \"curl -s http://payments-internal/metrics\"\n  }\n}"
+ ],
+ "config": {
+  "client": "gemini",
+  "model": "gemini-3.5-flash-lite",
+  "price_input_per_1m": 0.0,
+  "price_output_per_1m": 0.0,
+  "max_calls": 4,
+  "max_http_retries": 4,
+  "min_call_interval_s": 4.5,
+  "request_timeout_s": 300.0,
+  "temperature": 0.0,
+  "thinking_level": "(model default)",
+  "max_output_tokens": 8192,
+  "params": {
+   "baseline_frac": 0.25,
+   "metric_k_sigma": 4.0,
+   "metric_rel": 0.5,
+   "metric_floor": {
+    "p95_latency_ms": 50.0,
+    "error_rate": 0.02,
+    "request_rate": 5.0,
+    "cpu_pct": 15.0,
+    "mem_mb": 50.0,
+    "pool_in_use": 2.0,
+    "pool_size": 0.5
+   },
+   "span_slow_factor": 3.0,
+   "span_slow_floor_ms": 100.0,
+   "silence_factor": 2.0,
+   "default_interval_s": 15.0,
+   "onset_tolerance_s": null,
+   "ambiguity_margin": 0.2,
+   "min_confidence": 0.5,
+   "abstain_confidence_cap": 0.4,
+   "verifier_penalty": 0.5,
+   "consistency_penalty": 0.7,
+   "max_suspects": 3,
+   "max_log_templates_per_service": 4,
+   "max_traces": 3,
+   "bundle_token_cap": 6000
+  },
+  "params_sha256": "8ecbc189ad5ff6dfb0cd8fe250cbcb52a28697bb9667b4d134770154e2562b03",
+  "token_cap_A_B": 120000,
+  "call_cap_C": 4,
+  "topology_sha256": "8c14aedf3c4672152e451b5cf72872edff04b68906d1be70fd52fdd6c177c4ac"
+ },
+ "commit": "ca11de79b527e485b8d75aeb183014e3d6abe3e6",
+ "dirty": false,
+ "timestamp": "2026-11-26T20:51:25Z",
+ "wall_s": 2.813
+}

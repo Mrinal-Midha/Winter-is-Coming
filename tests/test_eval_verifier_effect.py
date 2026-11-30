@@ -6,7 +6,7 @@ import json
 
 import pytest
 
-from eval_helpers import CASCADE, MISSING, confident, run
+from eval_helpers import CASCADE, MISSING, c_answer, confident, run
 from pipeline.mock_client import MockClient
 
 from eval.baselines import run_method
@@ -138,7 +138,7 @@ def test_class_b_component_change_after_repair_and_paired_accuracy(tmp_path):
 
 
 def test_class_c_flip_to_abstention_by_gate_names_the_gate(tmp_path):
-    recs = run(MISSING, ["C", "C0"], tmp_path, client=MockClient([{"output": confident()}] * 2))
+    recs = run(MISSING, ["C", "C0"], tmp_path, client=MockClient([{"output": c_answer(audit="unknown")}] * 2))
     ve, _ = _ve(recs.values())
     c = ve["c"]
     assert c["classes"]["c"] == 1 and c["changed"] == 1
@@ -173,7 +173,7 @@ def test_exact_mcnemar_known_values():
 
 
 def test_summary_section_is_paired_with_classes_and_causes(tmp_path):
-    recs = run(MISSING, ["C", "C0"], tmp_path, client=MockClient([{"output": confident()}] * 2))
+    recs = run(MISSING, ["C", "C0"], tmp_path, client=MockClient([{"output": c_answer(audit="unknown")}] * 2))
     ve, rows = _ve(recs.values())
     text = render_summary(aggregate(rows), rows, {"label": "t", "bucket": "b", "model": "m", "commits": [],
                                                   "call_cap": "4", "token_cap": "1", "supports_n": 0},
@@ -200,7 +200,7 @@ def test_end_to_end_table_latency_includes_repairs_and_excludes_rate_limiter_wai
             time.sleep(0.3)
             return 0.3
 
-    answers = [json.dumps(confident(eids=("L:payments:99999",))), json.dumps(confident())]   # bad, then repaired
+    answers = [json.dumps(c_answer(eids=("L:payments:99999",))), json.dumps(c_answer())]   # bad, then repaired
     n = {"i": 0}
 
     def handler(request):

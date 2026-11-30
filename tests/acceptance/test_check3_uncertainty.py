@@ -9,7 +9,7 @@ from __future__ import annotations
 import pytest
 
 from acceptance_data import SCEN, by_class, real_results
-from eval_helpers import MISSING, confident, run
+from eval_helpers import MISSING, c_answer, run
 from pipeline.mock_client import MockClient
 from eval.common import REPO
 from eval.scoring.evidence import eid_index
@@ -20,7 +20,8 @@ BUCKETS = ("dev", "final", "final_reserve")
 
 def test_c_abstains_on_missing_telemetry_even_if_the_model_is_confident(tmp_path):
     # The insufficient gate is deterministic: a confident model answer cannot override it.
-    rec = run(MISSING, ["C"], tmp_path, client=MockClient([{"output": confident()}] * 2))["C"]
+    rec = run(MISSING, ["C"], tmp_path, client=MockClient([{"output": c_answer(audit="unknown")}] * 2))["C"]
+    assert rec["status"] == "ok"                                       # an abstention, not a validation failure
     d = rec["diagnosis"]
     assert d["abstain"] is True and d["root_cause_component"] is None and d["mechanism"] is None
 

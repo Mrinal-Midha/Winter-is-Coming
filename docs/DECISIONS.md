@@ -239,7 +239,7 @@ Docs and tests only. Nothing under pipeline/, eval/ or env/ changed. env/.env.ex
 E1. **dev-pipeline merged into dev-eval** (no edits to pipeline/). Before the merge, the pipeline existed only on dev-pipeline. C is called only through `pipeline.investigate.investigate(run_dir, settings, client, run_id, prompt_log_dir)`. C0 builds the bundle through the same functions the pipeline's offline CLI path uses. The pipeline's own `MockClient` is the mock for every offline test.
 E2. **Staging and ids.** The runner copies `telemetry/*.jsonl` byte for byte into `<tmp>/<random>/<inc-id>/`. `inc-id` is the pipeline's `opaque_incident_id` (a hash of the telemetry bytes). It is identical for every method and every re-run, which cache replay (ACCEPTANCE check 4) needs.
 E3. **B's prompt.** Every raw record is prefixed by its eid (its line number, CONTRACT 2.2) so B can cite evidence. This is not a derived feature. B also gets docs/topology.json verbatim.
-    - Token cap: `EVAL_TOKEN_CAP`, default 120000, estimated at 4 characters per token. If the prompt is over the cap, the oldest records are dropped first.
+    - Token cap: `EVAL_TOKEN_CAP`, default 120000, counted at 4 characters per token, which is about half the real token count (see E20). If the prompt is over the cap, the oldest records are dropped first.
     - Counts are recorded per incident and per method (`records_offered/included/dropped/truncated`).
     - A gets the same cap, on logs only.
     - A/B prompt version `ab-v1`, hashed into the manifest.
@@ -371,6 +371,47 @@ E17. **Freeze.** eval/manifest.json gets `results_reading_rule_sha256`. `python 
 75. **Regenerated before hashing** (allowed: no method had run and nothing was hashed yet): S07-7 (a wall-clock jump during the run cut metrics short; the runner now records `clock_drift_s` and per-service metric tick counts and warns), S08 (40 ms call timeout almost never fired; now 12 ms), S13/S14 (P6 error rates 15%/30% gave no visible retry amplification; now 25%/40%), S03 (changed from db error_injection to db process_crash so db error_injection is only used by the held-out P6 scenarios).
 76. **Reserve S23-S28** stay spec-only as decided (#68): `"reserve": true`, `"eids_pending": true`, prose evidence, no runs/benchmark folders.
 77. **Hashes.** docs/dataset_hashes.txt lists the SHA-256 of every scenarios/*.json and benchmark/*/telemetry/*.jsonl plus a tree hash; docs/reserve_hashes.txt does the same for scenarios/reserve/*.json. `python -m env.hash_dataset --check` verifies them. Benchmark runs are never regenerated after hashing.
+
+## 2026-11-27: token-aware call spacing and the rate-limiter re-attempt rule (eval chat, approved by the user)
+
+E18. **Token-aware call spacing (harness only; approved 2026-11-27).**
+    - **Why:** in the first dev run, B on S02 failed with HTTP 429. The cause was the free tier's input-token limit of 250,000 tokens per minute for gemini-3.5-flash-lite; B prompts are 61k to 149k real tokens. The pipeline's request spacing (4.5 s) does not limit tokens.
+    - **What:** `eval/token_spacing.py`. `TokenSpacedGeminiClient` is the pipeline's `GeminiClient`, with its `CallSpacer` wrapped by a rolling input-token budget. `make_client` returns it for A, B and C (C0 is C's first call, so it is covered too). The probe uses it as well.
+    - **Budget:** 150,000 estimated input tokens per 65 s window (60% of the limit). The ledger is shared machine-wide in `PIPELINE_RATE_STATE_DIR`.
+    - **Estimate:** payload characters / 2.0. The measured ratio on the dev run was 2.25 to 3.6 characters per real token, so the estimate is conservative. Two ~100k-token B prompts can never share a window.
+    - **Accounting:** every HTTP attempt is charged, retries included; cache hits are not. The wait is part of `spacing_wait_s`, which is excluded from latency and reported separately.
+    - **Configuration:** `EVAL_INPUT_TOKENS_PER_MIN`, `EVAL_TOKEN_WINDOW_S` and `EVAL_TOKEN_EST_CHARS_PER_TOKEN` are recorded in every result's config.
+    - **Unchanged:** pipeline/, prompts, ranking weights and thresholds. The client label stays "gemini".
+E19. **Rule: rate-limiter API failures before the freeze.** An API failure caused by our own rate limiter before the freeze is re-attempted once after the fix. Any API failure in the final run counts as wrong and stays in n (SCORING_SPEC section 3; RESULTS_READING_RULE section 1).
+    - The original result file is kept byte for byte under `results/superseded/`. The report builder does not read that folder.
+    - The original attempt stays in `results/attempts.log`, which is append-only.
+    - **Applied once:** S02 / B, dev split. The original was HTTP 429 with retries exhausted at 2026-11-26T20:52:36Z. The re-attempt at 2026-11-26T21:12:16Z was ok, with one HTTP 503 retry recovered.
+
+## 2026-11-27: token-cap label corrected (eval chat)
+
+E20. **The A/B "token cap" is counted at 4 characters per token, about half the real token count.** This corrects the label only; the behaviour is unchanged.
+    - `EVAL_TOKEN_CAP` (default 120,000) is compared against the prompt's characters / 4.
+    - Measured on the dev run, B's prompts were 61,212 to 149,154 real input tokens, while this count gave 30,707 to 74,938. So "120,000" allows roughly 210,000 to 240,000 real tokens.
+    - No benchmark incident is truncated for A or B. `tests/test_eval_no_truncation.py` guards this over every benchmark run, so the label correction does not change any result.
+    - The summary label, code comments and E3 now say how the cap is counted. CONTRACT and CONVENTIONS are the integrator's documents and were not edited.
+
+## 2026-11-27: method B+ (eval chat, approved by the user; introduced AFTER inspecting dev failures)
+
+E21. **B+ is a separate method, introduced on 2026-11-27 after inspecting the dev failures.** In those failures, B's log and metric eids had lost their service segment (for example `L:117`). B is never replaced, changed or re-run for B+, and B vs C stays the headline (RESULTS_READING_RULE section 1).
+    - **Source:** B+ is derived from B's ORIGINAL first response, the stored B result, which is identical to the cached response. It makes no new first call.
+    - **Repair:** at most one repair call, made only when B's response failed schema or evidence-id format validation (status invalid_output). The repair prompt (`bplus-repair-v1`, hashed into the freeze manifest) has three parts:
+      - B's original input, unchanged, so the valid eids are visible;
+      - B's original answer;
+      - the validation errors, with a request to correct ONLY the evidence ids.
+    - **Rejection:** the repair is rejected if it changes the top answer (abstain flag, root_cause_component, mechanism, or the first hypothesis' (component, mechanism)). The invalid original then stands and counts wrong.
+    - **Other failures:** a repair that is still invalid, unparsable or an API failure also leaves the invalid original standing. No repair is attempted after an API failure or an unparsable original.
+    - **Cost:** B+'s usage is end to end (B's first call plus the repair). The report also shows "B+ over B", the repair calls alone.
+    - **Reporting:** B+ is reported with the same prominence as A: the same headline-table row and the same full paired 2x2 table vs C.
+    - **Unchanged:** no prompt, ranking or threshold of any other method.
+    - **Dev run (development figures):** 3 repairs (S04, S07, S09), all accepted with the top answer unchanged, none rejected.
+      - Repair cost: 3 calls, 275,114 input and 1,653 output tokens, 10.1 s of latency and 120.8 s of rate-limiter wait.
+      - B+ vs C: 5/8 vs 6/8, b = 0, c = 1, exact McNemar p = 1.000, so superiority was not established on this small benchmark.
+      - The check1 runs on S01 were not part of this run.
 
 ## 2026-11-27: reading-rule addendum (integrator, on main)
 
@@ -523,3 +564,165 @@ C8. **C's system prompt embeds the shared mechanism definitions v1.1 byte for by
     The eval chat's test_c_sends_the_block_byte_for_byte (dev-eval, xfail strict) passes against this change when
     its marker is ignored; the marker must be removed on dev-eval. Note for parity: A/B rule 2 on dev-eval still
     contains "a pool filling up because calls got slow". The c-v3 branch (dev-pipeline-c-v3) is not updated.
+
+## 2026-11-27: reading-rule section 9 in the harness (eval chat)
+
+E22. **docs/RESULTS_READING_RULE.md section 9 is implemented in eval/report.py.** Main (e954523) was merged into dev-eval. Sections 1-8 are untouched and still pinned by the contract test.
+    - **Exclusions (9.3):** `eval/exclusions.json` is tracked and empty (`[]`). Each entry needs the scenario id, one of the five 9.3 validity-defect categories, a reason, who decided and the date. The loader refuses anything else. Exclusions apply to every method alike and are decided before the final run, from telemetry and ground-truth validity only.
+    - **Report (9.2):** an "Exclusions" section lists the excluded ids and reasons, or "none.". It still shows every method's result on the excluded scenarios, separately.
+    - **Two denominators (9.2):** every headline figure appears for the original and the audited denominator side by side, both in the headline table and in a two-row-per-comparison paired table (B vs C, A vs C, B+ vs C, C0 vs C). When exclusions exist, the full 2x2 tables for the audited denominator are added.
+    - **Power note (9.4):** for each denominator, the smallest split of discordant pairs that can reach p < 0.05, plus the fixed statement that the exclusion criteria are never adjusted to preserve significance.
+    - **Freeze:** the manifest records the SHA-256 of the WHOLE rule doc (3709522c..., sections 1-9) and of `eval/exclusions.json`. `python -m eval.freeze` refuses without the exclusion list, and `--final` refuses if either file changes.
+    - **Scope:** no method, prompt, ranking, threshold or pipeline code changed, and there were no model calls.
+
+## 2026-11-27: C0 ignores a top-level `alternatives_audit` key (eval chat, harness only)
+
+E23. **`derive_c0` drops the top-level key `alternatives_audit` from C's raw first output before parsing it into C0's diagnosis.** Without this, a future C output carrying that key would make every C0 invalid, because CONTRACT 2.4's key set is exact.
+    - **Scope:** only this one key (`C0_IGNORED_KEYS` in eval/baselines/registry.py), and only at the top level. Any other unexpected key still fails the schema check, as before.
+    - **Record:** C0's raw output (`raw_responses`) is kept exactly as returned. When the key is dropped, C0's result file records `c0_dropped_keys`.
+    - **No-op when absent:** the original text is used unchanged and no field is added. A test re-derives every stored real C0 result from its C record and gets identical diagnoses, statuses, raw outputs and usage, so no existing result changes.
+    - **Unchanged:** C's pipeline code, every prompt, ranking and threshold. No model calls were made.
+
+## 2026-11-27: acceptance check 4 reinterpreted for C's method-specific request fields (eval chat; user's choice "Option A, eval adapts")
+
+E24. **Acceptance check 4 is reinterpreted, narrowly.** Pipeline prompt c-v3 (branch dev-pipeline-c-v3, DECISIONS C4/C4a there) sends C's request with `c_response_schema`. That is the shared `response_schema` plus a top-level `alternatives_audit` property and its `required` entry.
+    - **Old rule and why it changed:** check 4 used to demand one identical request schema for B and C. That would forbid any method-specific component in C. The reading that keeps the check meaningful is that the outputs and the shared request contract must be identical, and the method may add only declared extras of its own.
+    - **New rule, as tested:**
+      - the FINAL diagnosis schema (CONTRACT 2.4) is identical for A, B and C (exact key set, the same validator);
+      - the SHARED part of the request response schema is byte-identical between B and C: C's schema minus the declared C-specific fields (property and required entry), serialized with key order preserved, compared byte for byte;
+      - A's request schema is byte-identical to B's;
+      - C may add only the fields declared in `eval/fairness.py` `C_SPECIFIC_FIELDS` (now: `alternatives_audit`).
+    - **Failure cases (tested):** the check fails on a one-byte change, a reordering, an undeclared added field or an undeclared required entry.
+    - **Works for both versions:** it passes with c-v1 (C adds nothing) and with c-v3.
+    - **Scripted test answers:** eval's scripted C answers (`c_answer` in tests/eval_helpers.py) carry a valid audit, so they pass c-v3's verifier without a repair call. c-v1 ignores the key. `derive_c0` still drops the key (E23).
+E25. **The alternatives audit is a C-method component; B and B+ do not get it.**
+    - A, B and B+ keep the shared `response_schema` and their own prompts, unchanged. They are never asked for an audit, and their outputs are never checked for one.
+    - The audit never appears in any final diagnosis (CONTRACT 2.4), so every method is scored on the same output schema.
+    - Any cost of the audit (output tokens, an extra repair call when it is incomplete) is C's own and is reported in C's end-to-end cost.
+    - Verification: the full suite was run on dev-eval and on a temporary worktree that merged dev-pipeline-c-v3 into a copy of dev-eval. The worktree was deleted afterwards, and the branch was not merged into dev-eval.
+
+## 2026-11-27: check 4 as decided by Mrinal; negative tests (eval chat)
+
+E26. **Check 4 as decided by Mrinal.** The dated amendment to docs/ACCEPTANCE.md will be added by the git chat, not here.
+    - **The rule:** the diagnosis output schema is identical for A, B and C. C's request schema is the shared request schema plus exactly one C-only field, `alternatives_audit`, and nothing else.
+    - **Already in place:** E24 and E25 (ce6b9f9, aa5c150) implemented this rule. This entry adds the remaining negative cases. `eval/fairness.py` now also fails when A's or B's request schema carries `alternatives_audit`, alone or together, and the tests check each case.
+    - **Behaviour, by test:**
+      - **The two comparison tests:** `test_shared_request_schema_is_byte_identical_between_b_and_c` (check 4) and `test_b_prompt_holds_the_same_telemetry_and_topology_as_c_reads` compare the shared part byte for byte.
+      - **Negative tests:** the check fails for a one-byte change, a reordering, an undeclared field, an undeclared required entry, a shared field altered while the audit is added, and A or B gaining the C-only field.
+    - **Ambiguity, resolved in favour of both pipelines:** "exactly one C-only field" is read as "at most this one". C's request schema WITHOUT the audit (c-v1, the current pipeline) still passes, so the suite runs against both c-v1 and c-v3. Requiring the field would fail every c-v1 run.
+    - **Scripted answers (aa5c150):** `c_answer` adds a valid `alternatives_audit`. No expected call count or C-vs-C0 class was changed; the only assertions removed were the two old "B and C schemas identical" checks, replaced by the shared-part check. On the missing-telemetry fixture the audit uses status `unknown`, since payments has no record to cite.
+    - **Left as is:** `test_c_passes_at_least_one_ambiguous_scenario` stays failing; it reflects the stored c-v1 S09 result.
+
+## 2026-11-27: B+ redefined as "bounded evidence repair" (eval chat)
+
+E27. **B+ is a "bounded evidence repair"** (`bplus-contract-v2`, `eval/baselines/bplus.py` `judge_repair`). It replaces the acceptance rule of E21.
+    - **Acceptance rule:** after the repair call, a repair is accepted only if:
+      - every field outside the evidence list is byte-identical to the first response (same keys, key order and serialized values);
+      - within the evidence list, the item count and order are unchanged and only each item's `eid` and `claim` text change;
+      - the top answer is unchanged, as before.
+    - **Recording:** every changed eid and claim text is recorded in the repair record (`bplus.eid_changes`, `bplus.claim_changes`), accepted or not. B+ is never described as an id-only repair.
+    - **Unchanged:** the repair PROMPT (`bplus-repair-v1`) is unchanged, so the stored repair responses could be re-judged without new calls. The contract version is in the manifest's B+ prompt hash. B's results are unchanged.
+    - **Why: the reviewer's S09 finding.** The finding's text was not given to this chat, so it is not quoted here. What the stored S09 repair shows:
+      - it rewrote a WELL-FORMED evidence id to another service, `M:orders:request_rate:163` -> `M:inventory:request_rate:163`;
+      - it rewrote that item's claim, "Orders request rate drops to 0 at 19:52:00" -> "Inventory request rate drops to 0 at 19:52:00";
+      - it changed the hypotheses' supporting eids in the same way, while keeping the top answer.
+
+      Under E21 this was accepted as an "eid repair", even though it changed what the evidence says.
+    - **Re-derivation (dev):** done with `python -m eval.rederive_bplus` from the stored first and repair responses, with no model call. The previous records are kept byte for byte under `results/superseded/dev/B+/`, and each re-derivation is logged in `results/attempts.log`.
+      - **S04:** accepted -> rejected (`outside_evidence_changed: hypotheses`). B+ goes from correct to wrong.
+      - **S07:** accepted -> rejected (hypotheses); stays wrong.
+      - **S09:** accepted -> rejected (hypotheses), with the changed id and claim recorded; stays wrong.
+      - **Development figures:** B+ is now 4/8, the same as B. B+ vs C: only C right 2, only B+ right 0, exact McNemar p = 0.500, so superiority was not established on this small benchmark.
+    - **Ambiguity:** "outside the evidence list" was read literally, so `hypotheses[].supporting_eids` must stay byte-identical. On dev every malformed id also appears in the hypotheses, so no dev repair can now be accepted. A reading that also allows id-only changes inside the hypotheses would accept S04 again, and is a decision for the user.
+
+## 2026-11-27: B+ allows mirrored id-only fixes inside hypotheses (eval chat, user's decision)
+
+E28. **B+ contract v3** (`bplus-contract-v3`). It is E27 plus one allowance, and everything else in E27 stands.
+    - **The allowance:** an id string inside a hypothesis' `supporting_eids` or `contradicting_eids` may change, but only if:
+      - (a) it is an id-only fix: a malformed id restored to a well-formed one of the same kind (L/M/S) and, for L and M, the same line number;
+      - (b) the IDENTICAL old->new substitution was applied to an evidence item in the same response.
+    - **Everything else is still rejected:** no other character of any hypothesis may change, including list length and order, rationale, likelihood and every other key. Each accepted fix is recorded in `bplus.hypothesis_eid_fixes`.
+    - **Reason:** B+ is a format repair. The same malformed id appears both in the evidence list and in the hypotheses, so a format repair must correct it in both places. The strict reading (E27) therefore rejected every dev repair, which would understate the baseline. The mirror requirement keeps the allowance to format fixes: a hypothesis id cannot be pointed at a different record than the evidence list now cites.
+    - **Re-derived dev B+ again** from the stored responses, with no model call:
+      - **S04:** accepted (`L:69` -> `L:inventory:69` in the evidence list and in the hypothesis), so B+ is correct.
+      - **S07:** rejected; the second hypothesis' fixed ids (`L:48`, `M:307`) appear in no evidence item.
+      - **S09:** rejected; its hypothesis changes include ids the evidence list did not change in the same way, and a well-formed id moved to another service.
+    - **The strict variant is kept** byte for byte under `results/superseded/dev/B+/bplus-contract-v2/`; the contract-v1 records stay in `results/superseded/dev/B+/`.
+    - **Both figures (development figures, diagnosable, n = 8):**
+      - B+ strict (v2): 4/8; vs C: only C right 2, only B+ right 0, exact McNemar p = 0.500.
+      - B+ bounded (v3, now reported as B+): 5/8; vs C: only C right 1, only B+ right 0, exact McNemar p = 1.000.
+      - Both: superiority was not established on this small benchmark.
+
+## 2026-11-27: review packs are never overwritten (eval chat)
+
+E29. **A review pack that has been given out is never overwritten.**
+    - **New versions:** each new version gets a new file name (`<pack>_v<N>.zip`) and an appended entry in `C:\codered\review-pack\SUPERSESSION_LOG.md`. That entry records the version, the dev-eval commit it was built from, the SHA-256 and the status. Pack build scripts refuse to write over an existing file.
+    - **Admission:** before this rule, `smoke_S01_review.zip` and `audit_dev_model_records.zip` were rebuilt in place. Version 2 of `audit_dev_model_records.zip` (SHA-256 f8f6f5eb...a052), which the reviewer's report cites, was overwritten and no longer exists; so were `smoke_S01_review.zip` v3 (4821fbce...7fc) and earlier unhashed versions of both.
+      - The exact bytes cannot be restored, because zip files embed build timestamps.
+      - The content can be regenerated from the dev-eval commit listed in the log.
+    - **Current versions (built from 18dbf2e):** `smoke_S01_review_v5.zip` (5c13d224...9873) and `audit_dev_model_records_v4.zip` (7d6045bc...24a5). The overwritten names keep their last versions (v4 and v3) unchanged.
+
+## 2026-11-30: resume mode for an interrupted final run (eval chat)
+
+E30. **An interrupted `--final` run is continued with `python -m eval.run --final --resume`, never restarted** (`eval/resume.py`). This replaces the runbook's earlier "the harness has no resume mode" (FINAL_RUN_RUNBOOK section 5). Policy as given by the user:
+    - **What a resume attempts:** only the (scenario, method) pairs that have NO recorded attempt of this final run in `results/attempts.log`. Any recorded attempt (success, failure or API error) means the pair is never attempted again.
+    - **Run identity:** every `"started"` event now records a `final_run_id`, the freeze tag and the commit the tag points to. Every attempts-log line of the run carries the `final_run_id`, and a `"begin"` line is written just before each method starts.
+    - **Same state required:** the same freeze tag and tag commit, the same `eval/manifest.json` SHA-256 (plus the full `--final` guard on every recorded hash), the same code commit with a clean tree, and the same method list as the `"started"` event. Otherwise the resume is refused and the refusal is logged.
+    - **Logging:** every resume is logged in `eval/final_runs.log` with a timestamp (`"resumed"`, then `"resume_pairs"` with the counts and the cut-off pairs); Ctrl+C logs `"interrupted"`. A plain `--final` is refused while a run is interrupted.
+    - **Report:** the final report's "Run history" section states that the run was interrupted and resumed, with every timestamp.
+    - **Ambiguity, resolved conservatively (eval chat's reading):** a pair whose `"begin"` line has no outcome line was cut off mid-attempt and a request may have been sent. It counts as a recorded attempt, so it is NOT re-attempted. The resume records it as an `interrupted` failure (counts wrong and stays in n, as every attempted failure under E16), or keeps its result file if one was already written. A derived method whose source was cut off (B+ from B, C0 from C) then fails with `source_failed`. The other reading, re-attempting a pair with no outcome line, could send a second request for the same pair.
+    - **Limit:** a run started before this change has no `final_run_id` and cannot be resumed. No final run has been started yet.
+    - **Scope:** harness only; no prompt, method, ranking, threshold or pipeline code changed, and no model call was made. The harness hash in a future manifest changes because `eval/run.py`, `eval/report.py` and the new `eval/resume.py` changed; no freeze exists yet.
+
+## 2026-11-30: shared mechanism definitions in the A, B and B+ prompts (eval chat, user's text v1.1)
+
+E31. **A, B and B+ now embed the shared mechanism definitions block, byte for byte, in place of their own mechanism list.**
+    - **The block:** `shared/mechanism_definitions.txt`, version v1.1 as given by the user (used instead of the planned v0): no title line, LF line endings, one trailing newline, 1,918 bytes, SHA-256 `a11f1c89ececa4ff23dfae0885391a7002771affb758d2a2b985ad10bd1d88af`. `shared/definitions.py` loads it as raw bytes (it refuses CR characters) and pins `RECORDED_SHA256`; `.gitattributes` forces LF for the file.
+    - **What was replaced:** in `BASELINE_SYSTEM` (`eval/baselines/prompts.py`), the section from "Mechanisms (exactly one is the origin's):" to the end (the heading and five bullets). The heading was replaced as well, because it belongs to the old list; the new block starts directly after the blank line that ends rule 8. A and B send `BASELINE_SYSTEM`; B+ sends it as the system text of its repair call, so all three embed the same block.
+    - **Nothing else changed in these prompts:** the text before the block (`BASELINE_SYSTEM_RULES`) has SHA-256 `f5e0ddcadd0d61a1041d89b3a9c655c6b6652c4603a3d93b32405b79289fbaae`, identical to ab-v1's text before its old list; B+'s `REPAIR_TEXT` is unchanged (`20ab4df488096a222e951a8f4590ce4a866584f4164322c7ee7128e4f92cb971`); the user message, the response schema and the repair contract (`bplus-contract-v3`) are unchanged. Both are pinned by tests.
+    - **Version labels:** `ab-v1` -> `ab-v2`, `bplus-repair-v1` -> `bplus-repair-v2`. The labels are recorded, not sent to the model.
+    - **Prompt hashes (as the freeze manifest will record them):**
+
+      | Prompt | Old | New |
+      |---|---|---|
+      | A/B (`prompts.prompt_hash`) | ab-v1 `7ea344b2c038e4e0bade782d3b68ea94a2663afe4c8e662043468e58c388b668` | ab-v2 `86e0ac640792191a2838813830d364df7158e636504d8235c8ad16ff22d2a375` |
+      | B+ repair (`bplus.repair_template_hash`) | bplus-repair-v1 `20313d4f8e2a55060e598e073880d44a59803ecdff0770b3df66e941e672f484` | bplus-repair-v2 `1526a004be87a107b1349fcb377fbcf75a773b2f60f2a5c01a12887d9ab9ca74` |
+      | A/B/B+ system text (`BASELINE_SYSTEM`) | `4b23012f71eac000c7b71bf93ef5821cb43df7745e87a57fc7c3eaf4b300cbcc` | `170364ff1db59c3e8f5062d63222c8b10d6a1a1bbb7c0a7eac59cdc9e2e44abc` |
+      | C (`pipeline.prompt.prompt_hash`, c-v1) | `d2041ea61db0b72830d1d4f7f8501e0bc6e44952df0f2e01843779499a07fe1b` | unchanged (not touched here) |
+    - **C:** C's prompt lives in `pipeline/prompt.py` and will be changed by the pipeline chat. `tests/test_shared_definitions.py::test_c_sends_the_block_byte_for_byte` is a strict expected failure until C embeds the block; when it does, the test passes unexpectedly and fails the suite, so the marker must be removed then.
+    - **Audit pack:** `python -m shared.write_mechanisms_md --out <path>` writes MECHANISMS.md from the file. Its header says every model-using method embeds the block only when the system texts A, B, B+, C and C0 send all contain it; today it says "NOT every method embeds this block" and names C and C0. It refuses to overwrite an existing file (E29). No pack was built in this change.
+    - **Consequences:** the stored dev results of A, B and B+ were produced with ab-v1 and bplus-repair-v1 and are development data for the old prompts; a re-run of A and B no longer matches cached responses and needs fresh calls. No model call was made here.
+
+## 2026-11-30: interruption sensitivity row; power and network line in the runbook (eval chat, user's request)
+
+E32. **The E30 reading stands** (a pair cut off mid-attempt is not re-attempted and counts wrong). Added:
+    - **Sensitivity row:** the final report has a section "Sensitivity: interrupted pairs excluded (not the headline)". For each paired comparison and split it drops every incident on which either method's pair was cut off and gives n, correct counts, b, c, exact McNemar p and the fixed-wording conclusion. With no interrupted pair it says that the sensitivity analysis equals the paired comparisons. The headline is unchanged.
+    - **Derived methods:** a method derived from a cut-off pair (B+ from B, C0 from C) now fails with kind `source_interrupted` instead of `source_failed`, so the sensitivity row drops it too.
+    - **Runbook:** precondition 6 now says to disable sleep and hibernation, run on mains power and use a stable network for the whole run.
+
+## 2026-11-30: exposure to held-out scenario design notes in this chat (eval chat)
+
+E33. **Exposure record.** While reading DECISIONS entries for this task, this chat read the env chat's entries 74-75 (2026-11-27), which describe the design of held-out scenarios: S21 and S22 (test, P10) and the held-out P6 scenarios S13 and S14 (regenerated error rates). It also read the same entries' notes on S11 and S16, whose split this chat does not know. No scenario file, telemetry file, ground truth, `docs/scenario_catalog.md`, test audit pack or test result was opened. The test suite read benchmark and scenario files programmatically, and only pass/fail output was seen. Nothing was sent outside this repository. This chat changed only harness code and the A, B and B+ prompts (with text supplied by the user, not derived from these notes); it did not change C, ranking or thresholds.
+
+## 2026-11-30: the shared block is the only mechanism text in A, B and B+ (eval chat, user-approved)
+
+E34. **Rule 2's recognition examples are removed from the A/B system text** (prompt ab-v3; B+ sends the same system text with its repair, bplus-repair-v3). This gives A, B and B+ the same parity as C after dev-pipeline db78c4e (DECISIONS C8 there): the shared block (unchanged, SHA-256 a11f1c89...88af) is the only text that tells the model how a mechanism looks.
+    - **Audit (shown to and approved by the user before editing):** every sentence of the A/B rules, the B+ repair text and the user-message frame was checked. Only rule 2's bracket tells the model how to recognise or tell apart a mechanism:
+      - "a pool filling up because calls got slow": tells the model a pool that fills after a slowdown is a symptom of latency, not resource exhaustion;
+      - "timeouts and errors at callers": tells the model how latency and error injection look from the caller.
+    - **Kept:** rules 1 and 3-8 (citing, format, abstention, confidence, dry-run action), the rest of rule 2 (origin versus propagation, without an example), the B+ repair text (names fields only; unchanged since v1, SHA-256 20ab4df4...b971), the user-message frame (topology direction) and the shared response schema (mechanism names as allowed values, no description; shared with C).
+    - **Removed text (exact):** rule 2 changed from
+      "   Propagated effects (timeouts and errors at callers, a pool filling up because calls got slow) are evidence,\n   not the label."
+      to "   Propagated effects are evidence, not the label." It is now worded exactly as C's rule 2 after db78c4e.
+    - **Size:** the text before the block went from 1,422 characters and 18 lines to 1,344 characters and 17 lines; the full system text is now 3,262 characters and 35 lines (36 before).
+    - **Hashes:**
+
+      | Prompt | Old | New |
+      |---|---|---|
+      | A/B (`prompts.prompt_hash`) | ab-v2 `86e0ac640792191a2838813830d364df7158e636504d8235c8ad16ff22d2a375` | ab-v3 `07e6a04e32968c9d067b6b20b6404d8f24f0704acab980d0dec9883a0c322ecb` |
+      | B+ repair (`bplus.repair_template_hash`) | bplus-repair-v2 `1526a004be87a107b1349fcb377fbcf75a773b2f60f2a5c01a12887d9ab9ca74` | bplus-repair-v3 `70d6b8daf2c79c1a7c9990b76c7dd1c6e16cc95993c7c0dee20f03fbe1a5c213` |
+      | A/B/B+ system text (`BASELINE_SYSTEM`) | `170364ff1db59c3e8f5062d63222c8b10d6a1a1bbb7c0a7eac59cdc9e2e44abc` | `760203410a4744e76bafbd7a73e4050b3d6b149a94c03c29e3dff49de46d1f78` |
+      | Text before the block (`BASELINE_SYSTEM_RULES`) | `f5e0ddcadd0d61a1041d89b3a9c655c6b6652c4603a3d93b32405b79289fbaae` | `551d193cb0d460f3fd80f95d0a89b1c0a14b2038d585e6b8b6ace0422e895e02` |
+    - **Guard tests** (tests/test_shared_definitions.py): the two removed phrases may not return in the A/B/B+ system text, the repair text or any A, B or B+ request as sent; no mechanism name or recognition word (pool, slow, timeout, latency, crash, memory, cpu, config, resource, saturation, exhaustion, delay, leak, retry, unavailable, refused, queue, spike) may appear outside the block; the versions and hashes above are pinned.
+    - **Not changed:** the shared block and its hash, C, the response schema, the B+ contract (bplus-contract-v3). No model call. Stored A, B and B+ dev results were made with ab-v1 / bplus-repair-v1 and are development data for those prompts.
+    - **DECISIONS.md line count:** 568 lines before this entry, 591 after (append only; the earlier 568 lines are byte-identical).

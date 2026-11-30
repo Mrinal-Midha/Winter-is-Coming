@@ -7,5 +7,4 @@
 
 # Frozen third-party audit records: stored byte-for-byte, never normalised.
 docs/audit/** -text
-
 shared/mechanism_definitions.txt text eol=lf

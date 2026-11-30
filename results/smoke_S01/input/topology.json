@@ -1,0 +1,1 @@
+{"services":["gateway","orders","payments","inventory","db"],"edges":[["gateway","orders"],["orders","payments"],["orders","inventory"],["payments","db"],["inventory","db"]]}

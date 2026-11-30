@@ -27,7 +27,8 @@ from .common import (REPO, SCORING_SPEC, TOPOLOGY_FILE, EvalConfig, git, git_com
 
 MANIFEST = REPO / "eval" / "manifest.json"
 FINAL_LOG = REPO / "eval" / "final_runs.log"
-RESULTS_READING_RULE = "docs/RESULTS_READING_RULE.md"   # arrives with the final merge from main; never copied here
+RESULTS_READING_RULE = "docs/RESULTS_READING_RULE.md"   # the WHOLE doc is hashed (sections 1-8 and dated addenda)
+EXCLUSIONS = "eval/exclusions.json"                      # RESULTS_READING_RULE 9.3: fixed before the final run
 TAG = "eval-freeze"
 TAG_RESERVE = "eval-freeze-reserve"
 
@@ -48,6 +49,7 @@ def build_manifest(cfg: EvalConfig, reserve: bool = False, repo: Path = REPO) ->
     from pipeline.config import params_hash
     from pipeline.prompt import PROMPT_VERSION as C_VERSION, prompt_hash as c_prompt_hash
     from .baselines.prompts import PROMPT_VERSION as AB_VERSION, prompt_hash as ab_prompt_hash
+    from .baselines.bplus import REPAIR_VERSION as BPLUS_VERSION, repair_template_hash as bplus_repair_hash
     s = cfg.settings
     bench = benchmark_files(repo)
     scen = scenario_hashes(repo)
@@ -58,6 +60,7 @@ def build_manifest(cfg: EvalConfig, reserve: bool = False, repo: Path = REPO) ->
         "scoring_spec_sha256": sha256_file(repo / SCORING_SPEC.relative_to(REPO)),
         "results_reading_rule_sha256": (sha256_file(repo / RESULTS_READING_RULE)
                                         if (repo / RESULTS_READING_RULE).is_file() else None),
+        "exclusions_sha256": (sha256_file(repo / EXCLUSIONS) if (repo / EXCLUSIONS).is_file() else None),
         "scorer_code": _hash_glob(repo, "eval/scoring/*.py"),
         "harness_code": {**_hash_glob(repo, "eval/*.py"), **_hash_glob(repo, "eval/baselines/*.py")},
         "pipeline_code": _hash_glob(repo, "pipeline/*.py"),
@@ -66,7 +69,8 @@ def build_manifest(cfg: EvalConfig, reserve: bool = False, repo: Path = REPO) ->
         "thinking_level": s.thinking_level or "(model default)",
         "max_output_tokens": s.max_output_tokens,
         "prompts": {"C": {"version": C_VERSION, "sha256": c_prompt_hash()},
-                    "A_B": {"version": AB_VERSION, "sha256": ab_prompt_hash()}},
+                    "A_B": {"version": AB_VERSION, "sha256": ab_prompt_hash()},
+                    "B+_repair": {"version": BPLUS_VERSION, "sha256": bplus_repair_hash()}},
         "topology_sha256": sha256_file(repo / TOPOLOGY_FILE.relative_to(REPO)),
         "ranking_weights_and_thresholds": s.params,
         "params_sha256": params_hash(s.params),
@@ -153,6 +157,8 @@ def final_guard(cfg: EvalConfig, methods=None, reserve: bool = False, repo: Path
         problems.append(f"manifest has no SHA-256 of {RESULTS_READING_RULE}")
     if not (Path(repo) / RESULTS_READING_RULE).is_file():
         problems.append(f"{RESULTS_READING_RULE} is missing")
+    if not manifest.get("exclusions_sha256"):
+        problems.append(f"manifest has no SHA-256 of {EXCLUSIONS} (exclusions must be fixed before the final run)")
     problems += compare(manifest, build_manifest(cfg, reserve, repo))
     tag = TAG_RESERVE if reserve else TAG
     tagged = git("show", f"{tag}:eval/manifest.json", cwd=repo)
@@ -196,6 +202,9 @@ def main(argv=None) -> int:
         return 2
     if not m["model"]:
         print("REFUSED: GEMINI_MODEL is not set.")
+        return 2
+    if not m["exclusions_sha256"]:
+        print(f"REFUSED: {EXCLUSIONS} is missing; write the exclusion list (possibly []) before the freeze.")
         return 2
     if not m["results_reading_rule_sha256"]:
         print(f"REFUSED: {RESULTS_READING_RULE} is missing; merge main (where it is committed) before the freeze.")

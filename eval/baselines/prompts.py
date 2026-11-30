@@ -3,10 +3,11 @@
 Fairness (CONTRACT 2.5): B receives the SAME raw telemetry window C reads (all three files, every record) and
 the SAME topology file, under the same output schema and model, but NOT C's derived features (onsets,
 ranking, evidence bundle). Each raw record is prefixed by its eid so the model can cite it; the eid is only
-the file line number (CONTRACT 2.2), not a derived feature. The mechanism descriptions are the same general
-knowledge C's prompt states, so B is not handicapped by vocabulary.
+the file line number (CONTRACT 2.2), not a derived feature. The mechanism descriptions are the shared block in
+shared/mechanism_definitions.txt (DECISIONS E31), embedded byte for byte, so B is not handicapped by vocabulary.
 
-Truncation: if the serialized prompt would exceed the token cap (estimated at 4 characters per token), the
+Truncation: if the serialized prompt would exceed the token cap (counted at 4 characters per token, which is
+about half the real token count for this telemetry; DECISIONS E20), the
 OLDEST records (by timestamp, across all files) are dropped until it fits, and the counts are reported per
 incident (records_offered, records_included, records_dropped, truncated). Benchmark windows are meant to fit.
 """
@@ -16,19 +17,20 @@ import json
 import math
 from pathlib import Path
 
+from shared.definitions import mechanism_definitions
+
 from ..common import sha256_text
 
-PROMPT_VERSION = "ab-v1"
+PROMPT_VERSION = "ab-v3"   # ab-v2 minus rule 2's recognition examples; the block is the only mechanism text (E34)
 
-BASELINE_SYSTEM = """You are an incident investigation assistant for a small microservice system.
+BASELINE_SYSTEM_RULES = """You are an incident investigation assistant for a small microservice system.
 You receive RAW TELEMETRY for one incident. Every record is on its own line, prefixed by its evidence id (eid).
 Produce a root-cause HYPOTHESIS as JSON that matches the response schema.
 
 Rules
 1. Cite only eids that appear verbatim in the input. Never invent, alter or guess an eid.
 2. The label is where the fault ORIGINATED (root_cause_component) and the fault mechanism (one enum value).
-   Propagated effects (timeouts and errors at callers, a pool filling up because calls got slow) are evidence,
-   not the label.
+   Propagated effects are evidence, not the label.
 3. Give 1 to 3 competing hypotheses, most likely first, each with at least one supporting eid.
 4. affected_components = services other than the root cause that show symptoms caused by it.
 5. ABSTAIN (abstain=true, root_cause_component=null, mechanism=null, abstain_reason filled in) when telemetry
@@ -38,14 +40,9 @@ Rules
 7. confidence = your probability that the top hypothesis is right on BOTH component and mechanism.
 8. proposed_action is a dry-run suggestion that a human must approve; dry_run_command must be read-only.
 
-Mechanisms (exactly one is the origin's):
-- process_crash: the process stops; its telemetry stops or callers see connection refused / unavailable.
-- latency_injection: the service gets slow while its own requests mostly still succeed.
-- error_injection: the service itself returns errors without a latency rise first.
-- bad_config_value: a wrong configuration value at the service makes it misbehave.
-- resource_exhaustion: a resource of the service (cpu, memory, connection pool) runs out FIRST, and latency
-  or errors follow the saturation.
 """
+# The mechanism block is the shared definitions file, embedded byte for byte (DECISIONS E31).
+BASELINE_SYSTEM = BASELINE_SYSTEM_RULES + mechanism_definitions()
 
 TOKENS_PER_CHAR = 0.25
 

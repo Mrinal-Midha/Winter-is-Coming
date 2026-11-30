@@ -17,7 +17,8 @@ from .common import EvalConfig, log_attempt
 def probe(cfg: EvalConfig | None = None) -> tuple[bool, str]:
     cfg = cfg or EvalConfig.load(client="gemini")
     cfg.settings.use_cache = False
-    client = GeminiClient(cfg.settings)          # same shared CallSpacer as every method
+    from .baselines.llm import make_client
+    client = make_client(cfg)                    # same spacing (requests + input tokens) as every method
     schema = {"type": "object", "properties": {"ok": {"type": "boolean"}}, "required": ["ok"]}
     try:
         r = client.generate("Reply with JSON only.", [{"role": "user", "parts": [{"text": 'Return {"ok": true}.'}]}],

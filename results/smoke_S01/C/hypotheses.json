@@ -1,0 +1,14 @@
+[
+ {
+  "component": "payments",
+  "mechanism": "latency_injection",
+  "likelihood": 0.95,
+  "supporting_eids": [
+   "S:b4e96e704e6e",
+   "M:payments:p95_latency_ms:151",
+   "L:payments:66"
+  ],
+  "contradicting_eids": [],
+  "rationale": "Service payments exhibited the earliest anomaly at 19:39:43.700 with a slow span duration (S:b4e96e704e6e) and rising p95 latency (M:payments:p95_latency_ms:151), propagating timeouts upstream to orders and gateway."
+ }
+]

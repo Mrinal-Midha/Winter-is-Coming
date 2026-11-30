@@ -1,0 +1,160 @@
+{
+ "client": "gemini",
+ "llm_used": true,
+ "method": "C0",
+ "incident_id": "inc-eac16ce2cf",
+ "run_id": "S10-7",
+ "scenario_id": "S10",
+ "split": "dev",
+ "reserve": false,
+ "source": "benchmark",
+ "run_path": "benchmark/S10-7",
+ "telemetry_sha256": "22931d81354765cff51d82f4fcdd788b4b09c89eb72634b505ffd914ea805857",
+ "topology_sha256": "8c14aedf3c4672152e451b5cf72872edff04b68906d1be70fd52fdd6c177c4ac",
+ "status": "ok",
+ "failure": null,
+ "diagnosis": {
+  "run_id": "inc-eac16ce2cf",
+  "abstain": true,
+  "abstain_reason": "Telemetry for the inventory service is completely missing, and orders is reporting timeouts calling inventory. Without telemetry from inventory, we cannot observe or rule out the origin of the fault.",
+  "root_cause_component": null,
+  "mechanism": null,
+  "affected_components": [
+   "gateway",
+   "orders"
+  ],
+  "confidence": 0.0,
+  "hypotheses": [
+   {
+    "component": "inventory",
+    "mechanism": "process_crash",
+    "likelihood": 0.5,
+    "supporting_eids": [
+     "L:orders:38",
+     "L:orders:43"
+    ],
+    "contradicting_eids": [],
+    "rationale": "Inventory has no telemetry, and orders logs timeouts calling inventory, suggesting inventory may have crashed or become unreachable."
+   },
+   {
+    "component": "inventory",
+    "mechanism": "latency_injection",
+    "likelihood": 0.5,
+    "supporting_eids": [
+     "L:orders:38",
+     "L:orders:43"
+    ],
+    "contradicting_eids": [],
+    "rationale": "Inventory has no telemetry, and orders logs slow timeouts calling inventory, suggesting inventory may be experiencing high latency."
+   }
+  ],
+  "evidence": [
+   {
+    "eid": "S:b4f222ebae6a",
+    "claim": "orders experienced a span timeout starting at 19:53:28.111"
+   },
+   {
+    "eid": "L:orders:38",
+    "claim": "orders logged a timeout calling inventory at 19:53:29.606"
+   },
+   {
+    "eid": "L:orders:43",
+    "claim": "orders logged an error calling inventory at 19:53:31.181"
+   }
+  ],
+  "uncertainties": [
+   "Inventory service telemetry is entirely absent.",
+   "Root cause mechanism within inventory cannot be determined without metrics or logs."
+  ],
+  "additional_evidence_needed": [
+   "inventory service metrics, logs, and spans for the time range 19:53:00.000Z to 19:54:10.000Z"
+  ],
+  "proposed_action": {
+   "description": "Check inventory service pod/container status and recent logs to see if it is running or crashing.",
+   "dry_run_command": "kubectl get pods -l app=inventory",
+   "requires_approval": true
+  },
+  "usage": {
+   "model": "gemini-3.5-flash-lite",
+   "calls": 1,
+   "input_tokens": 5779,
+   "output_tokens": 626,
+   "latency_s": 2.281
+  },
+  "human_review": {
+   "state": "pending"
+  }
+ },
+ "usage": {
+  "model": "gemini-3.5-flash-lite",
+  "calls": 1,
+  "input_tokens": 5779,
+  "output_tokens": 626,
+  "latency_s": 2.281,
+  "http_retries": 0,
+  "http_429": 0,
+  "cache_hits": 0,
+  "spacing_wait_s": 1.094,
+  "cost_usd": 0.0
+ },
+ "truncation": {
+  "records_offered": 838,
+  "records_included": 838,
+  "records_dropped": 0,
+  "truncated": false,
+  "bundle_items_dropped": 0
+ },
+ "raw_responses": [
+  "{\n  \"abstain\": true,\n  \"abstain_reason\": \"Telemetry for the inventory service is completely missing, and orders is reporting timeouts calling inventory. Without telemetry from inventory, we cannot observe or rule out the origin of the fault.\",\n  \"root_cause_component\": null,\n  \"mechanism\": null,\n  \"affected_components\": [\n    \"gateway\",\n    \"orders\"\n  ],\n  \"confidence\": 0.0,\n  \"hypotheses\": [\n    {\n      \"component\": \"inventory\",\n      \"mechanism\": \"process_crash\",\n      \"likelihood\": 0.5,\n      \"supporting_eids\": [\n        \"L:orders:38\",\n        \"L:orders:43\"\n      ],\n      \"contradicting_eids\": [],\n      \"rationale\": \"Inventory has no telemetry, and orders logs timeouts calling inventory, suggesting inventory may have crashed or become unreachable.\"\n    },\n    {\n      \"component\": \"inventory\",\n      \"mechanism\": \"latency_injection\",\n      \"likelihood\": 0.5,\n      \"supporting_eids\": [\n        \"L:orders:38\",\n        \"L:orders:43\"\n      ],\n      \"contradicting_eids\": [],\n      \"rationale\": \"Inventory has no telemetry, and orders logs slow timeouts calling inventory, suggesting inventory may be experiencing high latency.\"\n    }\n  ],\n  \"evidence\": [\n    {\n      \"eid\": \"S:b4f222ebae6a\",\n      \"claim\": \"orders experienced a span timeout starting at 19:53:28.111\"\n    },\n    {\n      \"eid\": \"L:orders:38\",\n      \"claim\": \"orders logged a timeout calling inventory at 19:53:29.606\"\n    },\n    {\n      \"eid\": \"L:orders:43\",\n      \"claim\": \"orders logged an error calling inventory at 19:53:31.181\"\n    }\n  ],\n  \"uncertainties\": [\n    \"Inventory service telemetry is entirely absent.\",\n    \"Root cause mechanism within inventory cannot be determined without metrics or logs.\"\n  ],\n  \"additional_evidence_needed\": [\n    \"inventory service metrics, logs, and spans for the time range 19:53:00.000Z to 19:54:10.000Z\"\n  ],\n  \"proposed_action\": {\n    \"description\": \"Check inventory service pod/container status and recent logs to see if it is running or crashing.\",\n    \"dry_run_command\": \"kubectl get pods -l app=inventory\"\n  }\n}"
+ ],
+ "config": {
+  "client": "gemini",
+  "model": "gemini-3.5-flash-lite",
+  "price_input_per_1m": 0.0,
+  "price_output_per_1m": 0.0,
+  "max_calls": 4,
+  "max_http_retries": 4,
+  "min_call_interval_s": 4.5,
+  "request_timeout_s": 300.0,
+  "temperature": 0.0,
+  "thinking_level": "(model default)",
+  "max_output_tokens": 8192,
+  "params": {
+   "baseline_frac": 0.25,
+   "metric_k_sigma": 4.0,
+   "metric_rel": 0.5,
+   "metric_floor": {
+    "p95_latency_ms": 50.0,
+    "error_rate": 0.02,
+    "request_rate": 5.0,
+    "cpu_pct": 15.0,
+    "mem_mb": 50.0,
+    "pool_in_use": 2.0,
+    "pool_size": 0.5
+   },
+   "span_slow_factor": 3.0,
+   "span_slow_floor_ms": 100.0,
+   "silence_factor": 2.0,
+   "default_interval_s": 15.0,
+   "onset_tolerance_s": null,
+   "ambiguity_margin": 0.2,
+   "min_confidence": 0.5,
+   "abstain_confidence_cap": 0.4,
+   "verifier_penalty": 0.5,
+   "consistency_penalty": 0.7,
+   "max_suspects": 3,
+   "max_log_templates_per_service": 4,
+   "max_traces": 3,
+   "bundle_token_cap": 6000
+  },
+  "params_sha256": "8ecbc189ad5ff6dfb0cd8fe250cbcb52a28697bb9667b4d134770154e2562b03",
+  "token_cap_A_B": 120000,
+  "call_cap_C": 4,
+  "topology_sha256": "8c14aedf3c4672152e451b5cf72872edff04b68906d1be70fd52fdd6c177c4ac"
+ },
+ "commit": "ca11de79b527e485b8d75aeb183014e3d6abe3e6",
+ "dirty": false,
+ "timestamp": "2026-11-26T20:56:25Z",
+ "wall_s": 0.093,
+ "derived_from": "C"
+}

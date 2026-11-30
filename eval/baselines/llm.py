@@ -50,7 +50,8 @@ def make_client(cfg: EvalConfig):
     worktree on this machine, so the whole machine stays under the free-tier request rate. Every HTTP attempt,
     retries included, waits its turn."""
     if cfg.client == "gemini":
-        return GeminiClient(cfg.settings)
+        from ..token_spacing import TokenSpacedGeminiClient   # request spacing + input-token budget (E18)
+        return TokenSpacedGeminiClient(cfg.settings)
     return MockClient(max_http_retries=cfg.settings.max_http_retries)
 
 

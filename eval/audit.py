@@ -72,8 +72,8 @@ def sheet(scenario: dict, results: list[dict]) -> str:
             L.append(f"  - {_record_line(run_dir, e)}")
     L += ["", "## Scoring rule for this class", "", RULES[sc["diagnosability"]], "", COMMON, "",
           "## Method outputs and the scorer's verdict", ""]
-    for r in sorted(results, key=lambda x: ("B", "C", "A", "C0", "R", "ABSTAIN").index(x["method"])
-                    if x["method"] in ("B", "C", "A", "C0", "R", "ABSTAIN") else 9):
+    for r in sorted(results, key=lambda x: ("B", "C", "A", "B+", "C0", "R", "ABSTAIN").index(x["method"])
+                    if x["method"] in ("B", "C", "A", "B+", "C0", "R", "ABSTAIN") else 9):
         row = score_result(r, scenario, idx)
         d = r.get("diagnosis") or {}
         L += [f"### {r['method']}  ->  {'CORRECT' if row['correct'] else 'WRONG'}", "",

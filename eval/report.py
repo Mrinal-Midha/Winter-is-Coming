@@ -27,7 +27,7 @@ from .scoring.scorer import score_all
 from .scoring.truth import load_scenarios
 from .common import REPO
 
-HEADLINE_LLM = ("B", "C", "A", "C0")
+HEADLINE_LLM = ("B", "C", "A", "B+", "C0")
 CLASSES = ("diagnosable", "ambiguous", "insufficient")
 SUPPORTS_SAMPLE_SIZE = 30
 SUPPORTS_SEED = 20261126
@@ -38,6 +38,13 @@ LIMITATIONS = {
     "B": "Sees the same raw telemetry and topology as C, but must find onsets, order them and follow the call "
          "graph itself inside one prompt. Long windows can exceed the token cap (truncation reported), and it "
          "has no verifier: invented or wrong eids and over-confident answers pass through unchanged.",
+    "B+": "Bounded evidence repair, added on 2026-11-27 after inspecting dev failures (DECISIONS E21, E27, E28). B's "
+          "original first answer plus at most one repair call. The repair is accepted only if every field outside "
+          "the evidence list is byte-identical to the first answer (except a malformed id in a hypothesis restored by "
+          "exactly the same substitution as in the evidence list), the evidence list keeps its count and order, "
+          "and only evidence ids and claim texts change; changed ids and claims are recorded. A wrong diagnosis is "
+          "never recovered. The repair call re-sends B's "
+          "whole input (roughly doubling B's tokens on repaired incidents).",
     "C0": "Not a separate call: C's first raw output from the evidence bundle, before the verifier, the repair "
           "call and the abstention gates. Citation errors and confident answers on ambiguous or insufficient "
           "incidents are not caught. It isolates what C's verification adds (paired, same investigation).",
@@ -109,7 +116,7 @@ def _rows(rows, **match):
 
 def method_order(rows) -> list[str]:
     present = {r["method"] for r in rows}
-    return [m for m in ("B", "C", "A", "C0", "R", "ABSTAIN") if m in present]
+    return [m for m in ("B", "C", "A", "B+", "C0", "R", "ABSTAIN") if m in present]
 
 
 def aggregate(rows: list[dict]) -> dict:
@@ -231,7 +238,7 @@ def _answer(d: dict | None):
 
 ALPHA = 0.05
 NOT_ESTABLISHED = "superiority was not established on this small benchmark"
-PAIRED_COMPARISONS = (("B", "C"), ("A", "C"), ("C0", "C"))     # (other, C): B vs C is the headline
+PAIRED_COMPARISONS = (("B", "C"), ("A", "C"), ("B+", "C"), ("C0", "C"))   # B vs C is the headline; A and B+ alike
 
 
 def counts(k: int, n: int) -> str:
@@ -301,7 +308,8 @@ def render_paired(rows: list[dict], split: str) -> list[str]:
         if c is None:
             continue
         any_row = True
-        name = f"{other} vs {base}" + (" (headline)" if other == "B" else "")
+        name = f"{other} vs {base}" + ((" (headline)" if split == "test" else " (headline comparison; development figures)")
+                                       if other == "B" else ("" if split == "test" else " (development figures)"))
         L += [f"#### {name}", ""]
         if c["n"]:
             L += [f"{other} correct: {c['other_correct']}/{c['n']}. {base} correct: {c['base_correct']}/{c['n']}. "
@@ -513,7 +521,7 @@ def render_verifier_effect(ve: dict) -> list[str]:
     return L
 
 
-E2E_METHODS = ("A", "B", "C0", "C")
+E2E_METHODS = ("A", "B", "B+", "C0", "C")
 
 
 def render_end_to_end(per: dict) -> list[str]:
@@ -535,6 +543,10 @@ def render_end_to_end(per: dict) -> list[str]:
                 f"{per_inc} | {c['cost_usd']:.4f} | {c.get('spacing_wait_s', 0):.1f} |")
     for m in ms:
         L.append(row(m, per[m]["n_total"], per[m]["cost"]))
+    if "B+" in per and "B" in per:
+        bp, bb = per["B+"]["cost"], per["B"]["cost"]
+        L.append(row("**B+ over B (B+'s repair calls only)**", per["B+"]["n_total"],
+                     {k: round(bp.get(k, 0) - bb.get(k, 0), 6) for k in bp}))
     if "C" in per and "B" in per:
         c, cb = per["C"]["cost"], per["B"]["cost"]
         L.append(row("**C over B (incremental: C's extra cost over B)**", per["C"]["n_total"],
@@ -550,7 +562,80 @@ def render_end_to_end(per: dict) -> list[str]:
     return L
 
 
-def render_summary(agg: dict, rows: list[dict], meta: dict, ve: dict | None = None) -> str:
+# ---------------------------------------------------------------- RESULTS_READING_RULE section 9
+
+def min_one_way_split(n: int) -> tuple[int, float] | None:
+    """Smallest k <= n such that k vs 0 discordant pairs reach p < ALPHA under the exact McNemar test."""
+    for k in range(1, n + 1):
+        p = mcnemar_exact(k, 0)
+        if p < ALPHA:
+            return k, p
+    return None
+
+
+def render_power_note(n_orig: int, n_aud: int) -> list[str]:
+    L = ["### Statistical limit (RESULTS_READING_RULE 9.4)", ""]
+    for label, n in (("original", n_orig), ("audited", n_aud)):
+        m = min_one_way_split(n)
+        if m is None:
+            L.append(f"- {label} denominator, n = {n} diagnosable scenarios: no split of discordant pairs can reach "
+                     f"p < {ALPHA} under the exact McNemar test.")
+        else:
+            k, p = m
+            prev = f"; {k - 1} vs 0 gives p = {mcnemar_exact(k - 1, 0):.4f}" if k > 1 else ""
+            L.append(f"- {label} denominator, n = {n} diagnosable scenarios: the smallest split of discordant pairs "
+                     f"that can reach p < {ALPHA} is {k} vs 0 (p = {p:.4f}{prev}).")
+    L += ["- Exclusions reduce power. The exclusion criteria are never adjusted to preserve significance.", ""]
+    return L
+
+
+def render_exclusions(rows: list[dict], split: str, exclusions: list[dict]) -> list[str]:
+    ex = {e["scenario_id"]: e for e in exclusions}
+    here = [e for e in exclusions if any(r["scenario_id"] == e["scenario_id"] and r["split"] == split for r in rows)]
+    L = ["### Exclusions (RESULTS_READING_RULE 9.3)", "",
+         "Excluded scenarios (original scenario id and reason; decided from telemetry and ground-truth validity only, "
+         "applied equally to every method): " + ("none." if not here else ""), ""]
+    for e in here:
+        L.append(f"- {e['scenario_id']}: {e['category']} - {e['reason']} (decided by {e['decided_by']}, {e['date']})")
+    if here:
+        L += ["", "Results on the excluded scenarios (reported separately, not in the audited denominator):", "",
+              "| Scenario | Method | Status | Answer | Correct | Scorer reason |", "|---|---|---|---|---|---|"]
+        for r in sorted((r for r in rows if r["split"] == split and r["scenario_id"] in ex),
+                        key=lambda r: (r["scenario_id"], r["method"])):
+            ans = "abstain" if r["abstain"] else (f"{r['pred_component']} / {r['pred_mechanism']}"
+                                                  if r["status"] == "ok" else "-")
+            L.append(f"| {r['scenario_id']} | {r['method']} | {r['status']} | {ans} | {r['correct']} | "
+                     f"{str(r['reason']).replace('|', '/')} |")
+    L.append("")
+    return L
+
+
+def render_two_denominators(rows: list[dict], audited: list[dict], split: str) -> list[str]:
+    """Every headline figure for the original and the audited denominator, side by side (rule 9.2)."""
+    title = ("### Headline figures, original vs audited denominator (RESULTS_READING_RULE 9.2)" if split == "test" else
+             "### Original vs audited denominator (RESULTS_READING_RULE 9.2; development figures, not the headline)")
+    L = [title, "",
+         "| Comparison | Denominator | n | Other correct | C correct | b (only other) | c (only C) | "
+         "Paired difference | Exact McNemar p | Conclusion |", "|---|---|---|---|---|---|---|---|---|---|"]
+    for other, base in PAIRED_COMPARISONS:
+        for label, rs in (("original", rows), ("audited", audited)):
+            c = paired_comparison(rs, split, other, base)
+            if not c or not c.get("n"):
+                L.append(f"| {other} vs {base} | {label} | 0 | | | | | | | no paired scenarios |")
+                continue
+            L.append(f"| {other} vs {base}{' (headline)' if other == 'B' else ''} | {label} | {c['n']} | "
+                     f"{c['other_correct']}/{c['n']} | {c['base_correct']}/{c['n']} | {c['b']} | {c['c']} | "
+                     f"{100 * c['diff']:+.1f} points | {c['p']:.3f} | {paired_verdict(c)} |")
+    L.append("")
+    return L
+
+
+def render_summary(agg: dict, rows: list[dict], meta: dict, ve: dict | None = None,
+                   exclusions: list[dict] | None = None) -> str:
+    exclusions = exclusions or []
+    ex_ids = {e["scenario_id"] for e in exclusions}
+    audited_rows = [r for r in rows if r["scenario_id"] not in ex_ids]
+    agg_aud = aggregate(audited_rows) if audited_rows else {}
     L = [f"# Evaluation summary ({meta['label']})", ""]
     L += [f"- Results: `{meta['bucket']}` ({len(rows)} scored results). Model: `{meta['model']}`. "
           f"Client: real Gemini only (mock and fixture results are refused).",
@@ -570,23 +655,37 @@ def render_summary(agg: dict, rows: list[dict], meta: dict, ve: dict | None = No
         L += [f"## {title}", ""]
         n_cls = {c: per[next(iter(per))][c]["n"] for c in CLASSES} if per else {}
         L += [f"Scenarios: " + ", ".join(f"{c} n={n_cls.get(c, 0)}" for c in CLASSES), ""]
-        L += ["### Headline: exact match on (component, mechanism), diagnosable scenarios", "",
-              "| Method | Exact match (single-method 95% interval; not for comparing methods) | Role |", "|---|---|---|"]
+        L += [("### Headline: exact match on (component, mechanism), diagnosable scenarios" if split == "test" else
+               "### Exact match on (component, mechanism), diagnosable scenarios (development figures, not the headline)"), "",
+              "| Method | Exact match, original denominator (single-method 95% interval; not for comparing methods) | "
+              "Exact match, audited denominator (after exclusions) | Role |", "|---|---|---|---|"]
+        per_aud = agg_aud.get(split, {})
+        aud = lambda m, key="correct": (pct(per_aud[m]["diagnosable"][key], per_aud[m]["diagnosable"]["n"])
+                                        if m in per_aud else "n=0 (no data)")
         roles = {"B": "baseline (headline comparison)", "C": "our pipeline (headline comparison)",
-                 "A": "reference (raw logs only)", "C0": "ablation: C's first output before verification (same investigation as C)"}
+                 "A": "reference (raw logs only)",
+                 "B+": "B plus one bounded evidence repair (added 2026-11-27 after inspecting dev failures; DECISIONS E21, E27, E28)", "C0": "ablation: C's first output before verification (same investigation as C)"}
         for m in HEADLINE_LLM:
             if m in per:
                 d = per[m]["diagnosable"]
-                L.append(f"| {m} | {pct(d['correct'], d['n'])} | {roles[m]} |")
+                L.append(f"| {m} | {pct(d['correct'], d['n'])} | {aud(m)} | {roles[m]} |")
         if "R" in per:
             d = per["R"]["diagnosable"]
-            L.append(f"| R | component localization only: {pct(d['component'], d['n'])} | no-LLM most-errors rule; "
+            L.append(f"| R | component localization only: {pct(d['component'], d['n'])} | "
+                     f"component localization only: {aud('R', 'component')} | no-LLM most-errors rule; "
                      f"excluded from the exact-match headline |")
         if "ABSTAIN" in per:
             d = per["ABSTAIN"]["diagnosable"]
-            L.append(f"| always-abstain | {pct(d['correct'], d['n'])} | reference |")
+            L.append(f"| always-abstain | {pct(d['correct'], d['n'])} | {aud('ABSTAIN')} | reference |")
         L.append("")
+        L += render_exclusions(rows, split, exclusions)
+        L += render_two_denominators(rows, audited_rows, split)
         L += render_paired(rows, split)
+        if any(r["split"] == split and r["scenario_id"] in ex_ids for r in rows):
+            L += ["The full paired tables for the audited denominator:", ""] + render_paired(audited_rows, split)
+        n_orig = per[next(iter(per))]["diagnosable"]["n"] if per else 0
+        n_aud = per_aud[next(iter(per_aud))]["diagnosable"]["n"] if per_aud else 0
+        L += render_power_note(n_orig, n_aud)
         L += ["### Per class (correct under SCORING_SPEC section 2)", "",
               "| Method | Diagnosable (single-method interval) | Ambiguous (exploratory, raw counts) | "
               "Insufficient (exploratory, raw counts) |", "|---|---|---|---|"]
@@ -642,14 +741,14 @@ def render_summary(agg: dict, rows: list[dict], meta: dict, ve: dict | None = No
             L.append(f"| {m} | {c['calls']} | {c['input_tokens']} | {c['output_tokens']} | {c['latency_s']:.1f} | "
                      f"{c['cost_usd']:.4f} | {c['http_retries']} | {c['http_429']} | "
                      f"{(c['calls'] / d['n_total']) if d['n_total'] else 0:.2f} |")
-        L += ["", f"C call cap per incident: {meta['call_cap']}. A/B prompt token cap: {meta['token_cap']}. "
+        L += ["", f"C call cap per incident: {meta['call_cap']}. A/B prompt token cap: {meta['token_cap']} (counted at 4 characters per token, about half the real token count; real input tokens are in the cost tables). "
                   "C0's row is C's first call, already counted in C's row: it is not an extra call.", ""]
         L += ["### Truncated incidents (reported separately)", ""]
         tr = {m: d["truncated"] for m, d in per.items() if d["truncated"]}
         L += ([f"- {m}: {', '.join(v)}" for m, v in tr.items()] if tr else ["- none"]) + [""]
     L += render_verifier_effect(ve or {})
     L += ["## Each baseline's specific limitation", ""]
-    L += [f"- **{m}**: {LIMITATIONS[m]}" for m in ("A", "B", "C0", "R", "ABSTAIN", "C")]
+    L += [f"- **{m}**: {LIMITATIONS[m]}" for m in ("A", "B", "B+", "C0", "R", "ABSTAIN", "C")]
     L += ["", "## Reading these numbers", "",
           "- Fixture runs are plumbing tests and never appear here.",
           "- Dev scenarios may have been used for tuning; only test-split numbers from a logged `--final` run "
@@ -659,8 +758,74 @@ def render_summary(agg: dict, rows: list[dict], meta: dict, ve: dict | None = No
     return "\n".join(L)
 
 
+INTERRUPTED_KINDS = ("interrupted", "source_interrupted")   # DECISIONS E30/E32
+
+
+def render_interruption_sensitivity(results: list[dict], rows: list[dict]) -> list[str]:
+    """Sensitivity row per paired comparison with every incident dropped on which either method's pair was cut off
+    by an interruption (failure kind interrupted, or source_interrupted for a method derived from such a pair).
+    The headline keeps those pairs as wrong (E30); this row is a sensitivity check, never the headline."""
+    cut = {(r["incident_id"], r["method"]) for r in results
+           if (r.get("failure") or {}).get("kind") in INTERRUPTED_KINDS}
+    L = ["## Sensitivity: interrupted pairs excluded (not the headline; DECISIONS E32)", ""]
+    if not cut:
+        return L + ["No pair was cut off by an interruption, so this sensitivity analysis equals the paired "
+                    "comparisons.", ""]
+    L += [f"{len(cut)} (incident, method) pair(s) were cut off by an interruption and are counted wrong in the "
+          "headline. Here every incident on which either method of a comparison was cut off is dropped from that "
+          "comparison.", "",
+          "| Split | Comparison | n | Other correct | C correct | b | c | Exact McNemar p | Conclusion |",
+          "|---|---|---|---|---|---|---|---|---|"]
+    for split in ("test", "dev"):
+        for other, base in PAIRED_COMPARISONS:
+            drop = {i for (i, m) in cut if m in (other, base)}
+            kept = [r for r in rows if r["incident_id"] not in drop]
+            c = paired_comparison(kept, split, other, base)
+            if not c or not c.get("n"):
+                continue
+            L.append(f"| {split} | {other} vs {base}, interrupted pairs excluded ({len(drop)} incident(s) dropped) | "
+                     f"{c['n']} | {c['other_correct']}/{c['n']} | {c['base_correct']}/{c['n']} | {c['b']} | "
+                     f"{c['c']} | {c['p']:.3f} | {paired_verdict(c)} |")
+    return L + [""]
+
+
+def run_history(final_log_entries: list[dict], reserve: bool = False) -> list[str]:
+    """Report lines on how the latest final run of this set ran: uninterrupted, or interrupted and resumed
+    (DECISIONS E30). Every resume is stated with its timestamp; it is never left out."""
+    want = "reserve" if reserve else "test"
+    mine = [e for e in final_log_entries if e.get("final_set") == want]
+    started = [e for e in mine if e.get("event") == "started"]
+    if not started:
+        return []
+    s = started[-1]
+    rid = s.get("final_run_id")
+    later = mine[mine.index(s) + 1:]
+    resumed = [e for e in later if e.get("event") == "resumed" and rid and e.get("final_run_id") == rid]
+    pairs = [e for e in later if e.get("event") == "resume_pairs" and rid and e.get("final_run_id") == rid]
+    stops = [e for e in later if e.get("event") == "interrupted" and rid and e.get("final_run_id") == rid]
+    L = ["## Run history", ""]
+    if not resumed:
+        return L + [f"- The final run started at {s.get('timestamp')} and ran without interruption "
+                    "(no resume).", ""]
+    L += [f"- **This final run was interrupted and resumed** ({len(resumed)} resume(s); DECISIONS E30). "
+          f"It started at {s.get('timestamp')}."]
+    for e in stops:
+        L.append(f"- Interruption logged at {e.get('timestamp')}.")
+    for i, e in enumerate(resumed):
+        st = pairs[i] if i < len(pairs) else {}
+        cut = st.get("pairs_cut_off") or []
+        L.append(f"- Resumed at {e.get('timestamp')} (same freeze tag `{e.get('freeze_tag')}`, manifest and code "
+                 f"commit as at the start): {st.get('pairs_skipped', '?')} pair(s) with a recorded attempt were "
+                 f"not attempted again; {st.get('pairs_attempted', '?')} pair(s) never attempted before were run; "
+                 f"{len(cut)} pair(s) cut off mid-attempt" + (": " + ", ".join(f"{m} on {i}" for i, m in cut)
+                                                              if cut else "") + ".")
+    L += ["- A pair cut off mid-attempt is never re-attempted; unless its result file had been written, it is "
+          "recorded as an `interrupted` failure, which counts wrong and stays in n.", ""]
+    return L
+
+
 def build_report(final: bool = False, reserve: bool = False, results_dir: Path = RESULTS,
-                 out_dir: Path | None = None) -> Path:
+                 out_dir: Path | None = None, final_log: Path | None = None) -> Path:
     bucket = "final_reserve" if (final and reserve) else ("final" if final else "dev")
     out_dir = Path(out_dir or results_dir)
     results = load_results(Path(results_dir) / bucket)
@@ -687,7 +852,16 @@ def build_report(final: bool = False, reserve: bool = False, results_dir: Path =
             "token_cap": ", ".join(sorted({str(c.get("token_cap_A_B")) for c in cfgs})) or "n/a",
             "supports_n": n_sample}
     ve = verifier_effect(results, rows, lambda r: eid_index(REPO / r["run_path"]))
-    text = render_summary(agg, rows, meta, ve)
+    from .exclusions import load as load_exclusions
+    exclusions = load_exclusions(set(scen))
+    text = render_summary(agg, rows, meta, ve, exclusions)
+    if final:
+        from .freeze import read_final_log
+        hist = (run_history(read_final_log(final_log), reserve=reserve) +
+                render_interruption_sensitivity(results, rows))
+        if hist:
+            head, sep, rest = text.partition("\n\n")     # after the title line
+            text = head + sep + "\n".join(hist) + "\n" + rest
     path = out_dir / "summary.md"
     path.write_text(text, encoding="utf-8")
     return path

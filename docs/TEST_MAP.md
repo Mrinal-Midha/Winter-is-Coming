@@ -10,7 +10,7 @@ results; they **skip until the benchmark exists** (status on 2026-11-27: no scen
 
 File prefixes: `contract` = tests/test_contract.py, `rules` = tests/test_scoring_rules.py,
 `pipeline` = tests/test_pipeline.py, `harness` = tests/test_eval_harness.py,
-`scorer` = tests/test_eval_scorer.py, `veffect` = tests/test_eval_verifier_effect.py, `paired` = tests/test_eval_paired.py,
+`scorer` = tests/test_eval_scorer.py, `veffect` = tests/test_eval_verifier_effect.py, `paired` = tests/test_eval_paired.py, `nontrunc` = tests/test_eval_no_truncation.py, `bplus` = tests/test_eval_bplus.py, `sec9` = tests/test_eval_section9.py, `c0keys` = tests/test_eval_c0_ignored_keys.py, `resume` = tests/test_eval_resume.py, `defs` = tests/test_shared_definitions.py,
 `acc1`-`acc4` = tests/acceptance/test_check1_localization.py ... test_check4_fair_reproducible.py.
 
 ## 1. Wrong origin service
@@ -116,3 +116,94 @@ tests check that derivation and the paired analysis built on it.
 | failed or invalid pairs are not compared, but still count as wrong in paired accuracy | veffect `test_failed_or_invalid_pairs_are_not_comparable_but_stay_in_accuracy` |
 | the extra cost of verification is exactly C's calls after the first | veffect `test_extra_cost_of_verification_is_c_minus_its_first_call` |
 | end-to-end totals per method (A, B, C0, C) next to the C-over-C0 overhead; latency includes repair calls and excludes the rate-limiter wait, which is reported separately | veffect `test_end_to_end_table_latency_includes_repairs_and_excludes_rate_limiter_wait` |
+
+## 8. Truncation guard
+
+| Covers | Test |
+|---|---|
+| no benchmark incident is truncated for A or B at the configured token cap (the cap is counted at 4 characters per token, about half the real count; DECISIONS E20) | nontrunc `test_no_benchmark_incident_is_truncated_for_a_or_b`, `test_there_are_benchmark_runs_to_guard` |
+| truncation, when it happens, is reported per incident | harness `test_b_truncation_is_reported` |
+
+## 9. Method B+ (DECISIONS E21)
+
+| Covers | Test |
+|---|---|
+| B+ is a separate default method; B is never replaced | bplus `test_b_plus_is_a_separate_default_method`, `test_b_plus_alone_reuses_the_stored_b_result_and_never_touches_it` |
+| no new first call: B+ reuses B's original response (stored result); valid B means B+ = B with no extra call | bplus `test_valid_b_means_b_plus_equals_b_with_no_extra_call`, `test_b_plus_alone_reuses_the_stored_b_result_and_never_touches_it` |
+| one bounded repair, only after a validation failure; prompt = B's input + original answer + errors | bplus `test_repair_that_only_fixes_evidence_ids_is_accepted` |
+| a repair that changes the top answer is rejected and the invalid original counts wrong | bplus `test_repair_that_changes_the_answer_is_rejected_and_the_invalid_original_stands` |
+| a still-invalid, unparsable or failed repair counts wrong; no repair after an API failure or an unparsable original | bplus `test_repair_still_invalid_or_unparsable_counts_wrong`, `test_repair_api_failure_keeps_the_invalid_original`, `test_no_repair_after_an_api_failure_or_an_unparsable_original` |
+| B+ vs C has the same full paired table as A vs C, after the B vs C headline; B+ over B repair cost | bplus `test_b_plus_is_paired_against_c_with_the_same_prominence_as_a` |
+
+## 10. Reading rule section 9: denominators, exclusions, power (docs/RESULTS_READING_RULE.md 9)
+
+| Covers | Test |
+|---|---|
+| exclusion list: only the five 9.3 validity defects, a known scenario id, a reason, who decided and when; no duplicates | sec9 `test_valid_exclusion_entries_pass`, `test_invalid_exclusion_entries_are_refused`, `test_the_allowed_categories_are_exactly_the_rule_9_3_defects` |
+| exclusions section lists excluded ids and reasons, says "none" while empty, and still reports the excluded scenarios' results separately | sec9 `test_exclusions_section_says_none_while_empty`, `test_two_denominators_side_by_side_and_excluded_results_reported_separately` |
+| original and audited denominators side by side for every headline figure (headline table and every paired comparison) | sec9 `test_two_denominators_side_by_side_and_excluded_results_reported_separately`, `test_summary_shows_both_denominators_in_the_headline_table_and_the_power_note` |
+| exclusions apply equally to every method | sec9 `test_exclusions_apply_equally_to_every_method` |
+| power note: smallest split that reaches p < 0.05 per denominator, matching the 9.4 example | sec9 `test_power_note_numbers_match_rule_9_4`, `test_summary_shows_both_denominators_in_the_headline_table_and_the_power_note` |
+| the freeze records the whole rule doc (sections 1-8 and section 9) and the exclusion list; --final refuses if either changes | sec9 `test_manifest_records_the_whole_rule_doc_and_the_exclusion_list`; acc4 `test_final_refuses_when_any_frozen_file_differs` |
+
+## 11. C0 ignores `alternatives_audit` (DECISIONS E23)
+
+| Covers | Test |
+|---|---|
+| a C first output carrying the top-level key `alternatives_audit` still gives a valid C0; the key is dropped and recorded, and the raw output is kept as returned | c0keys `test_key_present_c0_drops_it_and_stays_valid` |
+| only that key is dropped; any other unexpected key still fails the schema check | c0keys `test_only_the_listed_key_is_dropped_other_unexpected_keys_still_fail` |
+| a no-op when the key is absent (also for unparsable, non-object and nested cases); no record field is added | c0keys `test_no_op_when_the_key_is_absent`, `test_record_has_no_dropped_keys_field_when_nothing_was_dropped` |
+| every stored real C0 result is reproduced unchanged from its C record | c0keys `test_every_stored_real_c0_result_is_reproduced_unchanged` |
+
+## 12. Acceptance check 4, schema fairness as reinterpreted (DECISIONS E24)
+
+| Covers | Test |
+|---|---|
+| the final diagnosis schema (CONTRACT 2.4) is identical for A, B and C; the audit never reaches a diagnosis | acc4 `test_final_diagnosis_schema_is_identical_for_a_b_and_c` |
+| the shared part of the request response schema is byte-identical between B and C (and A uses B's exactly); C adds only declared C-specific fields | acc4 `test_shared_request_schema_is_byte_identical_between_b_and_c`; harness `test_b_prompt_holds_the_same_telemetry_and_topology_as_c_reads` |
+| the check fails on a one-byte change, a reordering, an undeclared added field or an undeclared required entry, and if A and B differ | acc4 `test_fairness_check_accepts_identical_and_declared_c_specific_schemas`, `test_fairness_check_fails_on_any_other_difference`, `test_fairness_check_fails_if_a_and_b_differ` |
+| A, B and C use the same model and generation settings and read identical data | acc4 `test_b_and_c_read_identical_data_with_the_same_model_and_settings` |
+
+## 13. B+ as bounded evidence repair (bplus-contract-v2, DECISIONS E27)
+
+| Covers | Test |
+|---|---|
+| accepted only if every field outside the evidence list is byte-identical (keys, key order, values) | bplus `test_every_other_change_is_rejected`, `test_repair_touching_hypothesis_eids_is_rejected_outside_evidence_changed` |
+| evidence list: same item count and order, only eid and claim text may change; any other change rejected | bplus `test_every_other_change_is_rejected`, `test_repair_that_only_fixes_evidence_ids_is_accepted` |
+| top answer unchanged | bplus `test_every_other_change_is_rejected`, `test_repair_that_changes_the_answer_is_rejected_and_the_invalid_original_stands` |
+| every changed eid and claim text is recorded (incl. the S09-like move of a valid id to another service) | bplus `test_changed_claim_texts_are_recorded_and_allowed`, `test_s09_like_repair_switching_a_valid_id_to_another_service_is_recorded` |
+| an unchanged repair is accepted and records nothing | bplus `test_unchanged_repair_is_accepted_and_changes_nothing` |
+| re-derivation from stored responses only: no call, previous record kept, logged | bplus `test_rederivation_uses_only_stored_responses_and_keeps_the_previous_record` |
+
+## 14. B+ id-only fixes inside hypotheses (bplus-contract-v3, DECISIONS E28)
+
+| Covers | Test |
+|---|---|
+| a malformed hypothesis id may change only to the identical substitution applied to an evidence item (same kind, same line number); recorded | bplus `test_mirrored_id_only_fix_in_a_hypothesis_is_accepted_and_recorded`, `test_mirrored_fix_end_to_end_makes_b_plus_valid` |
+| rejected: a hypothesis fix not mirrored in the evidence list (S07), a well-formed id moved even if mirrored (S09), kind or line number changed, any other character of a hypothesis changed, an id added | bplus `test_hypothesis_changes_beyond_mirrored_id_only_fixes_are_rejected` |
+| re-derivation keeps every previous contract's records as recorded variants | bplus `test_rederivation_keeps_each_previous_contract_variant` |
+
+## 15. Resume of an interrupted final run (DECISIONS E30)
+
+| Covers | Test |
+|---|---|
+| simulated interruption (mock client raises KeyboardInterrupt mid-call), then resume: only pairs with no recorded attempt are run; every pair ends with exactly one outcome and a result file | resume `test_simulated_interruption_then_resume_attempts_only_pairs_without_a_recorded_attempt`, `test_interruption_on_the_last_call_closes_only_that_pair` |
+| a pair cut off mid-attempt is closed as an `interrupted` failure without a call (counts wrong); a derived method then fails with its source | resume `test_simulated_interruption_then_resume_attempts_only_pairs_without_a_recorded_attempt` |
+| negative: a recorded failure (API error) is never re-attempted, even with its result file gone | resume `test_resume_cannot_reattempt_a_recorded_failure` |
+| a resume with everything recorded makes no call | resume `test_resume_when_every_pair_is_recorded_makes_no_call` |
+| resume requires the same freeze tag and tag commit, manifest SHA-256, code commit (clean tree) and methods | resume `test_resume_allowed_only_with_the_same_tag_manifest_commit_and_methods`, `test_interrupted_run_is_the_last_started_without_completed` |
+| a plain `--final` restart is refused while a run is interrupted; refusals are logged with timestamps | resume `test_main_refuses_a_restart_and_a_mismatched_resume_and_logs_both` |
+| the report states that the run was interrupted and resumed, with timestamps | resume `test_report_states_that_the_run_was_interrupted_and_resumed` |
+| sensitivity row: each paired comparison without incidents whose pair was cut off (E32) | resume `test_report_sensitivity_row_excludes_interrupted_pairs` |
+
+## 16. Shared mechanism definitions (shared/mechanism_definitions.txt, DECISIONS E31)
+
+| Covers | Test |
+|---|---|
+| the file is LF, UTF-8, no title, one trailing newline | defs `test_block_file_is_lf_utf8_with_one_trailing_newline_and_no_title` |
+| the block cannot change without RECORDED_SHA256 (and DECISIONS) being updated; a one-byte or line-ending change is caught | defs `test_block_cannot_change_without_the_recorded_hash_being_updated`, `test_hash_check_detects_a_one_byte_change` |
+| A, B and B+ send the block byte for byte (system text as sent, and as logged) | defs `test_a_and_b_send_the_block_byte_for_byte`, `test_b_plus_repair_sends_the_block_byte_for_byte` |
+| nothing else in the A, B and B+ prompts changed (rules text and repair text pinned) | defs `test_nothing_else_in_the_a_b_and_b_plus_prompts_changed` |
+| C embeds the block: **expected to fail** (strict xfail) until the pipeline chat changes C's prompt | defs `test_c_sends_the_block_byte_for_byte` |
+| MECHANISMS.md header claims every method only when true; status taken from the texts methods send; never overwrites | defs `test_mechanisms_md_header_claims_every_method_only_when_true`, `test_mechanisms_md_status_reflects_the_texts_methods_send`, `test_mechanisms_md_writer_never_overwrites` |
+| E34: rule 2's removed recognition examples never return (system, repair text, requests as sent); no mechanism name or recognition word outside the block; ab-v3 / bplus-repair-v3 hashes pinned | defs `test_removed_hints_do_not_return_in_any_a_b_or_b_plus_prompt`, `test_no_mechanism_recognition_words_outside_the_shared_block`, `test_sent_a_b_and_b_plus_requests_carry_no_removed_hint`, `test_prompt_versions_and_hashes_are_the_e34_ones` |

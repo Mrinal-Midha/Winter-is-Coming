@@ -140,7 +140,9 @@ def test_b_prompt_holds_the_same_telemetry_and_topology_as_c_reads(tmp_path):
             assert line in user, f"B is missing a record of {f}"
     assert recs["B"]["truncation"]["truncated"] is False
     c_prompt = json.loads(json.loads((tmp_path / "prompt_log" / inc / "C-1.json").read_text(encoding="utf-8"))["text"])
-    assert text["response_schema"] == c_prompt["response_schema"]        # same output schema
+    from eval.fairness import schema_fairness_errors
+    # shared output schema byte-identical; C may only add its declared method-specific fields (check 4, E24)
+    assert schema_fairness_errors(text["response_schema"], c_prompt["response_schema"]) == []
 
 
 def test_b_truncation_is_reported(tmp_path):
@@ -249,14 +251,17 @@ def test_every_llm_method_uses_the_pipelines_machine_wide_spacer(tmp_path, monke
     c = cfg("gemini", tmp=tmp_path)
     c.settings.api_key = "test-key-not-real"
     client = make_client(c)
-    assert isinstance(client.spacer, CallSpacer)
-    assert client.spacer.dir == state and client.spacer.interval >= 4.5      # the pipeline's floor
-    assert client.spacer.stamp.name.startswith(c.settings.model.replace("/", "_"))
+    inner = client.spacer.inner                                               # token-aware wrapper (E18)
+    assert isinstance(inner, CallSpacer)
+    assert inner.dir == state and inner.interval >= 4.5                      # the pipeline's floor
+    assert inner.stamp.name.startswith(c.settings.model.replace("/", "_"))
+    assert client.spacer.budget.dir == state                                  # one machine-wide state folder
 
     turns = []
     client.spacer.wait_turn = lambda: turns.append(1) or 0.0                 # count turns, skip real waiting
     n = {"i": 0}
-    ok = gemini_transport(_json.dumps(confident()))
+    from eval_helpers import c_answer, c_aware_transport
+    ok = c_aware_transport(_json.dumps(confident()), _json.dumps(c_answer()))   # C's answer carries its audit
 
     def flaky(request):                                                       # first attempt 503, then fine
         n["i"] += 1
@@ -269,3 +274,18 @@ def test_every_llm_method_uses_the_pipelines_machine_wide_spacer(tmp_path, monke
     # A 1, B 1, C 1 (+ the 503 retry); C0 is C's first output and makes no request of its own
     assert len(turns) == http_attempts == 4, (len(turns), http_attempts)     # one turn per HTTP attempt
     assert "spacing_wait_s" in recs["B"]["usage"] and "spacing_wait_s" in recs["C"]["usage"]
+
+
+def test_dirty_check_ignores_only_the_append_only_logs(monkeypatch):
+    import eval.common as common
+    cases = {
+        "M results/attempts.log": False,             # first line, leading space stripped by git()
+        " M results/attempts.log\n M eval/final_runs.log": False,
+        " M results/attempts.log\n M eval/report.py": True,
+        "M eval/report.py": True,
+        "R  old.py -> eval/run.py": True,
+        "": False,
+    }
+    for out, dirty in cases.items():
+        monkeypatch.setattr(common, "git", lambda *a, _o=out, **k: _o)
+        assert common.git_dirty() is dirty, out

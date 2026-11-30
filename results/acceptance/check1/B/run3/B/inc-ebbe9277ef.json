@@ -1,0 +1,168 @@
+{
+ "client": "gemini",
+ "llm_used": true,
+ "method": "B",
+ "incident_id": "inc-ebbe9277ef",
+ "run_id": "S01-7",
+ "scenario_id": "S01",
+ "split": "dev",
+ "reserve": false,
+ "source": "benchmark",
+ "run_path": "benchmark/S01-7",
+ "telemetry_sha256": "0f9981e433d69613b96e445944857ef49b0949611548e6d4f68d6bca61825d8b",
+ "topology_sha256": "8c14aedf3c4672152e451b5cf72872edff04b68906d1be70fd52fdd6c177c4ac",
+ "status": "invalid_output",
+ "failure": {
+  "kind": "schema",
+  "message": "diagnosis: hypotheses[0]: malformed eids in supporting_eids: ['L:117']; diagnosis: hypotheses[1]: malformed eids in contradicting_eids: ['L:117']; diagnosis: evidence[0] malformed eid 'L:117'"
+ },
+ "diagnosis": {
+  "run_id": "inc-ebbe9277ef",
+  "abstain": false,
+  "abstain_reason": null,
+  "root_cause_component": "db",
+  "mechanism": "resource_exhaustion",
+  "affected_components": [
+   "gateway",
+   "orders",
+   "inventory",
+   "payments"
+  ],
+  "confidence": 0.95,
+  "hypotheses": [
+   {
+    "component": "db",
+    "mechanism": "resource_exhaustion",
+    "likelihood": 0.95,
+    "supporting_eids": [
+     "L:117",
+     "M:db:p95_latency_ms:282",
+     "M:db:pool_in_use:285",
+     "S:c61e52a845dd",
+     "S:79dcf103b85b"
+    ],
+    "contradicting_eids": [],
+    "rationale": "Database shows resource saturation with a slow update statement on stock taking 571ms, rising p95 latency and increased pool utilization causing downstream timeouts in inventory, orders, and gateway."
+   },
+   {
+    "component": "inventory",
+    "mechanism": "resource_exhaustion",
+    "likelihood": 0.05,
+    "supporting_eids": [
+     "M:inventory:pool_in_use:359"
+    ],
+    "contradicting_eids": [
+     "L:117"
+    ],
+    "rationale": "Inventory pool in use increased, but underlying cause stems directly from database slow queries."
+   }
+  ],
+  "evidence": [
+   {
+    "eid": "L:117",
+    "claim": "Database slow query: UPDATE stock took 571ms"
+   },
+   {
+    "eid": "M:db:p95_latency_ms:282",
+    "claim": "Database p95 latency spiked to 576.908ms"
+   },
+   {
+    "eid": "M:db:pool_in_use:285",
+    "claim": "Database pool connections in use increased"
+   }
+  ],
+  "uncertainties": [
+   "Whether the slow query was caused by lock contention or a missing index."
+  ],
+  "additional_evidence_needed": [
+   "Database active connection and lock wait queries"
+  ],
+  "proposed_action": {
+   "description": "Inspect running queries and lock status on the database.",
+   "dry_run_command": "SELECT pid, query, state, age(clock_timestamp(), query_start) FROM pg_stat_activity WHERE state != 'idle';",
+   "requires_approval": true
+  },
+  "usage": {
+   "model": "gemini-3.5-flash-lite",
+   "calls": 1,
+   "input_tokens": 98672,
+   "output_tokens": 644,
+   "latency_s": 12.046
+  },
+  "human_review": {
+   "state": "pending"
+  }
+ },
+ "usage": {
+  "model": "gemini-3.5-flash-lite",
+  "calls": 1,
+  "input_tokens": 98672,
+  "output_tokens": 644,
+  "latency_s": 12.046,
+  "http_retries": 1,
+  "http_429": 1,
+  "cache_hits": 0,
+  "spacing_wait_s": 1.485,
+  "cost_usd": 0.0
+ },
+ "truncation": {
+  "records_offered": 1032,
+  "records_included": 1032,
+  "records_dropped": 0,
+  "truncated": false,
+  "token_cap": 120000,
+  "prompt_tokens_est": 48320
+ },
+ "raw_responses": [
+  "{\n  \"abstain\": false,\n  \"abstain_reason\": null,\n  \"root_cause_component\": \"db\",\n  \"mechanism\": \"resource_exhaustion\",\n  \"affected_components\": [\n    \"gateway\",\n    \"orders\",\n    \"inventory\",\n    \"payments\"\n  ],\n  \"confidence\": 0.95,\n  \"hypotheses\": [\n    {\n      \"component\": \"db\",\n      \"mechanism\": \"resource_exhaustion\",\n      \"likelihood\": 0.95,\n      \"supporting_eids\": [\n        \"L:117\",\n        \"M:db:p95_latency_ms:282\",\n        \"M:db:pool_in_use:285\",\n        \"S:c61e52a845dd\",\n        \"S:79dcf103b85b\"\n      ],\n      \"contradicting_eids\": [],\n      \"rationale\": \"Database shows resource saturation with a slow update statement on stock taking 571ms, rising p95 latency and increased pool utilization causing downstream timeouts in inventory, orders, and gateway.\"\n    },\n    {\n      \"component\": \"inventory\",\n      \"mechanism\": \"resource_exhaustion\",\n      \"likelihood\": 0.05,\n      \"supporting_eids\": [\n        \"M:inventory:pool_in_use:359\"\n      ],\n      \"contradicting_eids\": [\n        \"L:117\"\n      ],\n      \"rationale\": \"Inventory pool in use increased, but underlying cause stems directly from database slow queries.\"\n    }\n  ],\n  \"evidence\": [\n    {\n      \"eid\": \"L:117\",\n      \"claim\": \"Database slow query: UPDATE stock took 571ms\"\n    },\n    {\n      \"eid\": \"M:db:p95_latency_ms:282\",\n      \"claim\": \"Database p95 latency spiked to 576.908ms\"\n    },\n    {\n      \"eid\": \"M:db:pool_in_use:285\",\n      \"claim\": \"Database pool connections in use increased\"\n    }\n  ],\n  \"uncertainties\": [\n    \"Whether the slow query was caused by lock contention or a missing index.\"\n  ],\n  \"additional_evidence_needed\": [\n    \"Database active connection and lock wait queries\"\n  ],\n  \"proposed_action\": {\n    \"description\": \"Inspect running queries and lock status on the database.\",\n    \"dry_run_command\": \"SELECT pid, query, state, age(clock_timestamp(), query_start) FROM pg_stat_activity WHERE state != 'idle';\"\n  }\n}"
+ ],
+ "config": {
+  "client": "gemini",
+  "model": "gemini-3.5-flash-lite",
+  "price_input_per_1m": 0.0,
+  "price_output_per_1m": 0.0,
+  "max_calls": 4,
+  "max_http_retries": 4,
+  "min_call_interval_s": 4.5,
+  "request_timeout_s": 300.0,
+  "temperature": 0.0,
+  "thinking_level": "(model default)",
+  "max_output_tokens": 8192,
+  "params": {
+   "baseline_frac": 0.25,
+   "metric_k_sigma": 4.0,
+   "metric_rel": 0.5,
+   "metric_floor": {
+    "p95_latency_ms": 50.0,
+    "error_rate": 0.02,
+    "request_rate": 5.0,
+    "cpu_pct": 15.0,
+    "mem_mb": 50.0,
+    "pool_in_use": 2.0,
+    "pool_size": 0.5
+   },
+   "span_slow_factor": 3.0,
+   "span_slow_floor_ms": 100.0,
+   "silence_factor": 2.0,
+   "default_interval_s": 15.0,
+   "onset_tolerance_s": null,
+   "ambiguity_margin": 0.2,
+   "min_confidence": 0.5,
+   "abstain_confidence_cap": 0.4,
+   "verifier_penalty": 0.5,
+   "consistency_penalty": 0.7,
+   "max_suspects": 3,
+   "max_log_templates_per_service": 4,
+   "max_traces": 3,
+   "bundle_token_cap": 6000
+  },
+  "params_sha256": "8ecbc189ad5ff6dfb0cd8fe250cbcb52a28697bb9667b4d134770154e2562b03",
+  "token_cap_A_B": 120000,
+  "call_cap_C": 4,
+  "topology_sha256": "8c14aedf3c4672152e451b5cf72872edff04b68906d1be70fd52fdd6c177c4ac"
+ },
+ "commit": "ca11de79b527e485b8d75aeb183014e3d6abe3e6",
+ "dirty": false,
+ "timestamp": "2026-11-26T20:51:03Z",
+ "wall_s": 13.656
+}

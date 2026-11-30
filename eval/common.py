@@ -27,9 +27,9 @@ TOPOLOGY_FILE = REPO / "docs" / "topology.json"
 SCORING_SPEC = REPO / "docs" / "SCORING_SPEC.md"
 TELEMETRY_FILES = ("logs.jsonl", "metrics.jsonl", "spans.jsonl")
 
-LLM_METHODS = ("A", "B", "C", "C0")
-ALL_METHODS = ("A", "B", "C", "C0", "R", "ABSTAIN")
-DEFAULT_METHODS = ("A", "B", "C", "C0", "R", "ABSTAIN")   # C0 is derived from C's record (no extra call) in every standard and final run
+LLM_METHODS = ("A", "B", "B+", "C", "C0")
+ALL_METHODS = ("A", "B", "B+", "C", "C0", "R", "ABSTAIN")
+DEFAULT_METHODS = ("A", "B", "B+", "C", "C0", "R", "ABSTAIN")   # C0 is derived from C's record (no extra call) in every standard and final run
 
 
 def _env(name: str, default):
@@ -50,7 +50,7 @@ class EvalConfig:
     """Everything a run depends on, except the key. `public()` is safe to log and goes into results."""
     settings: Settings
     client: str = "gemini"                  # "gemini" (real) or "mock" (plumbing only, never reported)
-    token_cap: int = 120_000                # prompt token cap for A and B (estimated, ~4 chars per token)
+    token_cap: int = 120_000                # prompt token cap for A and B, counted at 4 chars per token (~half the real count)
     extra: dict = field(default_factory=dict)
 
     @classmethod
@@ -65,7 +65,10 @@ class EvalConfig:
     def public(self) -> dict:
         p = self.settings.public()          # excludes the API key by construction
         p.pop("topology_path", None)        # a local path; the topology is identified by its hash instead
-        return {**p, "client": self.client, "token_cap_A_B": self.token_cap,
+        spacing = {"input_tokens_per_window": int(float(_env("EVAL_INPUT_TOKENS_PER_MIN", 150_000))),
+                   "window_s": float(_env("EVAL_TOKEN_WINDOW_S", 65.0)),
+                   "est_chars_per_token": float(_env("EVAL_TOKEN_EST_CHARS_PER_TOKEN", 2.0))}
+        return {**p, "client": self.client, "token_cap_A_B": self.token_cap, "token_spacing": spacing,
                 "call_cap_C": self.settings.max_calls, "topology_sha256": sha256_file(TOPOLOGY_FILE)}
 
     def cost(self, input_tokens: int, output_tokens: int) -> float:
@@ -125,7 +128,15 @@ def git_dirty() -> bool:
     """True if tracked files have uncommitted changes, ignoring the append-only audit logs (they change on
     every run by design)."""
     lines = git("status", "--porcelain", "--untracked-files=no").splitlines()
-    return any(line[3:].strip() not in APPEND_ONLY_LOGS for line in lines if line.strip())
+    return any(changed_path(line) not in APPEND_ONLY_LOGS for line in lines if line.strip())
+
+
+def changed_path(porcelain_line: str) -> str:
+    """Path from one `git status --porcelain` line. Robust to the leading status space having been stripped
+    (git() strips its output, which used to cut the first character of the first path)."""
+    parts = porcelain_line.strip().split(None, 1)
+    path = parts[1] if len(parts) == 2 else parts[0]
+    return path.split(" -> ")[-1].strip().strip('"')
 
 
 def now_iso() -> str:

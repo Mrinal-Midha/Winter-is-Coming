@@ -1,7 +1,7 @@
 """Produce the stored real-client data that ACCEPTANCE check 1 needs (the other checks read results/dev and
 the logged final run).
 
-  python -m eval.acceptance check1      # run C three times on S01 (no cache) + B once, store under
+  python -m eval.acceptance check1      # run C three times and B three times on S01 (no cache), store under
                                         # results/acceptance/check1/
 
 Needs S01 in benchmark/ (or runs/) and a working GEMINI_MODEL. The tests under tests/acceptance/ skip, with the
@@ -30,7 +30,8 @@ def check1() -> int:
     client = make_client(cfg)
     for i in (1, 2, 3):
         run_incident(ref, ["C"], cfg, CHECK1 / f"run{i}", client=client)
-    run_incident(ref, ["B"], cfg, CHECK1 / "B", client=client)
+    for i in (1, 2, 3):                     # three live B runs too, for a like-for-like view of run-to-run variation
+        run_incident(ref, ["B"], cfg, CHECK1 / "B" / f"run{i}", client=client)
     print(f"stored under {CHECK1}")
     return 0
 
