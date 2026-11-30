@@ -157,15 +157,29 @@ probe). The binding limit is input tokens per minute, which the harness paces.
   - In the final run it counts as WRONG and stays in n (SCORING_SPEC section 3; DECISIONS E19).
   - It is never re-attempted.
   - It appears in the report as an API failure.
-- **A pause or an interruption** (the process killed, the machine asleep, the terminal closed): do NOT start
-  `--final` again. The harness has no resume mode. A restart would re-call every request that failed or never ran,
-  which amounts to a second run.
-  - Stop and tell the project lead.
-  - Incidents that were never attempted are "never attempted" exclusions under RESULTS_READING_RULE section 1
-    (listed with the reason). Attempted incidents keep their results.
-  - Note: `eval/final_runs.log` will show `"started"` with no `"completed"`, so `eval.report --final` refuses. How
-    to report a partial run is the project lead's decision. Record it in `docs/DECISIONS.md` before anything is
-    run again.
+- **A pause or an interruption** (the process killed, the machine asleep, the terminal closed, Ctrl+C): do NOT
+  start `--final` again; it refuses while a `"started"` event has no `"completed"` one. Continue the SAME run with
+  resume mode (DECISIONS E30):
+  ```powershell
+  python -m eval.run --final --resume
+  ```
+  - **What a resume attempts:** only the (scenario, method) pairs that have NO recorded attempt of this run in
+    `results/attempts.log` (lines carry the run's `final_run_id`). A pair with any recorded attempt (success,
+    failure, API error) is never attempted again.
+  - **A pair cut off mid-attempt** (its `begin` line has no outcome line; a request may have been sent) is also
+    not re-attempted. The resume records it as an `interrupted` failure, which counts wrong and stays in n, unless
+    its result file was already written, which is kept.
+  - **What a resume requires** (otherwise it refuses and logs `"refused"` with `"resume": true`): the same
+    freeze tag and the commit it points to, the same `eval/manifest.json` SHA-256 and the full `--final` guard,
+    the same code commit (HEAD) with a clean tree, and the same method list as the `"started"` event. Do not
+    commit, pull or edit anything between the interruption and the resume.
+  - **What is logged:** `eval/final_runs.log` gets `"resumed"` (timestamp, run id, tag) and `"resume_pairs"`
+    (pairs skipped, pairs closed as interrupted, pairs attempted), and `"interrupted"` on Ctrl+C. A resume may
+    itself be interrupted and resumed again.
+  - **The report** states in its "Run history" section that the run was interrupted and resumed, with every
+    timestamp and the cut-off pairs. Tell the project lead.
+  - Runs started before resume mode existed have no `final_run_id` and cannot be resumed; that case stays the
+    project lead's decision, recorded in `docs/DECISIONS.md` before anything is run again.
 - **Files the run produces:**
   - `results/final/<method>/<incident>.json`: one result per scenario and method, each recording the client,
     config, commit, usage and failures;
@@ -188,7 +202,8 @@ probe). The binding limit is input tokens per minute, which the harness paces.
 - Do not regenerate, edit or replace any benchmark telemetry or scenario file. They were generated once and hashed.
 - Do not change any prompt, ranking weight, threshold, model or setting after test results have been seen. Any later
   change makes the old test scenarios development data and needs new sealed scenarios (`scenarios/reserve/`).
-- Do not run `--final` a second time, and do not restart an interrupted final run (section 5).
+- Do not run `--final` a second time, and do not restart an interrupted final run: continue it only with
+  `--final --resume` (section 5).
 - Do not run `--test`, which is refused, and do not run any test-split scenario outside `--final`.
 - Do not run `python -m eval.run --dev --client mock`: it overwrites the real dev results with mock ones.
 - Do not edit `eval/exclusions.json`, `docs/RESULTS_READING_RULE.md`, `docs/SCORING_SPEC.md` or any frozen file after the freeze.

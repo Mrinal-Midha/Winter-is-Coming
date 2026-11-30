@@ -524,3 +524,15 @@ E29. **A review pack that has been given out is never overwritten.**
       - The exact bytes cannot be restored, because zip files embed build timestamps.
       - The content can be regenerated from the dev-eval commit listed in the log.
     - **Current versions (built from 18dbf2e):** `smoke_S01_review_v5.zip` (5c13d224...9873) and `audit_dev_model_records_v4.zip` (7d6045bc...24a5). The overwritten names keep their last versions (v4 and v3) unchanged.
+
+## 2026-11-30: resume mode for an interrupted final run (eval chat)
+
+E30. **An interrupted `--final` run is continued with `python -m eval.run --final --resume`, never restarted** (`eval/resume.py`). This replaces the runbook's earlier "the harness has no resume mode" (FINAL_RUN_RUNBOOK section 5). Policy as given by the user:
+    - **What a resume attempts:** only the (scenario, method) pairs that have NO recorded attempt of this final run in `results/attempts.log`. Any recorded attempt (success, failure or API error) means the pair is never attempted again.
+    - **Run identity:** every `"started"` event now records a `final_run_id`, the freeze tag and the commit the tag points to. Every attempts-log line of the run carries the `final_run_id`, and a `"begin"` line is written just before each method starts.
+    - **Same state required:** the same freeze tag and tag commit, the same `eval/manifest.json` SHA-256 (plus the full `--final` guard on every recorded hash), the same code commit with a clean tree, and the same method list as the `"started"` event. Otherwise the resume is refused and the refusal is logged.
+    - **Logging:** every resume is logged in `eval/final_runs.log` with a timestamp (`"resumed"`, then `"resume_pairs"` with the counts and the cut-off pairs); Ctrl+C logs `"interrupted"`. A plain `--final` is refused while a run is interrupted.
+    - **Report:** the final report's "Run history" section states that the run was interrupted and resumed, with every timestamp.
+    - **Ambiguity, resolved conservatively (eval chat's reading):** a pair whose `"begin"` line has no outcome line was cut off mid-attempt and a request may have been sent. It counts as a recorded attempt, so it is NOT re-attempted. The resume records it as an `interrupted` failure (counts wrong and stays in n, as every attempted failure under E16), or keeps its result file if one was already written. A derived method whose source was cut off (B+ from B, C0 from C) then fails with `source_failed`. The other reading, re-attempting a pair with no outcome line, could send a second request for the same pair.
+    - **Limit:** a run started before this change has no `final_run_id` and cannot be resumed. No final run has been started yet.
+    - **Scope:** harness only; no prompt, method, ranking, threshold or pipeline code changed, and no model call was made. The harness hash in a future manifest changes because `eval/run.py`, `eval/report.py` and the new `eval/resume.py` changed; no freeze exists yet.

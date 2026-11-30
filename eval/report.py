@@ -758,8 +758,43 @@ def render_summary(agg: dict, rows: list[dict], meta: dict, ve: dict | None = No
     return "\n".join(L)
 
 
+def run_history(final_log_entries: list[dict], reserve: bool = False) -> list[str]:
+    """Report lines on how the latest final run of this set ran: uninterrupted, or interrupted and resumed
+    (DECISIONS E30). Every resume is stated with its timestamp; it is never left out."""
+    want = "reserve" if reserve else "test"
+    mine = [e for e in final_log_entries if e.get("final_set") == want]
+    started = [e for e in mine if e.get("event") == "started"]
+    if not started:
+        return []
+    s = started[-1]
+    rid = s.get("final_run_id")
+    later = mine[mine.index(s) + 1:]
+    resumed = [e for e in later if e.get("event") == "resumed" and rid and e.get("final_run_id") == rid]
+    pairs = [e for e in later if e.get("event") == "resume_pairs" and rid and e.get("final_run_id") == rid]
+    stops = [e for e in later if e.get("event") == "interrupted" and rid and e.get("final_run_id") == rid]
+    L = ["## Run history", ""]
+    if not resumed:
+        return L + [f"- The final run started at {s.get('timestamp')} and ran without interruption "
+                    "(no resume).", ""]
+    L += [f"- **This final run was interrupted and resumed** ({len(resumed)} resume(s); DECISIONS E30). "
+          f"It started at {s.get('timestamp')}."]
+    for e in stops:
+        L.append(f"- Interruption logged at {e.get('timestamp')}.")
+    for i, e in enumerate(resumed):
+        st = pairs[i] if i < len(pairs) else {}
+        cut = st.get("pairs_cut_off") or []
+        L.append(f"- Resumed at {e.get('timestamp')} (same freeze tag `{e.get('freeze_tag')}`, manifest and code "
+                 f"commit as at the start): {st.get('pairs_skipped', '?')} pair(s) with a recorded attempt were "
+                 f"not attempted again; {st.get('pairs_attempted', '?')} pair(s) never attempted before were run; "
+                 f"{len(cut)} pair(s) cut off mid-attempt" + (": " + ", ".join(f"{m} on {i}" for i, m in cut)
+                                                              if cut else "") + ".")
+    L += ["- A pair cut off mid-attempt is never re-attempted; unless its result file had been written, it is "
+          "recorded as an `interrupted` failure, which counts wrong and stays in n.", ""]
+    return L
+
+
 def build_report(final: bool = False, reserve: bool = False, results_dir: Path = RESULTS,
-                 out_dir: Path | None = None) -> Path:
+                 out_dir: Path | None = None, final_log: Path | None = None) -> Path:
     bucket = "final_reserve" if (final and reserve) else ("final" if final else "dev")
     out_dir = Path(out_dir or results_dir)
     results = load_results(Path(results_dir) / bucket)
@@ -789,6 +824,12 @@ def build_report(final: bool = False, reserve: bool = False, results_dir: Path =
     from .exclusions import load as load_exclusions
     exclusions = load_exclusions(set(scen))
     text = render_summary(agg, rows, meta, ve, exclusions)
+    if final:
+        from .freeze import read_final_log
+        hist = run_history(read_final_log(final_log), reserve=reserve)
+        if hist:
+            head, sep, rest = text.partition("\n\n")     # after the title line
+            text = head + sep + "\n".join(hist) + "\n" + rest
     path = out_dir / "summary.md"
     path.write_text(text, encoding="utf-8")
     return path

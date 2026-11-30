@@ -10,7 +10,7 @@ results; they **skip until the benchmark exists** (status on 2026-11-27: no scen
 
 File prefixes: `contract` = tests/test_contract.py, `rules` = tests/test_scoring_rules.py,
 `pipeline` = tests/test_pipeline.py, `harness` = tests/test_eval_harness.py,
-`scorer` = tests/test_eval_scorer.py, `veffect` = tests/test_eval_verifier_effect.py, `paired` = tests/test_eval_paired.py, `nontrunc` = tests/test_eval_no_truncation.py, `bplus` = tests/test_eval_bplus.py, `sec9` = tests/test_eval_section9.py, `c0keys` = tests/test_eval_c0_ignored_keys.py,
+`scorer` = tests/test_eval_scorer.py, `veffect` = tests/test_eval_verifier_effect.py, `paired` = tests/test_eval_paired.py, `nontrunc` = tests/test_eval_no_truncation.py, `bplus` = tests/test_eval_bplus.py, `sec9` = tests/test_eval_section9.py, `c0keys` = tests/test_eval_c0_ignored_keys.py, `resume` = tests/test_eval_resume.py,
 `acc1`-`acc4` = tests/acceptance/test_check1_localization.py ... test_check4_fair_reproducible.py.
 
 ## 1. Wrong origin service
@@ -182,3 +182,15 @@ tests check that derivation and the paired analysis built on it.
 | a malformed hypothesis id may change only to the identical substitution applied to an evidence item (same kind, same line number); recorded | bplus `test_mirrored_id_only_fix_in_a_hypothesis_is_accepted_and_recorded`, `test_mirrored_fix_end_to_end_makes_b_plus_valid` |
 | rejected: a hypothesis fix not mirrored in the evidence list (S07), a well-formed id moved even if mirrored (S09), kind or line number changed, any other character of a hypothesis changed, an id added | bplus `test_hypothesis_changes_beyond_mirrored_id_only_fixes_are_rejected` |
 | re-derivation keeps every previous contract's records as recorded variants | bplus `test_rederivation_keeps_each_previous_contract_variant` |
+
+## 15. Resume of an interrupted final run (DECISIONS E30)
+
+| Covers | Test |
+|---|---|
+| simulated interruption (mock client raises KeyboardInterrupt mid-call), then resume: only pairs with no recorded attempt are run; every pair ends with exactly one outcome and a result file | resume `test_simulated_interruption_then_resume_attempts_only_pairs_without_a_recorded_attempt`, `test_interruption_on_the_last_call_closes_only_that_pair` |
+| a pair cut off mid-attempt is closed as an `interrupted` failure without a call (counts wrong); a derived method then fails with its source | resume `test_simulated_interruption_then_resume_attempts_only_pairs_without_a_recorded_attempt` |
+| negative: a recorded failure (API error) is never re-attempted, even with its result file gone | resume `test_resume_cannot_reattempt_a_recorded_failure` |
+| a resume with everything recorded makes no call | resume `test_resume_when_every_pair_is_recorded_makes_no_call` |
+| resume requires the same freeze tag and tag commit, manifest SHA-256, code commit (clean tree) and methods | resume `test_resume_allowed_only_with_the_same_tag_manifest_commit_and_methods`, `test_interrupted_run_is_the_last_started_without_completed` |
+| a plain `--final` restart is refused while a run is interrupted; refusals are logged with timestamps | resume `test_main_refuses_a_restart_and_a_mismatched_resume_and_logs_both` |
+| the report states that the run was interrupted and resumed, with timestamps | resume `test_report_states_that_the_run_was_interrupted_and_resumed` |
