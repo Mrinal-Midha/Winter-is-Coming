@@ -433,3 +433,12 @@ E17. **Freeze.** eval/manifest.json gets `results_reading_rule_sha256`. `python 
     - **Structural risk:** main carries the full ground truth for the test scenarios. Every merge of main into a development branch puts that ground truth on disk in that branch's worktree, where the only barrier is the chat's self-restraint.
     - **Integration rule from now on:** development branches are merged INTO main only. Main is not merged into dev-pipeline or dev-eval.
     - **Reporting:** the final report must state this exposure openly. A sensitivity analysis for the exposed scenarios is planned. The reading rule (docs/RESULTS_READING_RULE.md) is not changed by this entry.
+
+## 2026-11-30: held-out v1.1 class addendum, hash only (integrator, on main)
+
+84. **The independent reviewer's held-out v1.1 class addendum is recorded by hash only. The file is deliberately NOT in the repository.**
+    - **File:** `codered_test_v1_1_class_addendum.json`, SHA-256 `36769d68557a12a67aa689e1e5f9005edb7f12ff41bf8897da1fad85ebbd1e41`. It is kept outside the repository at `C:\codered\review-pack\test_audit\`. When recorded, it was verified against this hash with `sha256sum`, without the content being printed or read.
+    - **Stated creation time:** 2026-11-30T16:47:22Z, taken from a system date command the reviewer ran. It is self-reported, not independently clocked.
+    - **Made under the locked mechanism definitions v1.1.** The reviewer's original frozen test predictions (#81, SHA-256 `4b4605f5bf2f7278546b010283ef9dfa1802787e66ce26194366ec347f0ab77c`) are unchanged; this is a separate addendum.
+    - **Produced before the sealed test truth was shared** with the reviewer.
+    - **Not copied into the repository and not described.** This entry deliberately gives no class counts and no per-scenario content, so test-split findings cannot reach the pipeline and eval chats (RESULTS_READING_RULE §9.5).
