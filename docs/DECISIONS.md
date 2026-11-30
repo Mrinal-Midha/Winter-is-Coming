@@ -239,7 +239,7 @@ Docs and tests only. Nothing under pipeline/, eval/ or env/ changed. env/.env.ex
 E1. **dev-pipeline merged into dev-eval** (no edits to pipeline/). Before the merge, the pipeline existed only on dev-pipeline. C is called only through `pipeline.investigate.investigate(run_dir, settings, client, run_id, prompt_log_dir)`. C0 builds the bundle through the same functions the pipeline's offline CLI path uses. The pipeline's own `MockClient` is the mock for every offline test.
 E2. **Staging and ids.** The runner copies `telemetry/*.jsonl` byte for byte into `<tmp>/<random>/<inc-id>/`. `inc-id` is the pipeline's `opaque_incident_id` (a hash of the telemetry bytes). It is identical for every method and every re-run, which cache replay (ACCEPTANCE check 4) needs.
 E3. **B's prompt.** Every raw record is prefixed by its eid (its line number, CONTRACT 2.2) so B can cite evidence. This is not a derived feature. B also gets docs/topology.json verbatim.
-    - Token cap: `EVAL_TOKEN_CAP`, default 120000, counted at 4 characters per token, which is about half the real token count (see E20). If the prompt is over the cap, the oldest records are dropped first.
+    - Token cap: `EVAL_TOKEN_CAP`, default 120000, estimated at 4 characters per token. If the prompt is over the cap, the oldest records are dropped first.
     - Counts are recorded per incident and per method (`records_offered/included/dropped/truncated`).
     - A gets the same cap, on logs only.
     - A/B prompt version `ab-v1`, hashed into the manifest.
