@@ -420,3 +420,16 @@ E17. **Freeze.** eval/manifest.json gets `results_reading_rule_sha256`. `python 
     - **Frozen before the sealed test truth was shared** with the reviewer.
     - **Kept outside the repository until after the final run** (RESULTS_READING_RULE §9.5), so the pipeline and eval chats cannot read test-split findings. This entry deliberately contains no content about any test scenario.
     - **After the final run**, the file can be stored in `docs/audit/` byte-for-byte, verified against this hash, and pinned in `FROZEN_AUDIT_SHA256`, the same procedure as #79 and #80. Until then, `test_every_audit_file_is_pinned` rejects any unpinned file placed in `docs/audit/`.
+
+## 2026-11-30: test-design exposure to the pipeline chat; integration direction (integrator, on main)
+
+83. **The pipeline chat was exposed to test-scenario design notes through the integrator's merges of main.** (This entry was asked for as #82; dev-env already has its own unmerged #82, so the next free number was used.)
+    - **What was exposed:** the env chat's design-note entries #70–77 in docs/DECISIONS.md, and the diagnosability class of one dev scenario. Scenarios concerned: S09 (dev), S11, S13, S14, S16, S21, S22.
+    - **How:** #70–77 reached main when dev-env was integrated. Main was then merged into the pipeline branch, which put them on disk in wt-pipeline. On 2026-11-27, a grep the pipeline chat ran to find the next entry number printed them.
+    - **Not seen,** per the pipeline chat: no test telemetry, no ground-truth file and no score of any test scenario.
+    - **Timing:** the pipeline's rule C1 was designed before the exposure.
+    - **Since then:** the pipeline chat reads only the last DECISIONS heading.
+    - **Its own account** is entry C6 on branch dev-pipeline-c-v3.
+    - **Structural risk:** main carries the full ground truth for the test scenarios. Every merge of main into a development branch puts that ground truth on disk in that branch's worktree, where the only barrier is the chat's self-restraint.
+    - **Integration rule from now on:** development branches are merged INTO main only. Main is not merged into dev-pipeline or dev-eval.
+    - **Reporting:** the final report must state this exposure openly. A sensitivity analysis for the exposed scenarios is planned. The reading rule (docs/RESULTS_READING_RULE.md) is not changed by this entry.
