@@ -73,3 +73,24 @@ Exclusions reduce power. For example, with 6 diagnosable scenarios only a 6 vs 0
 
 ### 9.5 Independence of the blind review
 The blind reviewer's test-split findings must not reach the pipeline-development chats before the final run. Only scenario ids and defect categories are recorded.
+
+## 10. Predeclarations, 2026-11-30 (before the sealed test truth is shared with the reviewer)
+Added on 2026-11-30, before the sealed test truth is shared with the independent reviewer and before any final result exists. Sections 1–9 above are unchanged.
+
+### 10.1 Primary class source
+- The primary class of each held-out scenario is the author's class in the sealed truth, adjudicated under section 9.
+- The reviewer's strict and closed-world class readings are reported side by side with it, as sensitivity denominators.
+- A class disagreement alone is not a reason for exclusion. Only the five validity defects of section 9.3 are.
+
+### 10.2 Sensitivity analyses
+- (a) The headline B vs C result is also reported excluding the held-out scenarios exposed to the pipeline chat, as listed in DECISIONS #83: S11, S13, S14, S16, S21, S22. (#83 also lists the dev scenario S09, which (b) covers.)
+- (b) For the dev set, results are reported both with and without the three dev scenarios that have recorded dissent or disputed labels: S01, S02, S09.
+
+### 10.3 Final-run resume policy and interrupted pairs
+As in the final-run runbook (docs/FINAL_RUN_RUNBOOK.md) and DECISIONS E30, both on branch dev-eval when this was written:
+- A resume attempts only pairs that have no recorded attempt.
+- An interrupted pair counts as a recorded failure.
+- The report adds a sensitivity row that excludes interrupted pairs.
+
+### 10.4 Locked mechanism definitions v1.1
+The shared mechanism definitions v1.1 are locked: no wording change after any re-run result, except to fix a substantive defect that is found and recorded before the final run. They live in shared/mechanism_definitions.txt (DEFINITIONS_VERSION "v1.1", DECISIONS E31) on branch dev-eval, where at commit 9eaf247 the file's SHA-256 is a11f1c89ececa4ff23dfae0885391a7002771affb758d2a2b985ad10bd1d88af.

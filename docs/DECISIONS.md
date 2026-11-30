@@ -442,3 +442,19 @@ E17. **Freeze.** eval/manifest.json gets `results_reading_rule_sha256`. `python 
     - **Made under the locked mechanism definitions v1.1.** The reviewer's original frozen test predictions (#81, SHA-256 `4b4605f5bf2f7278546b010283ef9dfa1802787e66ce26194366ec347f0ab77c`) are unchanged; this is a separate addendum.
     - **Produced before the sealed test truth was shared** with the reviewer.
     - **Not copied into the repository and not described.** This entry deliberately gives no class counts and no per-scenario content, so test-split findings cannot reach the pipeline and eval chats (RESULTS_READING_RULE §9.5).
+
+## 2026-11-30: reading rule section 10, predeclarations (integrator, on main)
+
+85. **`docs/RESULTS_READING_RULE.md` gained section 10, "Predeclarations, 2026-11-30".** It was appended before the sealed test truth is shared with the independent reviewer and before any final result exists.
+    - Sections 1–9 are byte-for-byte unchanged: the previous file is an exact prefix of the new one, and sections 1–8 still hash to the ae02818 value pinned by the guard test.
+    - The whole document's SHA-256 is now `4600c545a11d6b40a9a4098296d16b99731ff14ceb6cbf9f612bd53735da4bf3`, replacing `3709522c…a0a27` from #78. That is fine before the freeze, which records the hash current at that time.
+    - **10.1 Primary class:**
+      - The primary class of each held-out scenario is the author's class in the sealed truth, adjudicated under section 9.
+      - The reviewer's strict and closed-world class readings are reported side by side with it, as sensitivity denominators.
+      - A class disagreement alone is not an exclusion reason. Only the five section 9.3 validity defects are.
+    - **10.2 Sensitivity:**
+      - (a) the headline B vs C result is also reported excluding the held-out scenarios listed in #83 (S11, S13, S14, S16, S21, S22);
+      - (b) the dev set is reported with and without S01, S02 and S09 (recorded dissent or disputed labels).
+    - **10.3 Final-run resume:** follows the runbook and E30, both on dev-eval. A resume attempts only pairs with no recorded attempt, an interrupted pair counts as a recorded failure, and the report adds a sensitivity row that excludes interrupted pairs.
+    - **10.4 Locked definitions:** the shared mechanism definitions v1.1 are locked. There is no wording change after any re-run result, except to fix a substantive defect found and recorded before the final run. The section names the file (`shared/mechanism_definitions.txt` on dev-eval, E31) and its SHA-256 at dev-eval commit 9eaf247 (`a11f1c89…d88af`), so the lock can be checked.
+    - **Not changed here:** the guard test, which still pins sections 1–8 and does not yet pin section 9 or 10; the runbook; and E30/E31, which are on dev-eval and not yet on main.
