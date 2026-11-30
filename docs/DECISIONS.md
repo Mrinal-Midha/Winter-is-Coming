@@ -420,3 +420,7 @@ E17. **Freeze.** eval/manifest.json gets `results_reading_rule_sha256`. `python 
     - **Frozen before the sealed test truth was shared** with the reviewer.
     - **Kept outside the repository until after the final run** (RESULTS_READING_RULE §9.5), so the pipeline and eval chats cannot read test-split findings. This entry deliberately contains no content about any test scenario.
     - **After the final run**, the file can be stored in `docs/audit/` byte-for-byte, verified against this hash, and pinned in `FROZEN_AUDIT_SHA256`, the same procedure as #79 and #80. Until then, `test_every_audit_file_is_pinned` rejects any unpinned file placed in `docs/audit/`.
+
+## 2026-11-30: author documents move out of docs/audit/ (env chat, dev-env)
+
+82. **`docs/audit/` is reserved for the reviewer's pinned files (#80).** The scenario author's response to the dev comparison and the S04 erratum (Option D) moved from `docs/audit/` to `docs/author/` (`dev_author_response.md`, `dev_s04_erratum.md`), unchanged. `docs/LABELING_CONVENTIONS.md` (Option A, labeling document only) stays in `docs/`. None of these files is hashed dataset content, and no scenario or benchmark file changed.
