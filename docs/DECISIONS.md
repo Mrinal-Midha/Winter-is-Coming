@@ -726,3 +726,10 @@ E34. **Rule 2's recognition examples are removed from the A/B system text** (pro
     - **Guard tests** (tests/test_shared_definitions.py): the two removed phrases may not return in the A/B/B+ system text, the repair text or any A, B or B+ request as sent; no mechanism name or recognition word (pool, slow, timeout, latency, crash, memory, cpu, config, resource, saturation, exhaustion, delay, leak, retry, unavailable, refused, queue, spike) may appear outside the block; the versions and hashes above are pinned.
     - **Not changed:** the shared block and its hash, C, the response schema, the B+ contract (bplus-contract-v3). No model call. Stored A, B and B+ dev results were made with ab-v1 / bplus-repair-v1 and are development data for those prompts.
     - **DECISIONS.md line count:** 568 lines before this entry, 591 after (append only; the earlier 568 lines are byte-identical).
+
+## 2026-11-30: strict xfail marker removed after integrating dev-pipeline and dev-eval (integrator, on main)
+
+86. **The strict expected-failure marker on `tests/test_shared_definitions.py::test_c_sends_the_block_byte_for_byte` was removed. Only the marker changed; the test body is unchanged.**
+    - The eval chat marked the test `xfail(strict=True)` until C's prompt embeds `shared/mechanism_definitions.txt`.
+    - dev-pipeline (C8, prompt c-v1-sd1.1) now embeds the block byte for byte. So after dev-pipeline and dev-eval were merged into main, the test passed unexpectedly, and the strict marker turned that into a suite failure, as the marker's own text anticipated.
+    - The test now runs as an ordinary test and passes.

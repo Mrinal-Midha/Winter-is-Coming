@@ -94,9 +94,6 @@ def test_nothing_else_in_the_a_b_and_b_plus_prompts_changed():
 
 # ---------------------------------------------------------------- C: expected to fail until C embeds the block
 
-@pytest.mark.xfail(strict=True, reason="C's prompt (pipeline/prompt.py, owned by the pipeline chat) does not embed "
-                   "shared/mechanism_definitions.txt yet. Remove this marker when it does (strict: an "
-                   "unexpected pass fails the suite).")
 def test_c_sends_the_block_byte_for_byte(tmp_path):
     client = Recording()
     run(CASCADE, ["C"], tmp_path, client=client)
