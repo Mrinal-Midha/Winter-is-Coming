@@ -458,3 +458,68 @@ E17. **Freeze.** eval/manifest.json gets `results_reading_rule_sha256`. `python 
     - **10.3 Final-run resume:** follows the runbook and E30, both on dev-eval. A resume attempts only pairs with no recorded attempt, an interrupted pair counts as a recorded failure, and the report adds a sensitivity row that excludes interrupted pairs.
     - **10.4 Locked definitions:** the shared mechanism definitions v1.1 are locked. There is no wording change after any re-run result, except to fix a substantive defect found and recorded before the final run. The section names the file (`shared/mechanism_definitions.txt` on dev-eval, E31) and its SHA-256 at dev-eval commit 9eaf247 (`a11f1c89…d88af`), so the lock can be checked.
     - **Not changed here:** the guard test, which still pins sections 1–8 and does not yet pin section 9 or 10; the runbook; and E30/E31, which are on dev-eval and not yet on main.
+
+## 2026-11-27: span onset timing (pipeline chat, dev-pipeline, approved by the user)
+
+C1. **Span anomalies are time-stamped when they become observable** (span start + duration), and a span
+    belongs to the baseline only if it ended before the baseline cutoff (PARAMS `span_onset_time = "end"`;
+    `"start"` reproduces the earlier behaviour). Reason: an anomaly cannot be detected before it is
+    observable; stamping at span start biased onsets towards callers, because a caller's span always starts
+    before its callee's. This corrects the onset definition; no threshold changed. Measured before the change
+    (deterministic stages only, the 10 dev runs): top suspect, explained_by sets and the missing-data gate
+    unchanged; victim order changed in 5 runs; bundle onset times changed in all runs. Risk: span-derived
+    onsets move later by up to the span duration, which can affect onset-order checks when a timeout
+    exceeds the onset tolerance.
+C3. **Evaluation of C1 (only).** Before any live call, offline checks on the 10 dev runs: diff of the
+    deterministic stages and the number of onset_after_affected penalties (x0.7) under old versus new
+    timestamps; any change of a top suspect stops the work for review. Then one re-run of C on the dev split
+    only, through the eval runner, reported paired against the earlier C results (exact match, abstentions,
+    calls, tokens), which are kept unchanged. C0 is derived from C's first output, so it changes too. The
+    adopt/reject decision is taken on dev before any test-split run; no threshold is changed after seeing the
+    results. The competing-hypotheses change (c-v2) is held and not part of this evaluation.
+C3a. **C1 adopted (user decision, 2026-11-27).** Dev re-run of C through the eval runner (gemini-3.5-flash-lite,
+    live, branch rerun/c1-span-onset, results commit 2861cad), paired against c-v1 (n=10, dev): correct 7 vs 7
+    with 0 discordant; diagnosable exact match 6/8 vs 6/8; abstentions 1 vs 1 (unnecessary 0, appropriate 1);
+    failures 0; calls 10 vs 10; tokens 60,639/5,362 vs 61,107/5,217; every cited eid resolves (72/72, 68/68).
+    C0 is derived from the new first outputs and is identical to C in both runs. Offline checks before the run:
+    no top suspect, explained_by set or gate changed; onset_after_affected penalties 1 incident under both. The
+    c-v1 results stay preserved on dev-eval. Development figure only. span_onset_time = "end" is the C setting
+    from now on.
+C7. **Review pack audit_dev_c_source_v1.zip (dev only; pipeline chat, 2026-11-27).** For the independent reviewer:
+    (a) the pipeline source at execution commit ca11de79b527e485b8d75aeb183014e3d6abe3e6 (extracted with git show,
+    blob hashes checked), with a map of which files compute baseline_until, first_anomaly_per_service,
+    silent_services, time_aware_ranking, error_span_chains and deterministic_missing_data_check, and a standalone
+    script that rebuilds C's bundle offline from an audit_dev case folder. Verified: all 10 dev bundles in
+    audit_dev_model_records_2.zip are reproduced byte-for-byte (against request_bundle.json and against the bundle
+    text inside C's recorded prompt), with no code change. (b) The Change T replay: first_anomaly_per_service under
+    span_onset_time start versus end for the 10 dev cases (T source at 864ea8e, identical in pipeline/ to the T
+    run commit c54ff4c; "start" reproduces the sent bundles byte-for-byte), a table of moved entries with deltas,
+    and the STORED predictions of the T re-run (results commit 2861cad; no new model call; scenario ids, run ids,
+    split and run paths removed). Built from dev data only: no test scenario, no sealed truth, no injector
+    internals, no Gemini call, no pipeline code change, no branch switch.
+    Pack: C:\codered\review-pack\audit_dev_c_source_v1.zip, 43 files, SHA-256
+    7276d3c0277df37f0648d6c44f31aa5350a233d9dbd8ba4a63a0c6b48d67022e (per-file SHA-256 in its MANIFEST.json).
+
+## 2026-11-30: shared mechanism definitions in C's prompt (pipeline chat, dev-pipeline, approved by the user)
+
+C8. **C's system prompt embeds the shared mechanism definitions v1.1 byte for byte (prompt c-v1-sd1.1).**
+    shared/mechanism_definitions.txt and shared/definitions.py were brought in from dev-eval 9eaf247 as a
+    file-level copy (git checkout dev-eval -- <two files>), not a merge; the block (SHA-256
+    a11f1c89ececa4ff23dfae0885391a7002771affb758d2a2b985ad10bd1d88af) is byte-identical to the reference block
+    supplied by the user. dev-eval's .gitattributes rule "shared/mechanism_definitions.txt text eol=lf" was also
+    added (user-approved), because core.autocrlf otherwise checks the block out with CRLF and definitions.py
+    refuses it. SYSTEM = SYSTEM_RULES + mechanism_definitions(), the same layout as A and B; response_schema is
+    unchanged. Old SYSTEM (c-v1): 3240 characters, SHA-256
+    ef435b8fcbed87a4b75eb9ec2aa1235b6ff3d6fa15e5af8d931e64b288bc374f. New SYSTEM (c-v1-sd1.1): 4282 characters,
+    SHA-256 66e7e7f617eb4db89cdd801043ae286d66fad18719b5f30bf094e12a5e69b41b. Removed, so the shared block is the
+    only mechanism text: (1) rule 2's example "(timeouts and 500s at callers, a pool filling up because calls got
+    slow)" (separates resource_exhaustion from latency); (2) the heading "Mechanisms (exactly one is the
+    origin's):"; (3)-(7) the five per-mechanism bullets (process_crash: telemetry stops, connection refused,
+    request_rate drops; latency_injection: p95 and span durations rise while own requests succeed;
+    error_injection: errors without a latency rise first; bad_config_value: configuration-related log lines or
+    configuration-like metrics; resource_exhaustion: the resource runs out first). All other rules are unchanged.
+    C's earlier results (c-v1, including 6/8 exact match on the diagnosable dev cases, and the Change T re-run)
+    were produced under the old prompt and must be re-run before any C figure is reported with this prompt.
+    The eval chat's test_c_sends_the_block_byte_for_byte (dev-eval, xfail strict) passes against this change when
+    its marker is ignored; the marker must be removed on dev-eval. Note for parity: A/B rule 2 on dev-eval still
+    contains "a pool filling up because calls got slow". The c-v3 branch (dev-pipeline-c-v3) is not updated.

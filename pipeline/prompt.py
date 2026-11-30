@@ -6,11 +6,15 @@ from __future__ import annotations
 import hashlib
 import json
 
+from shared.definitions import mechanism_definitions
+
 from .config import MECHANISMS
 
-PROMPT_VERSION = "c-v1"
+# c-v1 rules with every mechanism-describing hint removed + the shared mechanism definitions v1.1 embedded byte
+# for byte (shared/mechanism_definitions.txt, DECISIONS C8 / E31). Earlier C results used c-v1.
+PROMPT_VERSION = "c-v1-sd1.1"
 
-SYSTEM = """You are an incident investigation assistant for a small microservice system.
+SYSTEM_RULES = """You are an incident investigation assistant for a small microservice system.
 You receive an EVIDENCE BUNDLE produced by a deterministic pre-analysis of the telemetry. It is the only
 data you have. Produce a root-cause HYPOTHESIS as JSON that matches the response schema.
 
@@ -18,8 +22,7 @@ Rules
 1. Cite only eids that appear verbatim in the bundle. Never invent, alter or guess an eid.
    Each evidence claim and each hypothesis rationale must NAME the service that the cited record belongs to.
 2. The label is where the fault ORIGINATED (root_cause_component) and the fault mechanism (one enum value).
-   Propagated effects (timeouts and 500s at callers, a pool filling up because calls got slow) are evidence,
-   not the label.
+   Propagated effects are evidence, not the label.
 3. Direction: "A -> B" means A calls B, so B is DOWNSTREAM of A. Faults spread UPSTREAM to callers, so the
    origin's first anomaly is normally no later than its callers' first anomalies (within onset_tolerance_s).
    The time_aware_ranking applies this rule; follow it unless the evidence clearly contradicts it.
@@ -40,17 +43,9 @@ Rules
 9. proposed_action is a dry-run suggestion that a human must approve; it is never executed automatically.
    dry_run_command must be read-only or a dry run (for example a describe/get/diff command).
 
-Mechanisms (exactly one is the origin's):
-- process_crash: the process stops; its telemetry stops or callers see connection refused / unavailable;
-  its request_rate drops.
-- latency_injection: the service gets slow (p95 latency and span durations rise) while its own requests
-  mostly still succeed; errors show up at callers as timeouts.
-- error_injection: the service itself returns errors (error spans, error_rate up) without a latency rise first.
-- bad_config_value: a wrong configuration value at the service (a limit, pool size, timeout, endpoint)
-  makes it misbehave; look for configuration-related log lines or changed configuration-like metrics.
-- resource_exhaustion: a resource of the service (cpu, memory, connection pool) runs out FIRST, and latency
-  or errors follow the saturation.
 """
+# The only mechanism text in C's prompt: the shared definitions file, embedded byte for byte (same as A and B).
+SYSTEM = SYSTEM_RULES + mechanism_definitions()
 
 
 def response_schema(services: list[str]) -> dict:

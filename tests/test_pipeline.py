@@ -409,7 +409,8 @@ def test_prompt_log_matches_contract_format(tmp_path):
         r = json.loads(f.read_text(encoding="utf-8"))
         assert set(r) == {"incident_id", "method", "call_index", "sha256", "text"} and r["method"] == "C"
         assert r["sha256"] == hashlib.sha256(r["text"].encode("utf-8")).hexdigest()
-        assert "fixture_cascade" not in r["text"] and "scenario" not in r["text"].lower()
+        # no scenario-revealing names (CONTRACT 2.7); the shared mechanism block legitimately says "scenario"
+        assert "fixture_cascade" not in r["text"] and "scenario.json" not in r["text"] and "scenarios/" not in r["text"]
 
 
 def test_investigator_reads_only_the_staged_folder_topology_and_config(tmp_path, monkeypatch):
@@ -516,3 +517,97 @@ def test_every_http_attempt_waits_for_its_turn(tmp_path):
     c = GeminiClient(settings(tmp_path, api_key="k"), transport=httpx.MockTransport(h), sleep=lambda _: None, spacer=Spy())
     c.generate("s", [{"role": "user", "parts": [{"text": "x"}]}], None)
     assert len(turns) == 3 == n["n"]
+
+
+# ------------------------------------------------------------------ DECISIONS C1: span onset at observable time
+
+def _span_run(tmp_path, spans):
+    """Minimal run: one gateway INFO log for the window start, plus the given spans."""
+    tdir = tmp_path / "inc-span" / "telemetry"
+    tdir.mkdir(parents=True)
+    (tdir / "logs.jsonl").write_text(
+        '{"ts":"2026-01-01T10:00:00.000Z","service":"gateway","level":"INFO","msg":"up","trace_id":"","request_id":"","extra":{}}\n'
+        '{"ts":"2026-01-01T10:01:00.000Z","service":"gateway","level":"INFO","msg":"up","trace_id":"","request_id":"","extra":{}}\n')
+    (tdir / "metrics.jsonl").write_text("")
+    lines = []
+    for sid, parent, svc, op, start, dur, status in spans:
+        lines.append(json.dumps({"trace_id": "t", "span_id": sid, "parent_span_id": parent, "service": svc,
+                                 "operation": op, "start_ts": start, "duration_ms": dur, "status": status}))
+    (tdir / "spans.jsonl").write_text("\n".join(lines) + "\n")
+    return tdir.parent
+
+
+BASE_SPANS = [  # baseline: normal call durations
+    ("b1", None, "orders", "create", "2026-01-01T10:00:01.000Z", 100, "ok"),
+    ("b2", "b1", "payments", "charge", "2026-01-01T10:00:01.010Z", 80, "ok"),
+]
+
+
+def test_span_anomaly_is_stamped_at_end_by_default(tmp_path):
+    # orders' span STARTS first (it is the caller) but payments' slow span ENDS first.
+    run = _span_run(tmp_path, BASE_SPANS + [
+        ("x1", None, "orders", "create", "2026-01-01T10:00:40.000Z", 3000, "timeout"),
+        ("x2", "x1", "payments", "charge", "2026-01-01T10:00:40.010Z", 2500, "ok"),
+    ])
+    tel = load_run(run)
+    p = settings().params
+    assert p["span_onset_time"] == "end"
+    an = analyze(tel, p)
+    assert an.services["payments"].signals["span"]["t"] == pytest.approx(tel.index["S:x2"]["t_end"])
+    assert an.services["orders"].signals["span"]["t"] == pytest.approx(tel.index["S:x1"]["t_end"])
+    assert an.onset_of("payments") < an.onset_of("orders")          # callee observable before caller
+
+    p_old = {**p, "span_onset_time": "start"}                        # c-v1 behaviour, kept reproducible
+    old = analyze(tel, p_old)
+    assert old.onset_of("orders") < old.onset_of("payments")         # the start-time bias towards callers
+
+
+def test_span_joins_baseline_only_if_it_ended_before_the_cutoff(tmp_path):
+    # Window 10:00:00-10:01:00 -> baseline cutoff 10:00:15. Span s starts in the baseline but ends after it.
+    run = _span_run(tmp_path, BASE_SPANS + [
+        ("s", None, "payments", "charge", "2026-01-01T10:00:14.000Z", 5000, "ok"),
+    ])
+    tel = load_run(run)
+    p = settings().params
+    an = analyze(tel, p)
+    assert an.baseline_end == pytest.approx(tel.window_start + 15)
+    # "end": not part of the baseline, judged as an anomaly candidate (5000 ms vs 80 ms median), stamped at its end
+    assert [(s["eid"], s["t"]) for s in an.anomalous_spans] == [("S:s", pytest.approx(tel.index["S:s"]["t_end"]))]
+    # "start": it counted as baseline traffic and was never judged
+    old = analyze(tel, {**p, "span_onset_time": "start"})
+    assert old.anomalous_spans == []
+
+
+def test_span_onset_time_rejects_unknown_mode(tmp_path):
+    run = _span_run(tmp_path, BASE_SPANS)
+    with pytest.raises(ValueError):
+        analyze(load_run(run), {**settings().params, "span_onset_time": "middle"})
+
+
+def test_fixture_cascade_gateway_span_signal_uses_end_time():
+    tel = load_run(CASCADE)
+    an = analyze(tel, settings().params)
+    assert an.services["gateway"].signals["span"]["eid"] == "S:s13"
+    assert an.services["gateway"].signals["span"]["t"] == pytest.approx(tel.index["S:s13"]["t"] + 1.010)
+
+
+# ------------------------------------------------------------------ shared mechanism definitions (DECISIONS C8)
+
+def test_c_prompt_embeds_the_shared_block_byte_for_byte_and_no_other_mechanism_text():
+    from shared.definitions import RECORDED_SHA256, definitions_bytes, definitions_sha256, mechanism_definitions
+    from pipeline.prompt import PROMPT_VERSION, SYSTEM, SYSTEM_RULES
+    block = mechanism_definitions()
+    assert definitions_sha256() == RECORDED_SHA256 and block.encode("utf-8") == definitions_bytes()
+    assert SYSTEM == SYSTEM_RULES + block and SYSTEM.count(block) == 1
+    assert PROMPT_VERSION == "c-v1-sd1.1"
+    removed = ["Mechanisms (exactly one is the origin's):", "a pool filling up because calls got slow",
+               "its request_rate drops", "while its own requests", "without a latency rise first",
+               "configuration-related log lines", "runs out FIRST"]
+    assert not [r for r in removed if r in SYSTEM]
+    # the rules part names no mechanism at all: the shared block is the only mechanism text
+    from pipeline.config import MECHANISMS
+    assert not [m for m in MECHANISMS if m in SYSTEM_RULES]
+    # and the request C actually sends carries the block exactly once
+    llm = FakeLLM(cascade_answer())
+    investigate(CASCADE, settings=settings(), client=llm)
+    assert llm.calls and all(c["system"].count(block) == 1 and c["system"] == SYSTEM for c in llm.calls)

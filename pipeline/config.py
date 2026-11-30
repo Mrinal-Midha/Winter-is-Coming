@@ -35,6 +35,10 @@ PARAMS: dict = {
     # Span anomaly: status != ok, or duration > max(factor * baseline median, median + floor_ms).
     "span_slow_factor": 3.0,
     "span_slow_floor_ms": 100.0,
+    # When a span anomaly counts: "end" = start + duration, i.e. when the slow/failed call became
+    # observable (DECISIONS C1). Spans join the baseline only if they ended before the cutoff.
+    # "start" reproduces the c-v1 behaviour (stamped at span start).
+    "span_onset_time": "end",
     # A service is "silent" if its last record is more than factor * sampling interval before window end.
     "silence_factor": 2.0,
     "default_interval_s": 15.0,
