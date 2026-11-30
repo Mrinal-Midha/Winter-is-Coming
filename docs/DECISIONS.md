@@ -424,3 +424,5 @@ E17. **Freeze.** eval/manifest.json gets `results_reading_rule_sha256`. `python 
 ## 2026-11-30: author documents move out of docs/audit/ (env chat, dev-env)
 
 82. **`docs/audit/` is reserved for the reviewer's pinned files (#80).** The scenario author's response to the dev comparison and the S04 erratum (Option D) moved from `docs/audit/` to `docs/author/` (`dev_author_response.md`, `dev_s04_erratum.md`), unchanged. `docs/LABELING_CONVENTIONS.md` (Option A, labeling document only) stays in `docs/`. None of these files is hashed dataset content, and no scenario or benchmark file changed.
+
+83. **Correction to #82 (numbering only).** The docs-move entry above was committed as #82 on dev-env, but main uses #82 for its exposure record. Read the dev-env entry as #83; its content is unchanged.
