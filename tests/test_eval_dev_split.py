@@ -178,7 +178,7 @@ UNCHANGED = {
     "eval/scoring/evidence.py": "853dfcb6bcaa4175288e9c5b8fe8ab24431d9e2d2f3e92dbcc7325fbc5c48f94",
     "eval/scoring/scorer.py": "7f415960765bf27d2c3c198e845a8e6070ec4acd3a42019e69d4efe4d7fae9e3",
     "eval/scoring/truth.py": "44aab09bc3d3b7d31ee8d8f856e96437c85d6a85ffd9f26e1512a7c44c868fb5",
-    "eval/freeze.py": "3399053762c9e10419e117fa50ca43e400375e1789ecd35eb5c9d62f49adbd4f",
+    "eval/freeze.py": "974a6171b6b84d5516803d050d9cfda3942c11ccac9383ca0cd18a070095d892",   # E37: + test_contract.py
     "eval/baselines/__init__.py": "b80ae2fa204f05274febb221c91375f11442b1125a68d7538dba18798f03e7b8",
     "eval/baselines/bplus.py": "784512418ba687b0d8cfd1c6680ad5487cf2745c6c2b89f38f1cac681749ecaa",
     "eval/baselines/llm.py": "82d51fcfad1aee70397f449bcc9df71c1dd62fcac62dd2e2ffd06b91ca96bc58",
