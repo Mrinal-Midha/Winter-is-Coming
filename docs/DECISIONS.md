@@ -750,3 +750,23 @@ E34. **Rule 2's recognition examples are removed from the A/B system text** (pro
     - **Packs concerned:** `audit_dev.zip` (all of its cases) and `audit_test.zip` (part of its cases, because the printed list was cut off).
     - **Contained:** it appeared only in this chat's tool output, shown to the project lead. It was not written to any file or commit and was not repeated. The follow-up checks printed only counts and file-type summaries.
     - **No model outputs:** this integrator chat reads no model outputs. Stored results were merged as files and never displayed.
+
+## 2026-12-02: section 9 adjudication, S19 and S15 (project lead, recorded by the integrator on main)
+
+89. **Section 9 adjudication by the project lead (Mrinal) on 2026-12-02: S19 and S15 are excluded from the exact-mechanism headline.** The decision was made before any A, B, B+ or C held-out output was read.
+    - **Inputs:**
+      - the independent reviewer's sealed-truth comparison and section 9 audit report (hash recorded in #87);
+      - the scenario author's written rebuttal and concession, `author_rebuttal_S19_S15.md`, SHA-256 `4fa027efde5660bdc730ff886b0f7c99df3b1cb24a1a1c29b55be676073c46c5`. It is kept outside the repository at `C:\codered\review-pack\test_audit\`, was verified there by hash without its content being read, and is not copied or described;
+      - the reviewer's written reply of 2026-12-02, after reading the rebuttal and verifying its hash. He agrees and has no objections. The dissent is resolved for the exclusion decision, and his identifiability concern remains documented as the reason for exclusion. He states that he read no A, B, B+ or C held-out output.
+    - **Finding:** for S19 and S15 the author and the reviewer agree that the fourth validity defect listed in RESULTS_READING_RULE section 9.3 applies:
+      > a diagnosable label for which no available evidence uniquely distinguishes the declared mechanism;
+
+      Component localization is uncontested.
+    - **Decision:**
+      - S19 and S15 are excluded from the exact-mechanism headline, so the audited primary n is 6. They remain in component-level scoring.
+      - Their original ground-truth labels are unchanged: they are not relabelled, regenerated or replaced. The mechanism definitions v1.1 are unchanged.
+      - The exclusion applies identically to A, B, B+ and C.
+      - The author also proposed treating them as ambiguous. The lead chose exclusion as the smaller step.
+    - **Reporting requirement (agreed with the reviewer):** the original n = 8 and audited n = 6 results are reported side by side with comparable prominence. The final report discloses the original disagreement, the author's concession and this adjudication.
+    - **Predeclared sensitivity analyses stay:** strict classes, closed-world classes, and the section 10 rows (exposed scenarios, interrupted pairs).
+    - **Recorded in `eval/exclusions.json`:** both ids, with category `label_not_observable` (the schema's code for the fourth 9.3 defect, `eval/exclusions.py`) and reason "defect 4" only.
