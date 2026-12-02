@@ -830,7 +830,15 @@ def build_report(final: bool = False, reserve: bool = False, results_dir: Path =
     out_dir = Path(out_dir or results_dir)
     results = load_results(Path(results_dir) / bucket)
     check_results(results, final)
-    scen = load_scenarios()
+    if final:
+        scen = load_scenarios()                 # --final: every scenario, as before
+    else:                                       # dev: only eval/dev_scenarios.json (DECISIONS E36)
+        from .dev_split import load_dev_scenarios
+        scen = load_dev_scenarios()
+        stray = sorted({r.get("scenario_id") for r in results} - set(scen))
+        if stray:
+            raise RefusedResults(f"refusing to build the dev report: results for scenarios outside "
+                                 f"eval/dev_scenarios.json: {stray}")
     if final and reserve:       # old test scenarios are development data after a reserve final
         for r in results:
             if not r.get("reserve"):
@@ -853,7 +861,11 @@ def build_report(final: bool = False, reserve: bool = False, results_dir: Path =
             "supports_n": n_sample}
     ve = verifier_effect(results, rows, lambda r: eid_index(REPO / r["run_path"]))
     from .exclusions import load as load_exclusions
-    exclusions = load_exclusions(set(scen))
+    if final:
+        exclusions = load_exclusions(set(scen))
+    else:                                       # ids checked against file names only; no held-out file opened
+        from .dev_split import scenario_ids_by_name
+        exclusions = load_exclusions(scenario_ids_by_name())
     text = render_summary(agg, rows, meta, ve, exclusions)
     if final:
         from .freeze import read_final_log

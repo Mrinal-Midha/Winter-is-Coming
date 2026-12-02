@@ -61,7 +61,9 @@ def build_manifest(cfg: EvalConfig, reserve: bool = False, repo: Path = REPO) ->
         "results_reading_rule_sha256": (sha256_file(repo / RESULTS_READING_RULE)
                                         if (repo / RESULTS_READING_RULE).is_file() else None),
         "exclusions_sha256": (sha256_file(repo / EXCLUSIONS) if (repo / EXCLUSIONS).is_file() else None),
-        "scorer_code": _hash_glob(repo, "eval/scoring/*.py"),
+        # The scorer's output validator (validate_diagnosis) lives in tests/test_contract.py, so it is hashed
+        # with the scorer code (DECISIONS E37).
+        "scorer_code": {**_hash_glob(repo, "eval/scoring/*.py"), **_hash_glob(repo, "tests/test_contract.py")},
         "harness_code": {**_hash_glob(repo, "eval/*.py"), **_hash_glob(repo, "eval/baselines/*.py")},
         "pipeline_code": _hash_glob(repo, "pipeline/*.py"),
         "model": s.model,

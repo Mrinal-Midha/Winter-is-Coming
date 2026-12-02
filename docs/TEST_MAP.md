@@ -10,7 +10,7 @@ results; they **skip until the benchmark exists** (status on 2026-11-27: no scen
 
 File prefixes: `contract` = tests/test_contract.py, `rules` = tests/test_scoring_rules.py,
 `pipeline` = tests/test_pipeline.py, `harness` = tests/test_eval_harness.py,
-`scorer` = tests/test_eval_scorer.py, `veffect` = tests/test_eval_verifier_effect.py, `paired` = tests/test_eval_paired.py, `nontrunc` = tests/test_eval_no_truncation.py, `bplus` = tests/test_eval_bplus.py, `sec9` = tests/test_eval_section9.py, `c0keys` = tests/test_eval_c0_ignored_keys.py, `resume` = tests/test_eval_resume.py, `defs` = tests/test_shared_definitions.py,
+`scorer` = tests/test_eval_scorer.py, `veffect` = tests/test_eval_verifier_effect.py, `paired` = tests/test_eval_paired.py, `nontrunc` = tests/test_eval_no_truncation.py, `bplus` = tests/test_eval_bplus.py, `sec9` = tests/test_eval_section9.py, `c0keys` = tests/test_eval_c0_ignored_keys.py, `resume` = tests/test_eval_resume.py, `defs` = tests/test_shared_definitions.py, `devsplit` = tests/test_eval_dev_split.py,
 `acc1`-`acc4` = tests/acceptance/test_check1_localization.py ... test_check4_fair_reproducible.py.
 
 ## 1. Wrong origin service
@@ -207,3 +207,12 @@ tests check that derivation and the paired analysis built on it.
 | C embeds the block: **expected to fail** (strict xfail) until the pipeline chat changes C's prompt | defs `test_c_sends_the_block_byte_for_byte` |
 | MECHANISMS.md header claims every method only when true; status taken from the texts methods send; never overwrites | defs `test_mechanisms_md_header_claims_every_method_only_when_true`, `test_mechanisms_md_status_reflects_the_texts_methods_send`, `test_mechanisms_md_writer_never_overwrites` |
 | E34: rule 2's removed recognition examples never return (system, repair text, requests as sent); no mechanism name or recognition word outside the block; ab-v3 / bplus-repair-v3 hashes pinned | defs `test_removed_hints_do_not_return_in_any_a_b_or_b_plus_prompt`, `test_no_mechanism_recognition_words_outside_the_shared_block`, `test_sent_a_b_and_b_plus_requests_carry_no_removed_hint`, `test_prompt_versions_and_hashes_are_the_e34_ones` |
+
+## 17. Dev mode opens only the dev scenarios (DECISIONS E36)
+
+| Covers | Test |
+|---|---|
+| the dev list is S01-S10; a listed non-dev file is refused | devsplit `test_dev_scenarios_file_lists_exactly_s01_to_s10`, `test_dev_list_refuses_a_listed_file_that_is_not_a_dev_scenario` |
+| dev selection, dev report and an offline dev run open only S01-S10 and no held-out run (file-open spy); same runs as before | devsplit `test_dev_run_selection_opens_only_the_listed_dev_scenarios`, `test_dev_run_selection_is_the_same_runs_as_before`, `test_dev_report_opens_only_the_listed_dev_scenarios_even_with_held_out_exclusions`, `test_offline_dev_run_end_to_end_opens_only_dev_scenarios`, `test_dev_report_refuses_results_outside_the_dev_list` |
+| importing the contract validator reads no scenario file | devsplit `test_importing_the_contract_validator_reads_no_scenario_file` |
+| --final still loads every scenario; scorer, prompts, shared block and manifest logic unchanged | devsplit `test_final_selection_still_loads_every_held_out_scenario`, `test_final_report_still_loads_every_scenario`, `test_scoring_prompts_shared_block_and_manifest_logic_are_unchanged` |

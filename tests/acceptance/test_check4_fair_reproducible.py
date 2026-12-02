@@ -155,7 +155,7 @@ def frozen_repo(tmp_path):
     for rel in ("docs/SCORING_SPEC.md", "docs/topology.json"):
         (r / rel).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(REPO / rel, r / rel)
-    for pat in ("eval/*.py", "eval/scoring/*.py", "eval/baselines/*.py", "pipeline/*.py"):
+    for pat in ("eval/*.py", "eval/scoring/*.py", "eval/baselines/*.py", "pipeline/*.py", "tests/test_contract.py"):
         for f in REPO.glob(pat):
             (r / f.relative_to(REPO)).parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(f, r / f.relative_to(REPO))
@@ -204,6 +204,7 @@ def test_manifest_holds_every_hash_and_final_accepts_an_unchanged_tree(frozen_re
     (lambda r: (r / "eval" / "exclusions.json").write_text('[{"scenario_id": "S01"}]', encoding="utf-8"),
      "exclusions_sha256"),
     (lambda r: (r / "eval" / "scoring" / "scorer.py").open("a").write("#"), "scorer_code"),
+    (lambda r: (r / "tests" / "test_contract.py").open("a").write("#"), "scorer_code: tests/test_contract.py changed"),
     (lambda r: shutil.copytree(r / "benchmark" / "S01-7", r / "benchmark" / "S02-7"), "is new"),
 ])
 def test_final_refuses_when_any_frozen_file_differs(frozen_repo, change, needle):
@@ -282,3 +283,13 @@ def test_fairness_check_fails_if_c_changes_a_shared_field_while_adding_the_audit
     c = _c_schema_with_audit()
     c["properties"]["confidence"] = {"type": "number", "minimum": 0}            # shared field altered
     assert any("not byte-identical" in e for e in schema_fairness_errors(_b_schema(), c, _b_schema()))
+
+
+def test_freeze_records_the_contract_validator_hash(frozen_repo):
+    """DECISIONS E37: the scorer's validator (tests/test_contract.py) is hashed with the scorer code."""
+    import hashlib
+    r, c = frozen_repo
+    m = json.loads((r / "eval" / "manifest.json").read_text(encoding="utf-8"))
+    want = hashlib.sha256((r / "tests" / "test_contract.py").read_bytes()).hexdigest()
+    assert m["scorer_code"]["tests/test_contract.py"] == want
+    assert any(k.startswith("eval/scoring/") for k in m["scorer_code"])
