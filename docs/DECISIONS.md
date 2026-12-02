@@ -770,3 +770,10 @@ E34. **Rule 2's recognition examples are removed from the A/B system text** (pro
     - **Reporting requirement (agreed with the reviewer):** the original n = 8 and audited n = 6 results are reported side by side with comparable prominence. The final report discloses the original disagreement, the author's concession and this adjudication.
     - **Predeclared sensitivity analyses stay:** strict classes, closed-world classes, and the section 10 rows (exposed scenarios, interrupted pairs).
     - **Recorded in `eval/exclusions.json`:** both ids, with category `label_not_observable` (the schema's code for the fourth 9.3 defect, `eval/exclusions.py`) and reason "defect 4" only.
+
+## 2026-11-30: the section-9 manifest test no longer hard-codes the rule doc's hash (eval chat)
+
+E35. **`tests/test_eval_section9.py::test_manifest_records_the_whole_rule_doc_and_the_exclusion_list` compares the manifest against the CURRENT SHA-256 of `docs/RESULTS_READING_RULE.md`, computed in the test; it no longer asserts `startswith("3709522c")`.**
+    - **Why:** 3709522c... is the doc's hash with sections 1-9 (E22, integrator entry 78). Main added section 10 (fecc407, integrator entry 85), and the doc there hashes to `4600c545a11d6b40a9a4098296d16b99731ff14ceb6cbf9f612bd53735da4bf3`. With the hard-coded prefix, the test would fail after merging main, although the manifest records the right hash.
+    - **What the test still checks:** the manifest that `build_manifest` would write records exactly the hash of the doc as it is now (the whole doc, every dated section); section 9's heading is inside that hash; the exclusion list's hash is recorded. The test was already computing the hash; only the hard-coded line was removed.
+    - **Unchanged:** the contract test that pins sections 1-8 (integrator entry 78) stays as it is: those sections must never change. The rule doc, `eval/manifest.json` (not created) and the freeze code were not touched. No freeze, no model call. On dev-eval the doc still hashes to 3709522c...; the 4600c545... value applies once main is merged.
