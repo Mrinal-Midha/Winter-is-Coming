@@ -836,3 +836,15 @@ E39. **The fixture `_reserve_doc` in `tests/test_contract.py` copied a reserve s
 ## 2026-12-03: numbering of the dev-env docs-move entry (integrator, on main)
 
 90. **Correction (numbering only):** the docs-move entry stays #82; ignore the earlier suggestion to read it as #83.
+
+## 2026-12-03: known failing acceptance test and freeze policy (project lead, recorded by the integrator on main)
+
+91. **Lead decision by the project lead (Mrinal), 2026-12-03: the freeze proceeds with exactly one known failing test.**
+    - **The one known failure:** the offline suite has exactly one failing test, `tests/acceptance/test_check3_uncertainty.py::test_c_passes_at_least_one_ambiguous_scenario`. It is an acceptance check that C abstains correctly on at least one ambiguous dev case.
+    - **The criterion is unmet:** the fresh dev results under the shared mechanism definitions v1.1 (E38) show that C did not. The criterion is reported as unmet in the final report.
+    - **The test is not touched:** it is not changed, deleted, skipped or marked (no xfail).
+    - **Freeze policy:**
+      - The freeze and `--final` do not run tests. The freeze proceeds with this single known failure.
+      - Any other failing test blocks the freeze.
+    - **Known limitation, disclosed before the freeze and not to be corrected after it:** C's uncertainty-margin gate compares two hypotheses only when at least two survive.
+    - **Documents now on main, to be listed in the final report:** `docs/LABELING_CONVENTIONS.md`, `docs/author/dev_author_response.md` and `docs/author/dev_s04_erratum.md` (integrated with dev-env, #82 and #90).
