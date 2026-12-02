@@ -32,41 +32,56 @@
     "supporting_eids": [
      "L:orders:38",
      "L:orders:39",
-     "L:orders:40",
+     "L:orders:43",
+     "L:gateway:42"
+    ],
+    "contradicting_eids": [],
+    "rationale": "Orders service repeatedly logs timeouts and retry warnings when calling inventory endpoints (/reserve and /stock), causing downstream calls from gateway to orders to exceed their timeouts and return 504 errors."
+   },
+   {
+    "component": "inventory",
+    "mechanism": "resource_exhaustion",
+    "likelihood": 0.05,
+    "supporting_eids": [
+     "L:orders:38",
      "L:orders:43"
     ],
     "contradicting_eids": [],
-    "rationale": "Inventory service is experiencing high latency, causing upstream orders service calls to timeout repeatedly and cascade errors/timeouts up to the gateway."
+    "rationale": "Inventory could be experiencing resource starvation leading to slow request processing, though explicit latency injection fits the uniform timeout pattern equally well."
    }
   ],
   "evidence": [
    {
     "eid": "L:orders:38",
-    "claim": "Orders service times out calling inventory after 1495ms"
+    "claim": "Orders logs retry on calling inventory due to timeout."
    },
    {
-    "eid": "L:gateway:41",
-    "claim": "Gateway fails with timeout calling orders after 3003ms"
+    "eid": "L:orders:43",
+    "claim": "Orders logs a failed call to inventory due to timeout on /reserve."
+   },
+   {
+    "eid": "L:gateway:42",
+    "claim": "Gateway returns 504 due to timeout calling orders."
    }
   ],
   "uncertainties": [
-   "Whether the inventory latency is due to internal resource constraints or external dependency slowdown"
+   "Whether the latency in inventory is caused by an internal database lock or an artificial delay injection."
   ],
   "additional_evidence_needed": [
-   "inventory service internal CPU and memory metrics",
-   "inventory service database query logs"
+   "Inventory service resource metrics (CPU, memory, active connections)",
+   "Inventory service span traces"
   ],
   "proposed_action": {
-   "description": "Check inventory service health and recent logs for latency anomalies",
-   "dry_run_command": "curl -s http://inventory:8080/health",
+   "description": "Inspect inventory service health, active connections, and recent deployment configuration changes.",
+   "dry_run_command": "kubectl describe deployment inventory",
    "requires_approval": true
   },
   "usage": {
    "model": "gemini-3.5-flash-lite",
    "calls": 1,
-   "input_tokens": 28113,
-   "output_tokens": 416,
-   "latency_s": 2.047
+   "input_tokens": 28323,
+   "output_tokens": 571,
+   "latency_s": 2.406
   },
   "human_review": {
    "state": "pending"
@@ -75,13 +90,13 @@
  "usage": {
   "model": "gemini-3.5-flash-lite",
   "calls": 1,
-  "input_tokens": 28113,
-  "output_tokens": 416,
-  "latency_s": 2.047,
+  "input_tokens": 28323,
+  "output_tokens": 571,
+  "latency_s": 2.406,
   "http_retries": 0,
   "http_429": 0,
   "cache_hits": 0,
-  "spacing_wait_s": 1.438,
+  "spacing_wait_s": 1.61,
   "cost_usd": 0.0
  },
  "truncation": {
@@ -90,11 +105,11 @@
   "records_dropped": 0,
   "truncated": false,
   "token_cap": 120000,
-  "prompt_tokens_est": 16133,
+  "prompt_tokens_est": 16457,
   "records_offered_all_files": 838
  },
  "raw_responses": [
-  "{\n  \"abstain\": false,\n  \"abstain_reason\": null,\n  \"root_cause_component\": \"inventory\",\n  \"mechanism\": \"latency_injection\",\n  \"affected_components\": [\n    \"gateway\",\n    \"orders\"\n  ],\n  \"confidence\": 0.95,\n  \"hypotheses\": [\n    {\n      \"component\": \"inventory\",\n      \"mechanism\": \"latency_injection\",\n      \"likelihood\": 0.95,\n      \"supporting_eids\": [\n        \"L:orders:38\",\n        \"L:orders:39\",\n        \"L:orders:40\",\n        \"L:orders:43\"\n      ],\n      \"contradicting_eids\": [],\n      \"rationale\": \"Inventory service is experiencing high latency, causing upstream orders service calls to timeout repeatedly and cascade errors/timeouts up to the gateway.\"\n    }\n  ],\n  \"evidence\": [\n    {\n      \"eid\": \"L:orders:38\",\n      \"claim\": \"Orders service times out calling inventory after 1495ms\"\n    },\n    {\n      \"eid\": \"L:gateway:41\",\n      \"claim\": \"Gateway fails with timeout calling orders after 3003ms\"\n    }\n  ],\n  \"uncertainties\": [\n    \"Whether the inventory latency is due to internal resource constraints or external dependency slowdown\"\n  ],\n  \"additional_evidence_needed\": [\n    \"inventory service internal CPU and memory metrics\",\n    \"inventory service database query logs\"\n  ],\n  \"proposed_action\": {\n    \"description\": \"Check inventory service health and recent logs for latency anomalies\",\n    \"dry_run_command\": \"curl -s http://inventory:8080/health\"\n  }\n}"
+  "{\n  \"abstain\": false,\n  \"abstain_reason\": null,\n  \"root_cause_component\": \"inventory\",\n  \"mechanism\": \"latency_injection\",\n  \"affected_components\": [\n    \"gateway\",\n    \"orders\"\n  ],\n  \"confidence\": 0.95,\n  \"hypotheses\": [\n    {\n      \"component\": \"inventory\",\n      \"mechanism\": \"latency_injection\",\n      \"likelihood\": 0.95,\n      \"supporting_eids\": [\n        \"L:orders:38\",\n        \"L:orders:39\",\n        \"L:orders:43\",\n        \"L:gateway:42\"\n      ],\n      \"contradicting_eids\": [],\n      \"rationale\": \"Orders service repeatedly logs timeouts and retry warnings when calling inventory endpoints (/reserve and /stock), causing downstream calls from gateway to orders to exceed their timeouts and return 504 errors.\"\n    },\n    {\n      \"component\": \"inventory\",\n      \"mechanism\": \"resource_exhaustion\",\n      \"likelihood\": 0.05,\n      \"supporting_eids\": [\n        \"L:orders:38\",\n        \"L:orders:43\"\n      ],\n      \"contradicting_eids\": [],\n      \"rationale\": \"Inventory could be experiencing resource starvation leading to slow request processing, though explicit latency injection fits the uniform timeout pattern equally well.\"\n    }\n  ],\n  \"evidence\": [\n    {\n      \"eid\": \"L:orders:38\",\n      \"claim\": \"Orders logs retry on calling inventory due to timeout.\"\n    },\n    {\n      \"eid\": \"L:orders:43\",\n      \"claim\": \"Orders logs a failed call to inventory due to timeout on /reserve.\"\n    },\n    {\n      \"eid\": \"L:gateway:42\",\n      \"claim\": \"Gateway returns 504 due to timeout calling orders.\"\n    }\n  ],\n  \"uncertainties\": [\n    \"Whether the latency in inventory is caused by an internal database lock or an artificial delay injection.\"\n  ],\n  \"additional_evidence_needed\": [\n    \"Inventory service resource metrics (CPU, memory, active connections)\",\n    \"Inventory service span traces\"\n  ],\n  \"proposed_action\": {\n    \"description\": \"Inspect inventory service health, active connections, and recent deployment configuration changes.\",\n    \"dry_run_command\": \"kubectl describe deployment inventory\"\n  }\n}"
  ],
  "config": {
   "client": "gemini",
@@ -123,6 +138,7 @@
    },
    "span_slow_factor": 3.0,
    "span_slow_floor_ms": 100.0,
+   "span_onset_time": "end",
    "silence_factor": 2.0,
    "default_interval_s": 15.0,
    "onset_tolerance_s": null,
@@ -136,13 +152,18 @@
    "max_traces": 3,
    "bundle_token_cap": 6000
   },
-  "params_sha256": "8ecbc189ad5ff6dfb0cd8fe250cbcb52a28697bb9667b4d134770154e2562b03",
+  "params_sha256": "3f895f125cc8409fda7dcfdd8d0104ab731df59e984706d7f19a7a187c28c661",
   "token_cap_A_B": 120000,
+  "token_spacing": {
+   "input_tokens_per_window": 150000,
+   "window_s": 65.0,
+   "est_chars_per_token": 2.0
+  },
   "call_cap_C": 4,
   "topology_sha256": "8c14aedf3c4672152e451b5cf72872edff04b68906d1be70fd52fdd6c177c4ac"
  },
- "commit": "ca11de79b527e485b8d75aeb183014e3d6abe3e6",
+ "commit": "c5479d769dc62f8e2a693fc5f73cad7734aee751",
  "dirty": false,
- "timestamp": "2026-11-26T20:56:15Z",
- "wall_s": 3.578
+ "timestamp": "2026-12-02T17:54:56Z",
+ "wall_s": 4.14
 }

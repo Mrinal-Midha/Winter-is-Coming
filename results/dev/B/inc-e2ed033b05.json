@@ -14,7 +14,11 @@
  "status": "invalid_output",
  "failure": {
   "kind": "schema",
-  "message": "diagnosis: hypotheses[0]: malformed eids in supporting_eids: ['L:69']; diagnosis: evidence[0] malformed eid 'L:69'"
+  "message": "diagnosis: hypotheses[0]: malformed eids in supporting_eids: ['L:69']; diagnosis: evidence[0] malformed eid 'L:69'",
+  "errors": [
+   "diagnosis: hypotheses[0]: malformed eids in supporting_eids: ['L:69']",
+   "diagnosis: evidence[0] malformed eid 'L:69'"
+  ]
  },
  "diagnosis": {
   "run_id": "inc-e2ed033b05",
@@ -34,11 +38,11 @@
     "likelihood": 0.95,
     "supporting_eids": [
      "L:69",
-     "M:inventory:pool_in_use:235",
+     "M:inventory:pool_in_use:236",
      "S:67f5a027dac4"
     ],
     "contradicting_eids": [],
-    "rationale": "The inventory service ran out of database connections (pool_size=10, in_use=10) leading to connection timeouts when trying to reserve stock or get stock, which cascaded to orders and gateway."
+    "rationale": "Inventory service experienced database connection pool exhaustion (all 10/10 connections in use), causing timeouts on reserve operations which propagated upstream to orders and gateway."
    }
   ],
   "evidence": [
@@ -47,31 +51,31 @@
     "claim": "Inventory service logged timed out waiting for a db connection after 1000ms with pool_size 10 and in_use 10."
    },
    {
-    "eid": "M:inventory:pool_in_use:235",
-    "claim": "Inventory pool_in_use reached max capacity of 10."
+    "eid": "M:inventory:pool_in_use:236",
+    "claim": "Inventory db pool_in_use reached 10 out of 10."
    },
    {
     "eid": "S:67f5a027dac4",
-    "claim": "Inventory reserve spans started timing out after 1000ms."
+    "claim": "Inventory reserve operation timed out after 1011.7ms."
    }
   ],
   "uncertainties": [
-   "Exact root cause of why the database connection pool in inventory became saturated (e.g., slow queries or traffic spike)."
+   "Whether the connection pool size limit of 10 was set too low for normal peak load or if a leak occurred."
   ],
   "additional_evidence_needed": [
-   "Database slow query logs during the incident window."
+   "Database active connections breakdown by service during the incident window."
   ],
   "proposed_action": {
-   "description": "Inspect inventory service database connection pool configuration and active queries.",
+   "description": "Increase inventory database connection pool size or inspect slow database queries originating from inventory service.",
    "dry_run_command": "kubectl describe deployment inventory",
    "requires_approval": true
   },
   "usage": {
    "model": "gemini-3.5-flash-lite",
    "calls": 1,
-   "input_tokens": 107447,
+   "input_tokens": 107657,
    "output_tokens": 498,
-   "latency_s": 2.953
+   "latency_s": 4.594
   },
   "human_review": {
    "state": "pending"
@@ -80,13 +84,13 @@
  "usage": {
   "model": "gemini-3.5-flash-lite",
   "calls": 1,
-  "input_tokens": 107447,
+  "input_tokens": 107657,
   "output_tokens": 498,
-  "latency_s": 2.953,
+  "latency_s": 4.594,
   "http_retries": 0,
   "http_429": 0,
   "cache_hits": 0,
-  "spacing_wait_s": 1.969,
+  "spacing_wait_s": 62.375,
   "cost_usd": 0.0
  },
  "truncation": {
@@ -95,10 +99,10 @@
   "records_dropped": 0,
   "truncated": false,
   "token_cap": 120000,
-  "prompt_tokens_est": 53276
+  "prompt_tokens_est": 53600
  },
  "raw_responses": [
-  "{\n  \"abstain\": false,\n  \"abstain_reason\": null,\n  \"root_cause_component\": \"inventory\",\n  \"mechanism\": \"resource_exhaustion\",\n  \"affected_components\": [\n    \"orders\",\n    \"gateway\"\n  ],\n  \"confidence\": 0.95,\n  \"hypotheses\": [\n    {\n      \"component\": \"inventory\",\n      \"mechanism\": \"resource_exhaustion\",\n      \"likelihood\": 0.95,\n      \"supporting_eids\": [\n        \"L:69\",\n        \"M:inventory:pool_in_use:235\",\n        \"S:67f5a027dac4\"\n      ],\n      \"contradicting_eids\": [],\n      \"rationale\": \"The inventory service ran out of database connections (pool_size=10, in_use=10) leading to connection timeouts when trying to reserve stock or get stock, which cascaded to orders and gateway.\"\n    }\n  ],\n  \"evidence\": [\n    {\n      \"eid\": \"L:69\",\n      \"claim\": \"Inventory service logged timed out waiting for a db connection after 1000ms with pool_size 10 and in_use 10.\"\n    },\n    {\n      \"eid\": \"M:inventory:pool_in_use:235\",\n      \"claim\": \"Inventory pool_in_use reached max capacity of 10.\"\n    },\n    {\n      \"eid\": \"S:67f5a027dac4\",\n      \"claim\": \"Inventory reserve spans started timing out after 1000ms.\"\n    }\n  ],\n  \"uncertainties\": [\n    \"Exact root cause of why the database connection pool in inventory became saturated (e.g., slow queries or traffic spike).\"\n  ],\n  \"additional_evidence_needed\": [\n    \"Database slow query logs during the incident window.\"\n  ],\n  \"proposed_action\": {\n    \"description\": \"Inspect inventory service database connection pool configuration and active queries.\",\n    \"dry_run_command\": \"kubectl describe deployment inventory\"\n  }\n}"
+  "{\n  \"abstain\": false,\n  \"abstain_reason\": null,\n  \"root_cause_component\": \"inventory\",\n  \"mechanism\": \"resource_exhaustion\",\n  \"affected_components\": [\n    \"orders\",\n    \"gateway\"\n  ],\n  \"confidence\": 0.95,\n  \"hypotheses\": [\n    {\n      \"component\": \"inventory\",\n      \"mechanism\": \"resource_exhaustion\",\n      \"likelihood\": 0.95,\n      \"supporting_eids\": [\n        \"L:69\",\n        \"M:inventory:pool_in_use:236\",\n        \"S:67f5a027dac4\"\n      ],\n      \"contradicting_eids\": [],\n      \"rationale\": \"Inventory service experienced database connection pool exhaustion (all 10/10 connections in use), causing timeouts on reserve operations which propagated upstream to orders and gateway.\"\n    }\n  ],\n  \"evidence\": [\n    {\n      \"eid\": \"L:69\",\n      \"claim\": \"Inventory service logged timed out waiting for a db connection after 1000ms with pool_size 10 and in_use 10.\"\n    },\n    {\n      \"eid\": \"M:inventory:pool_in_use:236\",\n      \"claim\": \"Inventory db pool_in_use reached 10 out of 10.\"\n    },\n    {\n      \"eid\": \"S:67f5a027dac4\",\n      \"claim\": \"Inventory reserve operation timed out after 1011.7ms.\"\n    }\n  ],\n  \"uncertainties\": [\n    \"Whether the connection pool size limit of 10 was set too low for normal peak load or if a leak occurred.\"\n  ],\n  \"additional_evidence_needed\": [\n    \"Database active connections breakdown by service during the incident window.\"\n  ],\n  \"proposed_action\": {\n    \"description\": \"Increase inventory database connection pool size or inspect slow database queries originating from inventory service.\",\n    \"dry_run_command\": \"kubectl describe deployment inventory\"\n  }\n}"
  ],
  "config": {
   "client": "gemini",
@@ -127,6 +131,7 @@
    },
    "span_slow_factor": 3.0,
    "span_slow_floor_ms": 100.0,
+   "span_onset_time": "end",
    "silence_factor": 2.0,
    "default_interval_s": 15.0,
    "onset_tolerance_s": null,
@@ -140,13 +145,18 @@
    "max_traces": 3,
    "bundle_token_cap": 6000
   },
-  "params_sha256": "8ecbc189ad5ff6dfb0cd8fe250cbcb52a28697bb9667b4d134770154e2562b03",
+  "params_sha256": "3f895f125cc8409fda7dcfdd8d0104ab731df59e984706d7f19a7a187c28c661",
   "token_cap_A_B": 120000,
+  "token_spacing": {
+   "input_tokens_per_window": 150000,
+   "window_s": 65.0,
+   "est_chars_per_token": 2.0
+  },
   "call_cap_C": 4,
   "topology_sha256": "8c14aedf3c4672152e451b5cf72872edff04b68906d1be70fd52fdd6c177c4ac"
  },
- "commit": "ca11de79b527e485b8d75aeb183014e3d6abe3e6",
+ "commit": "c5479d769dc62f8e2a693fc5f73cad7734aee751",
  "dirty": false,
- "timestamp": "2026-11-26T20:53:20Z",
- "wall_s": 5.062
+ "timestamp": "2026-12-02T17:45:00Z",
+ "wall_s": 67.094
 }

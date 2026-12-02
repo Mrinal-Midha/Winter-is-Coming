@@ -16,7 +16,7 @@
  "diagnosis": {
   "run_id": "inc-eac16ce2cf",
   "abstain": true,
-  "abstain_reason": "Telemetry for the inventory service is completely missing, and orders is reporting timeouts calling inventory. Without telemetry from inventory, we cannot observe or rule out the origin of the fault.",
+  "abstain_reason": "Telemetry for the inventory service is completely missing, and orphan database spans with missing parents point to inventory. Because inventory is a downstream dependency of orders that is not reporting any telemetry, it is impossible to determine whether inventory experienced a process crash, latency/error injection, or resource exhaustion, or if orders failed to communicate due to network issues.",
   "root_cause_component": null,
   "mechanism": null,
   "affected_components": [
@@ -28,58 +28,58 @@
    {
     "component": "inventory",
     "mechanism": "process_crash",
-    "likelihood": 0.5,
+    "likelihood": 0.4,
     "supporting_eids": [
      "L:orders:38",
      "L:orders:43"
     ],
     "contradicting_eids": [],
-    "rationale": "Inventory has no telemetry, and orders logs timeouts calling inventory, suggesting inventory may have crashed or become unreachable."
+    "rationale": "Orders times out calling inventory consistently, and inventory has no telemetry reporting at all, which matches a potential process termination or complete outage."
    },
    {
     "component": "inventory",
     "mechanism": "latency_injection",
-    "likelihood": 0.5,
+    "likelihood": 0.4,
     "supporting_eids": [
      "L:orders:38",
      "L:orders:43"
     ],
     "contradicting_eids": [],
-    "rationale": "Inventory has no telemetry, and orders logs slow timeouts calling inventory, suggesting inventory may be experiencing high latency."
+    "rationale": "Orders times out calling inventory after ~1500ms consistently, matching a latency injection or severe slow down in inventory."
    }
   ],
   "evidence": [
    {
-    "eid": "S:b4f222ebae6a",
-    "claim": "orders experienced a span timeout starting at 19:53:28.111"
-   },
-   {
     "eid": "L:orders:38",
-    "claim": "orders logged a timeout calling inventory at 19:53:29.606"
+    "claim": "orders logged timeout calling inventory after 1495ms"
    },
    {
     "eid": "L:orders:43",
-    "claim": "orders logged an error calling inventory at 19:53:31.181"
+    "claim": "orders logged call to inventory failed after 1509ms"
+   },
+   {
+    "eid": "L:gateway:41",
+    "claim": "gateway logged call to orders failed: timeout calling orders after 3003ms"
    }
   ],
   "uncertainties": [
-   "Inventory service telemetry is entirely absent.",
-   "Root cause mechanism within inventory cannot be determined without metrics or logs."
+   "Whether inventory service is completely down or suffering from internal latency/resource constraints",
+   "Lack of any direct metrics or logs from inventory"
   ],
   "additional_evidence_needed": [
-   "inventory service metrics, logs, and spans for the time range 19:53:00.000Z to 19:54:10.000Z"
+   "inventory service container status, logs, and metric telemetry for the range 2026-11-26T19:53:08.292Z to 2026-11-26T19:54:07.131Z"
   ],
   "proposed_action": {
-   "description": "Check inventory service pod/container status and recent logs to see if it is running or crashing.",
+   "description": "Inspect inventory service status and logs.",
    "dry_run_command": "kubectl get pods -l app=inventory",
    "requires_approval": true
   },
   "usage": {
    "model": "gemini-3.5-flash-lite",
    "calls": 1,
-   "input_tokens": 5779,
-   "output_tokens": 626,
-   "latency_s": 2.281
+   "input_tokens": 5916,
+   "output_tokens": 643,
+   "latency_s": 2.531
   },
   "human_review": {
    "state": "pending"
@@ -88,13 +88,13 @@
  "usage": {
   "model": "gemini-3.5-flash-lite",
   "calls": 1,
-  "input_tokens": 5779,
-  "output_tokens": 626,
-  "latency_s": 2.281,
+  "input_tokens": 5916,
+  "output_tokens": 643,
+  "latency_s": 2.531,
   "http_retries": 0,
   "http_429": 0,
   "cache_hits": 0,
-  "spacing_wait_s": 1.094,
+  "spacing_wait_s": 0.031,
   "cost_usd": 0.0
  },
  "truncation": {
@@ -105,7 +105,7 @@
   "bundle_items_dropped": 0
  },
  "raw_responses": [
-  "{\n  \"abstain\": true,\n  \"abstain_reason\": \"Telemetry for the inventory service is completely missing, and orders is reporting timeouts calling inventory. Without telemetry from inventory, we cannot observe or rule out the origin of the fault.\",\n  \"root_cause_component\": null,\n  \"mechanism\": null,\n  \"affected_components\": [\n    \"gateway\",\n    \"orders\"\n  ],\n  \"confidence\": 0.0,\n  \"hypotheses\": [\n    {\n      \"component\": \"inventory\",\n      \"mechanism\": \"process_crash\",\n      \"likelihood\": 0.5,\n      \"supporting_eids\": [\n        \"L:orders:38\",\n        \"L:orders:43\"\n      ],\n      \"contradicting_eids\": [],\n      \"rationale\": \"Inventory has no telemetry, and orders logs timeouts calling inventory, suggesting inventory may have crashed or become unreachable.\"\n    },\n    {\n      \"component\": \"inventory\",\n      \"mechanism\": \"latency_injection\",\n      \"likelihood\": 0.5,\n      \"supporting_eids\": [\n        \"L:orders:38\",\n        \"L:orders:43\"\n      ],\n      \"contradicting_eids\": [],\n      \"rationale\": \"Inventory has no telemetry, and orders logs slow timeouts calling inventory, suggesting inventory may be experiencing high latency.\"\n    }\n  ],\n  \"evidence\": [\n    {\n      \"eid\": \"S:b4f222ebae6a\",\n      \"claim\": \"orders experienced a span timeout starting at 19:53:28.111\"\n    },\n    {\n      \"eid\": \"L:orders:38\",\n      \"claim\": \"orders logged a timeout calling inventory at 19:53:29.606\"\n    },\n    {\n      \"eid\": \"L:orders:43\",\n      \"claim\": \"orders logged an error calling inventory at 19:53:31.181\"\n    }\n  ],\n  \"uncertainties\": [\n    \"Inventory service telemetry is entirely absent.\",\n    \"Root cause mechanism within inventory cannot be determined without metrics or logs.\"\n  ],\n  \"additional_evidence_needed\": [\n    \"inventory service metrics, logs, and spans for the time range 19:53:00.000Z to 19:54:10.000Z\"\n  ],\n  \"proposed_action\": {\n    \"description\": \"Check inventory service pod/container status and recent logs to see if it is running or crashing.\",\n    \"dry_run_command\": \"kubectl get pods -l app=inventory\"\n  }\n}"
+  "{\n \"abstain\": true,\n \"abstain_reason\": \"Telemetry for the inventory service is completely missing, and orphan database spans with missing parents point to inventory. Because inventory is a downstream dependency of orders that is not reporting any telemetry, it is impossible to determine whether inventory experienced a process crash, latency/error injection, or resource exhaustion, or if orders failed to communicate due to network issues.\",\n \"root_cause_component\": null,\n \"mechanism\": null,\n \"affected_components\": [\n  \"gateway\",\n  \"orders\"\n ],\n \"confidence\": 0.0,\n \"hypotheses\": [\n  {\n   \"component\": \"inventory\",\n   \"mechanism\": \"process_crash\",\n   \"likelihood\": 0.4,\n   \"supporting_eids\": [\n    \"L:orders:38\",\n    \"L:orders:43\"\n   ],\n   \"contradicting_eids\": [],\n   \"rationale\": \"Orders times out calling inventory consistently, and inventory has no telemetry reporting at all, which matches a potential process termination or complete outage.\"\n  },\n  {\n   \"component\": \"inventory\",\n   \"mechanism\": \"latency_injection\",\n   \"likelihood\": 0.4,\n   \"supporting_eids\": [\n    \"L:orders:38\",\n    \"L:orders:43\"\n   ],\n   \"contradicting_eids\": [],\n   \"rationale\": \"Orders times out calling inventory after ~1500ms consistently, matching a latency injection or severe slow down in inventory.\"\n  }\n ],\n \"evidence\": [\n  {\n   \"eid\": \"L:orders:38\",\n   \"claim\": \"orders logged timeout calling inventory after 1495ms\"\n  },\n  {\n   \"eid\": \"L:orders:43\",\n   \"claim\": \"orders logged call to inventory failed after 1509ms\"\n  },\n  {\n   \"eid\": \"L:gateway:41\",\n   \"claim\": \"gateway logged call to orders failed: timeout calling orders after 3003ms\"\n  }\n ],\n \"uncertainties\": [\n  \"Whether inventory service is completely down or suffering from internal latency/resource constraints\",\n  \"Lack of any direct metrics or logs from inventory\"\n ],\n \"additional_evidence_needed\": [\n  \"inventory service container status, logs, and metric telemetry for the range 2026-11-26T19:53:08.292Z to 2026-11-26T19:54:07.131Z\"\n ],\n \"proposed_action\": {\n  \"description\": \"Inspect inventory service status and logs.\",\n  \"dry_run_command\": \"kubectl get pods -l app=inventory\"\n }\n}"
  ],
  "config": {
   "client": "gemini",
@@ -134,6 +134,7 @@
    },
    "span_slow_factor": 3.0,
    "span_slow_floor_ms": 100.0,
+   "span_onset_time": "end",
    "silence_factor": 2.0,
    "default_interval_s": 15.0,
    "onset_tolerance_s": null,
@@ -147,14 +148,19 @@
    "max_traces": 3,
    "bundle_token_cap": 6000
   },
-  "params_sha256": "8ecbc189ad5ff6dfb0cd8fe250cbcb52a28697bb9667b4d134770154e2562b03",
+  "params_sha256": "3f895f125cc8409fda7dcfdd8d0104ab731df59e984706d7f19a7a187c28c661",
   "token_cap_A_B": 120000,
+  "token_spacing": {
+   "input_tokens_per_window": 150000,
+   "window_s": 65.0,
+   "est_chars_per_token": 2.0
+  },
   "call_cap_C": 4,
   "topology_sha256": "8c14aedf3c4672152e451b5cf72872edff04b68906d1be70fd52fdd6c177c4ac"
  },
- "commit": "ca11de79b527e485b8d75aeb183014e3d6abe3e6",
+ "commit": "c5479d769dc62f8e2a693fc5f73cad7734aee751",
  "dirty": false,
- "timestamp": "2026-11-26T20:56:25Z",
- "wall_s": 0.093,
+ "timestamp": "2026-12-02T17:55:57Z",
+ "wall_s": 0.094,
  "derived_from": "C"
 }

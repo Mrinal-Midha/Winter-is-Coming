@@ -31,37 +31,57 @@
     "mechanism": "process_crash",
     "likelihood": 0.98,
     "supporting_eids": [
-     "L:db:43"
+     "L:db:43",
+     "L:inventory:45",
+     "L:inventory:68"
     ],
     "contradicting_eids": [],
-    "rationale": "Database log L:db:43 explicitly reports a fatal error in the request worker and process exiting at 2014:02.944Z. Following this, inventory service logs and spans show repeated failures connecting to the db, which propagates up to orders and gateway as timeouts."
+    "rationale": "The database process logged a fatal error and exited at 2026-11-26T20:14:02.944Z (L:db:43). Subsequently, the inventory service failed to connect to the database (L:inventory:45, L:inventory:68), causing timeouts across dependent services (orders and gateway)."
+   },
+   {
+    "component": "db",
+    "mechanism": "resource_exhaustion",
+    "likelihood": 0.02,
+    "supporting_eids": [
+     "L:inventory:45"
+    ],
+    "contradicting_eids": [
+     "L:db:43"
+    ],
+    "rationale": "While connection timeouts mimic resource exhaustion, the explicit process exiting log in the database explicitly contradicts a mere resource pool saturation."
    }
   ],
   "evidence": [
    {
     "eid": "L:db:43",
-    "claim": "Database logs fatal error in request worker and process exiting with exit code 1."
+    "claim": "Database logs a fatal error in request worker and process exiting with exit code 1."
+   },
+   {
+    "eid": "L:inventory:45",
+    "claim": "Inventory service fails to connect to the database within the timeout limit."
    },
    {
     "eid": "L:inventory:68",
-    "claim": "Inventory fails to call db with 'could not connect to db within 1000ms' following the database crash."
+    "claim": "Inventory service reports call to db failed: could not connect to db."
    }
   ],
-  "uncertainties": [],
+  "uncertainties": [
+   "Exact cause of the event loop state corruption inside the database worker process."
+  ],
   "additional_evidence_needed": [
-   "System kernel logs or container OOM/restart logs for the database process."
+   "Database container/system error logs prior to process exit."
   ],
   "proposed_action": {
-   "description": "Inspect database container status and restart or recover the database service worker process.",
-   "dry_run_command": "docker inspect db-service",
+   "description": "Restart or recover the database service instance and inspect node system logs.",
+   "dry_run_command": "systemctl status db-service",
    "requires_approval": true
   },
   "usage": {
    "model": "gemini-3.5-flash-lite",
    "calls": 1,
-   "input_tokens": 106394,
-   "output_tokens": 412,
-   "latency_s": 3.047
+   "input_tokens": 106604,
+   "output_tokens": 606,
+   "latency_s": 3.563
   },
   "human_review": {
    "state": "pending"
@@ -70,13 +90,13 @@
  "usage": {
   "model": "gemini-3.5-flash-lite",
   "calls": 1,
-  "input_tokens": 106394,
-  "output_tokens": 412,
-  "latency_s": 3.047,
+  "input_tokens": 106604,
+  "output_tokens": 606,
+  "latency_s": 3.563,
   "http_retries": 0,
   "http_429": 0,
   "cache_hits": 0,
-  "spacing_wait_s": 1.781,
+  "spacing_wait_s": 61.906,
   "cost_usd": 0.0
  },
  "truncation": {
@@ -85,10 +105,10 @@
   "records_dropped": 0,
   "truncated": false,
   "token_cap": 120000,
-  "prompt_tokens_est": 54689
+  "prompt_tokens_est": 55013
  },
  "raw_responses": [
-  "{\n  \"abstain\": false,\n  \"abstain_reason\": null,\n  \"root_cause_component\": \"db\",\n  \"mechanism\": \"process_crash\",\n  \"affected_components\": [\n    \"inventory\",\n    \"orders\",\n    \"gateway\"\n  ],\n  \"confidence\": 0.98,\n  \"hypotheses\": [\n    {\n      \"component\": \"db\",\n      \"mechanism\": \"process_crash\",\n      \"likelihood\": 0.98,\n      \"supporting_eids\": [\n        \"L:db:43\"\n      ],\n      \"contradicting_eids\": [],\n      \"rationale\": \"Database log L:db:43 explicitly reports a fatal error in the request worker and process exiting at 2014:02.944Z. Following this, inventory service logs and spans show repeated failures connecting to the db, which propagates up to orders and gateway as timeouts.\"\n    }\n  ],\n  \"evidence\": [\n    {\n      \"eid\": \"L:db:43\",\n      \"claim\": \"Database logs fatal error in request worker and process exiting with exit code 1.\"\n    },\n    {\n      \"eid\": \"L:inventory:68\",\n      \"claim\": \"Inventory fails to call db with 'could not connect to db within 1000ms' following the database crash.\"\n    }\n  ],\n  \"uncertainties\": [],\n  \"additional_evidence_needed\": [\n    \"System kernel logs or container OOM/restart logs for the database process.\"\n  ],\n  \"proposed_action\": {\n    \"description\": \"Inspect database container status and restart or recover the database service worker process.\",\n    \"dry_run_command\": \"docker inspect db-service\"\n  }\n}"
+  "{\n  \"abstain\": false,\n  \"abstain_reason\": null,\n  \"root_cause_component\": \"db\",\n  \"mechanism\": \"process_crash\",\n  \"affected_components\": [\n    \"inventory\",\n    \"orders\",\n    \"gateway\"\n  ],\n  \"confidence\": 0.98,\n  \"hypotheses\": [\n    {\n      \"component\": \"db\",\n      \"mechanism\": \"process_crash\",\n      \"likelihood\": 0.98,\n      \"supporting_eids\": [\n        \"L:db:43\",\n        \"L:inventory:45\",\n        \"L:inventory:68\"\n      ],\n      \"contradicting_eids\": [],\n      \"rationale\": \"The database process logged a fatal error and exited at 2026-11-26T20:14:02.944Z (L:db:43). Subsequently, the inventory service failed to connect to the database (L:inventory:45, L:inventory:68), causing timeouts across dependent services (orders and gateway).\"\n    },\n    {\n      \"component\": \"db\",\n      \"mechanism\": \"resource_exhaustion\",\n      \"likelihood\": 0.02,\n      \"supporting_eids\": [\n        \"L:inventory:45\"\n      ],\n      \"contradicting_eids\": [\n        \"L:db:43\"\n      ],\n      \"rationale\": \"While connection timeouts mimic resource exhaustion, the explicit process exiting log in the database explicitly contradicts a mere resource pool saturation.\"\n    }\n  ],\n  \"evidence\": [\n    {\n      \"eid\": \"L:db:43\",\n      \"claim\": \"Database logs a fatal error in request worker and process exiting with exit code 1.\"\n    },\n    {\n      \"eid\": \"L:inventory:45\",\n      \"claim\": \"Inventory service fails to connect to the database within the timeout limit.\"\n    },\n    {\n      \"eid\": \"L:inventory:68\",\n      \"claim\": \"Inventory service reports call to db failed: could not connect to db.\"\n    }\n  ],\n  \"uncertainties\": [\n    \"Exact cause of the event loop state corruption inside the database worker process.\"\n  ],\n  \"additional_evidence_needed\": [\n    \"Database container/system error logs prior to process exit.\"\n  ],\n  \"proposed_action\": {\n    \"description\": \"Restart or recover the database service instance and inspect node system logs.\",\n    \"dry_run_command\": \"systemctl status db-service\"\n  }\n}"
  ],
  "config": {
   "client": "gemini",
@@ -117,6 +137,7 @@
    },
    "span_slow_factor": 3.0,
    "span_slow_floor_ms": 100.0,
+   "span_onset_time": "end",
    "silence_factor": 2.0,
    "default_interval_s": 15.0,
    "onset_tolerance_s": null,
@@ -130,13 +151,18 @@
    "max_traces": 3,
    "bundle_token_cap": 6000
   },
-  "params_sha256": "8ecbc189ad5ff6dfb0cd8fe250cbcb52a28697bb9667b4d134770154e2562b03",
+  "params_sha256": "3f895f125cc8409fda7dcfdd8d0104ab731df59e984706d7f19a7a187c28c661",
   "token_cap_A_B": 120000,
+  "token_spacing": {
+   "input_tokens_per_window": 150000,
+   "window_s": 65.0,
+   "est_chars_per_token": 2.0
+  },
   "call_cap_C": 4,
   "topology_sha256": "8c14aedf3c4672152e451b5cf72872edff04b68906d1be70fd52fdd6c177c4ac"
  },
- "commit": "ca11de79b527e485b8d75aeb183014e3d6abe3e6",
+ "commit": "c5479d769dc62f8e2a693fc5f73cad7734aee751",
  "dirty": false,
- "timestamp": "2026-11-26T20:53:07Z",
- "wall_s": 4.953
+ "timestamp": "2026-12-02T17:42:49Z",
+ "wall_s": 65.609
 }

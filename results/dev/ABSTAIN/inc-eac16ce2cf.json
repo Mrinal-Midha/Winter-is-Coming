@@ -87,6 +87,7 @@
    },
    "span_slow_factor": 3.0,
    "span_slow_floor_ms": 100.0,
+   "span_onset_time": "end",
    "silence_factor": 2.0,
    "default_interval_s": 15.0,
    "onset_tolerance_s": null,
@@ -100,13 +101,18 @@
    "max_traces": 3,
    "bundle_token_cap": 6000
   },
-  "params_sha256": "8ecbc189ad5ff6dfb0cd8fe250cbcb52a28697bb9667b4d134770154e2562b03",
+  "params_sha256": "3f895f125cc8409fda7dcfdd8d0104ab731df59e984706d7f19a7a187c28c661",
   "token_cap_A_B": 120000,
+  "token_spacing": {
+   "input_tokens_per_window": 150000,
+   "window_s": 65.0,
+   "est_chars_per_token": 2.0
+  },
   "call_cap_C": 4,
   "topology_sha256": "8c14aedf3c4672152e451b5cf72872edff04b68906d1be70fd52fdd6c177c4ac"
  },
- "commit": "ca11de79b527e485b8d75aeb183014e3d6abe3e6",
+ "commit": "c5479d769dc62f8e2a693fc5f73cad7734aee751",
  "dirty": false,
- "timestamp": "2026-11-26T20:56:25Z",
- "wall_s": 0.11
+ "timestamp": "2026-12-02T17:55:57Z",
+ "wall_s": 0.109
 }

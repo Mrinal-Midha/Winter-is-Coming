@@ -18,62 +18,76 @@
   "abstain": false,
   "abstain_reason": null,
   "root_cause_component": "inventory",
-  "mechanism": "resource_exhaustion",
+  "mechanism": "bad_config_value",
   "affected_components": [
-   "orders",
-   "gateway"
+   "gateway",
+   "orders"
   ],
-  "confidence": 0.95,
+  "confidence": 0.92,
   "hypotheses": [
    {
     "component": "inventory",
-    "mechanism": "resource_exhaustion",
-    "likelihood": 0.95,
+    "mechanism": "bad_config_value",
+    "likelihood": 0.92,
     "supporting_eids": [
      "M:inventory:pool_in_use:142",
      "L:inventory:69",
-     "S:67f5a027dac4",
-     "M:inventory:pool_in_use:235"
+     "M:inventory:pool_size:422"
     ],
     "contradicting_eids": [],
-    "rationale": "inventory service experienced resource exhaustion first when its connection pool in use increased (M:inventory:pool_in_use:142 at 19:44:20.000) leading to db connection timeouts (L:inventory:69) and span timeouts (S:67f5a027dac4). This failure propagated upstream to orders and gateway."
+    "rationale": "inventory experienced connection pool exhaustion (pool_in_use reached pool_size=10 while pool_size remained constant) leading to timeouts waiting for db connections, while db itself showed no anomaly. This points to a restrictive connection pool configuration (bad_config_value) in inventory."
+   },
+   {
+    "component": "inventory",
+    "mechanism": "resource_exhaustion",
+    "likelihood": 0.08,
+    "supporting_eids": [
+     "M:inventory:pool_in_use:235"
+    ],
+    "contradicting_eids": [
+     "M:inventory:mem_mb:420",
+     "M:inventory:cpu_pct:419"
+    ],
+    "rationale": "Alternative mechanism for connection pool saturation, but cpu and memory metrics remained normal while pool size was statically capped."
    }
   ],
   "evidence": [
    {
     "eid": "M:inventory:pool_in_use:142",
-    "claim": "inventory pool_in_use showed the first metric anomaly at 19:44:20.000"
+    "claim": "inventory service showed first metric anomaly in pool_in_use rising from 1 to 4 at 19:44:20.000."
    },
    {
     "eid": "L:inventory:69",
-    "claim": "inventory logged database connection timeouts starting at 19:44:34.302"
+    "claim": "inventory service logged errors regarding timed out waiting for a db connection after 1000ms."
    },
    {
-    "eid": "S:67f5a027dac4",
-    "claim": "inventory reserve spans timed out starting at 19:44:33.290"
+    "eid": "M:inventory:pool_size:422",
+    "claim": "inventory service pool_size remained fixed at 10."
    },
    {
-    "eid": "S:4fa28bd94ce9",
-    "claim": "orders experienced downstream failure errors starting at 19:44:33.288"
+    "eid": "L:orders:70",
+    "claim": "orders service logged warnings due to inventory returning 503."
    },
    {
-    "eid": "S:bdf3af43b51a",
-    "claim": "gateway experienced downstream failure errors starting at 19:44:33.285"
+    "eid": "L:gateway:73",
+    "claim": "gateway service logged errors due to orders returning 502."
    }
   ],
-  "uncertainties": [],
+  "uncertainties": [
+   "Exact connection pool limit configuration value was not directly read from a config file, but inferred from pool_size metric."
+  ],
   "additional_evidence_needed": [],
   "proposed_action": {
-   "description": "Inspect inventory service connection pool configuration and metrics.",
-   "dry_run_command": "kubectl describe deployment inventory",
+   "description": "Inspect inventory service connection pool configuration settings for maximum pool size and acquisition timeout.",
+   "dry_run_command": "kubectl get deployment inventory -o yaml",
    "requires_approval": true
   },
   "usage": {
    "model": "gemini-3.5-flash-lite",
    "calls": 1,
-   "input_tokens": 6155,
-   "output_tokens": 605,
-   "latency_s": 40.094
+   "input_tokens": 6295,
+   "output_tokens": 726,
+   "latency_s": 2.406
   },
   "human_review": {
    "state": "pending"
@@ -82,13 +96,13 @@
  "usage": {
   "model": "gemini-3.5-flash-lite",
   "calls": 1,
-  "input_tokens": 6155,
-  "output_tokens": 605,
-  "latency_s": 40.094,
-  "http_retries": 1,
-  "http_429": 1,
+  "input_tokens": 6295,
+  "output_tokens": 726,
+  "latency_s": 2.406,
+  "http_retries": 0,
+  "http_429": 0,
   "cache_hits": 0,
-  "spacing_wait_s": 1.281,
+  "spacing_wait_s": 0.078,
   "cost_usd": 0.0
  },
  "truncation": {
@@ -99,7 +113,7 @@
   "bundle_items_dropped": 0
  },
  "raw_responses": [
-  "{\n \"abstain\": false,\n \"abstain_reason\": null,\n \"root_cause_component\": \"inventory\",\n \"mechanism\": \"resource_exhaustion\",\n \"affected_components\": [\n  \"orders\",\n  \"gateway\"\n ],\n \"confidence\": 0.95,\n \"hypotheses\": [\n  {\n   \"component\": \"inventory\",\n   \"mechanism\": \"resource_exhaustion\",\n   \"likelihood\": 0.95,\n   \"supporting_eids\": [\n    \"M:inventory:pool_in_use:142\",\n    \"L:inventory:69\",\n    \"S:67f5a027dac4\",\n    \"M:inventory:pool_in_use:235\"\n   ],\n   \"contradicting_eids\": [],\n   \"rationale\": \"inventory service experienced resource exhaustion first when its connection pool in use increased (M:inventory:pool_in_use:142 at 19:44:20.000) leading to db connection timeouts (L:inventory:69) and span timeouts (S:67f5a027dac4). This failure propagated upstream to orders and gateway.\"\n  }\n ],\n \"evidence\": [\n  {\n   \"eid\": \"M:inventory:pool_in_use:142\",\n   \"claim\": \"inventory pool_in_use showed the first metric anomaly at 19:44:20.000\"\n  },\n  {\n   \"eid\": \"L:inventory:69\",\n   \"claim\": \"inventory logged database connection timeouts starting at 19:44:34.302\"\n  },\n  {\n   \"eid\": \"S:67f5a027dac4\",\n   \"claim\": \"inventory reserve spans timed out starting at 19:44:33.290\"\n  },\n  {\n   \"eid\": \"S:4fa28bd94ce9\",\n   \"claim\": \"orders experienced downstream failure errors starting at 19:44:33.288\"\n  },\n  {\n   \"eid\": \"S:bdf3af43b51a\",\n   \"claim\": \"gateway experienced downstream failure errors starting at 19:44:33.285\"\n  }\n ],\n \"uncertainties\": [],\n \"additional_evidence_needed\": [],\n \"proposed_action\": {\n  \"description\": \"Inspect inventory service connection pool configuration and metrics.\",\n  \"dry_run_command\": \"kubectl describe deployment inventory\"\n }\n}"
+  "{\n  \"abstain\": false,\n  \"abstain_reason\": null,\n  \"root_cause_component\": \"inventory\",\n  \"mechanism\": \"bad_config_value\",\n  \"affected_components\": [\n    \"gateway\",\n    \"orders\"\n  ],\n  \"confidence\": 0.92,\n  \"hypotheses\": [\n    {\n      \"component\": \"inventory\",\n      \"mechanism\": \"bad_config_value\",\n      \"likelihood\": 0.92,\n      \"supporting_eids\": [\n        \"M:inventory:pool_in_use:142\",\n        \"L:inventory:69\",\n        \"M:inventory:pool_size:422\"\n      ],\n      \"contradicting_eids\": [],\n      \"rationale\": \"inventory experienced connection pool exhaustion (pool_in_use reached pool_size=10 while pool_size remained constant) leading to timeouts waiting for db connections, while db itself showed no anomaly. This points to a restrictive connection pool configuration (bad_config_value) in inventory.\"\n    },\n    {\n      \"component\": \"inventory\",\n      \"mechanism\": \"resource_exhaustion\",\n      \"likelihood\": 0.08,\n      \"supporting_eids\": [\n        \"M:inventory:pool_in_use:235\"\n      ],\n      \"contradicting_eids\": [\n        \"M:inventory:mem_mb:420\",\n        \"M:inventory:cpu_pct:419\"\n      ],\n      \"rationale\": \"Alternative mechanism for connection pool saturation, but cpu and memory metrics remained normal while pool size was statically capped.\"\n    }\n  ],\n  \"evidence\": [\n    {\n      \"eid\": \"M:inventory:pool_in_use:142\",\n      \"claim\": \"inventory service showed first metric anomaly in pool_in_use rising from 1 to 4 at 19:44:20.000.\"\n    },\n    {\n      \"eid\": \"L:inventory:69\",\n      \"claim\": \"inventory service logged errors regarding timed out waiting for a db connection after 1000ms.\"\n    },\n    {\n      \"eid\": \"M:inventory:pool_size:422\",\n      \"claim\": \"inventory service pool_size remained fixed at 10.\"\n    },\n    {\n      \"eid\": \"L:orders:70\",\n      \"claim\": \"orders service logged warnings due to inventory returning 503.\"\n    },\n    {\n      \"eid\": \"L:gateway:73\",\n      \"claim\": \"gateway service logged errors due to orders returning 502.\"\n    }\n  ],\n  \"uncertainties\": [\n    \"Exact connection pool limit configuration value was not directly read from a config file, but inferred from pool_size metric.\"\n  ],\n  \"additional_evidence_needed\": [],\n  \"proposed_action\": {\n    \"description\": \"Inspect inventory service connection pool configuration settings for maximum pool size and acquisition timeout.\",\n    \"dry_run_command\": \"kubectl get deployment inventory -o yaml\"\n  }\n}"
  ],
  "config": {
   "client": "gemini",
@@ -128,6 +142,7 @@
    },
    "span_slow_factor": 3.0,
    "span_slow_floor_ms": 100.0,
+   "span_onset_time": "end",
    "silence_factor": 2.0,
    "default_interval_s": 15.0,
    "onset_tolerance_s": null,
@@ -141,14 +156,19 @@
    "max_traces": 3,
    "bundle_token_cap": 6000
   },
-  "params_sha256": "8ecbc189ad5ff6dfb0cd8fe250cbcb52a28697bb9667b4d134770154e2562b03",
+  "params_sha256": "3f895f125cc8409fda7dcfdd8d0104ab731df59e984706d7f19a7a187c28c661",
   "token_cap_A_B": 120000,
+  "token_spacing": {
+   "input_tokens_per_window": 150000,
+   "window_s": 65.0,
+   "est_chars_per_token": 2.0
+  },
   "call_cap_C": 4,
   "topology_sha256": "8c14aedf3c4672152e451b5cf72872edff04b68906d1be70fd52fdd6c177c4ac"
  },
- "commit": "ca11de79b527e485b8d75aeb183014e3d6abe3e6",
+ "commit": "c5479d769dc62f8e2a693fc5f73cad7734aee751",
  "dirty": false,
- "timestamp": "2026-11-26T20:54:02Z",
- "wall_s": 0.125,
+ "timestamp": "2026-12-02T17:46:07Z",
+ "wall_s": 0.14,
  "derived_from": "C"
 }

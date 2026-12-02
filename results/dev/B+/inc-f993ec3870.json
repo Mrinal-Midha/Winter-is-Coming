@@ -11,72 +11,79 @@
  "run_path": "benchmark/S08-7",
  "telemetry_sha256": "f99378710da7b40596b3475a1fbec86c73311f931f4e9b25c75c24614f8a03a7",
  "topology_sha256": "8c14aedf3c4672152e451b5cf72872edff04b68906d1be70fd52fdd6c177c4ac",
- "status": "ok",
- "failure": null,
+ "status": "invalid_output",
+ "failure": {
+  "kind": "repair_rejected_outside_evidence_changed",
+  "message": "repair changed fields outside the evidence list: ['hypotheses']; rejected, the invalid original stands",
+  "original_failure": {
+   "kind": "schema",
+   "message": "diagnosis: hypotheses[0]: malformed eids in supporting_eids: ['L:210', 'L:211', 'L:212', 'L:213']; diagnosis: evidence[0] malformed eid 'L:210'; diagnosis: evidence[1] malformed eid 'L:211'; diagnosis: evidence[2] malformed eid 'L:212'",
+   "errors": [
+    "diagnosis: hypotheses[0]: malformed eids in supporting_eids: ['L:210', 'L:211', 'L:212', 'L:213']",
+    "diagnosis: evidence[0] malformed eid 'L:210'",
+    "diagnosis: evidence[1] malformed eid 'L:211'",
+    "diagnosis: evidence[2] malformed eid 'L:212'"
+   ]
+  }
+ },
  "diagnosis": {
   "run_id": "inc-f993ec3870",
-  "abstain": true,
-  "abstain_reason": "The system exhibits intermittent failures and timeouts originating from orders calling both inventory and payments, but the telemetry does not provide sufficient unique markers or error logs within inventory or payments services to definitively separate whether the root cause is internal resource exhaustion, a process crash, or latency injection in those downstream components, as errors are mostly observed as timeouts from the perspective of orders.",
-  "root_cause_component": null,
-  "mechanism": null,
+  "abstain": false,
+  "abstain_reason": null,
+  "root_cause_component": "payments",
+  "mechanism": "error_injection",
   "affected_components": [
    "gateway",
    "orders"
   ],
-  "confidence": 0.0,
+  "confidence": 0.92,
   "hypotheses": [
-   {
-    "component": "inventory",
-    "mechanism": "latency_injection",
-    "likelihood": 0.5,
-    "supporting_eids": [
-     "L:orders:43",
-     "L:orders:56"
-    ],
-    "contradicting_eids": [],
-    "rationale": "Inventory calls occasionally timeout, causing orders to retry or timeout, propagating up to gateway."
-   },
    {
     "component": "payments",
     "mechanism": "error_injection",
-    "likelihood": 0.5,
+    "likelihood": 0.92,
     "supporting_eids": [
-     "L:payments:210",
-     "L:orders:211"
+     "L:210",
+     "L:211",
+     "L:212",
+     "L:213",
+     "S:1a207fb8d3ec"
     ],
     "contradicting_eids": [],
-    "rationale": "Payments occasionally throws unhandled RuntimeError exceptions, returning 500 errors to orders."
+    "rationale": "The payments service logged an unhandled RuntimeError during a charge operation, returning a 500 error which propagated through orders and gateway, causing checkout failures."
    }
   ],
   "evidence": [
    {
-    "eid": "L:orders:43",
-    "claim": "Orders logs a timeout calling inventory."
+    "eid": "L:210",
+    "claim": "payments service encountered an unhandled error while processing charge with RuntimeError exception."
    },
    {
-    "eid": "L:payments:210",
-    "claim": "Payments logs an unhandled error while processing charge."
+    "eid": "L:211",
+    "claim": "orders service reported that the call to payments failed due to a 500 error."
+   },
+   {
+    "eid": "L:212",
+    "claim": "gateway service reported orders returned 502 for the failing trace."
    }
   ],
   "uncertainties": [
-   "Whether the inventory timeouts are due to resource saturation or network issues.",
-   "Whether the payments errors are intermittent bugs or deliberate error injection."
+   "Whether the error injection was triggered by a specific payload or randomized."
   ],
   "additional_evidence_needed": [
-   "Detailed CPU and memory profiles inside the inventory and payments container runtimes during incident windows.",
-   "Network trace logs between orders and inventory/payments."
+   "Application debug logs from the payments service around timestamp 2026-11-26T20:17:42.106Z"
   ],
   "proposed_action": {
-   "description": "Inspect service health and recent deployment configurations for inventory and payments.",
-   "dry_run_command": "kubectl get pods -n production",
+   "description": "Inspect payments service error handling and recent deployment changes.",
+   "dry_run_command": "kubectl logs -l service=payments --tail=100",
    "requires_approval": true
   },
   "usage": {
    "model": "gemini-3.5-flash-lite",
    "calls": 1,
-   "input_tokens": 99299,
-   "output_tokens": 564,
-   "latency_s": 6.344
+   "input_tokens": 99509,
+   "output_tokens": 490,
+   "latency_s": 3.875
   },
   "human_review": {
    "state": "pending"
@@ -84,14 +91,14 @@
  },
  "usage": {
   "model": "gemini-3.5-flash-lite",
-  "calls": 1,
-  "input_tokens": 99299,
-  "output_tokens": 564,
-  "latency_s": 6.344,
+  "calls": 2,
+  "input_tokens": 199724,
+  "output_tokens": 993,
+  "latency_s": 6.922,
   "http_retries": 0,
   "http_429": 0,
   "cache_hits": 0,
-  "spacing_wait_s": 0.203,
+  "spacing_wait_s": 62.891,
   "cost_usd": 0.0
  },
  "truncation": {
@@ -100,10 +107,11 @@
   "records_dropped": 0,
   "truncated": false,
   "token_cap": 120000,
-  "prompt_tokens_est": 49078
+  "prompt_tokens_est": 49402
  },
  "raw_responses": [
-  "{\n  \"abstain\": true,\n  \"abstain_reason\": \"The system exhibits intermittent failures and timeouts originating from orders calling both inventory and payments, but the telemetry does not provide sufficient unique markers or error logs within inventory or payments services to definitively separate whether the root cause is internal resource exhaustion, a process crash, or latency injection in those downstream components, as errors are mostly observed as timeouts from the perspective of orders.\",\n  \"root_cause_component\": null,\n  \"mechanism\": null,\n  \"affected_components\": [\n    \"gateway\",\n    \"orders\"\n  ],\n  \"confidence\": 0.0,\n  \"hypotheses\": [\n    {\n      \"component\": \"inventory\",\n      \"mechanism\": \"latency_injection\",\n      \"likelihood\": 0.5,\n      \"supporting_eids\": [\n        \"L:orders:43\",\n        \"L:orders:56\"\n      ],\n      \"contradicting_eids\": [],\n      \"rationale\": \"Inventory calls occasionally timeout, causing orders to retry or timeout, propagating up to gateway.\"\n    },\n    {\n      \"component\": \"payments\",\n      \"mechanism\": \"error_injection\",\n      \"likelihood\": 0.5,\n      \"supporting_eids\": [\n        \"L:payments:210\",\n        \"L:orders:211\"\n      ],\n      \"contradicting_eids\": [],\n      \"rationale\": \"Payments occasionally throws unhandled RuntimeError exceptions, returning 500 errors to orders.\"\n    }\n  ],\n  \"evidence\": [\n    {\n      \"eid\": \"L:orders:43\",\n      \"claim\": \"Orders logs a timeout calling inventory.\"\n    },\n    {\n      \"eid\": \"L:payments:210\",\n      \"claim\": \"Payments logs an unhandled error while processing charge.\"\n    }\n  ],\n  \"uncertainties\": [\n    \"Whether the inventory timeouts are due to resource saturation or network issues.\",\n    \"Whether the payments errors are intermittent bugs or deliberate error injection.\"\n  ],\n  \"additional_evidence_needed\": [\n    \"Detailed CPU and memory profiles inside the inventory and payments container runtimes during incident windows.\",\n    \"Network trace logs between orders and inventory/payments.\"\n  ],\n  \"proposed_action\": {\n    \"description\": \"Inspect service health and recent deployment configurations for inventory and payments.\",\n    \"dry_run_command\": \"kubectl get pods -n production\"\n  }\n}"
+  "{\n  \"abstain\": false,\n  \"abstain_reason\": null,\n  \"root_cause_component\": \"payments\",\n  \"mechanism\": \"error_injection\",\n  \"affected_components\": [\n    \"gateway\",\n    \"orders\"\n  ],\n  \"confidence\": 0.92,\n  \"hypotheses\": [\n    {\n      \"component\": \"payments\",\n      \"mechanism\": \"error_injection\",\n      \"likelihood\": 0.92,\n      \"supporting_eids\": [\n        \"L:210\",\n        \"L:211\",\n        \"L:212\",\n        \"L:213\",\n        \"S:1a207fb8d3ec\"\n      ],\n      \"contradicting_eids\": [],\n      \"rationale\": \"The payments service logged an unhandled RuntimeError during a charge operation, returning a 500 error which propagated through orders and gateway, causing checkout failures.\"\n    }\n  ],\n  \"evidence\": [\n    {\n      \"eid\": \"L:210\",\n      \"claim\": \"payments service encountered an unhandled error while processing charge with RuntimeError exception.\"\n    },\n    {\n      \"eid\": \"L:211\",\n      \"claim\": \"orders service reported that the call to payments failed due to a 500 error.\"\n    },\n    {\n      \"eid\": \"L:212\",\n      \"claim\": \"gateway service reported orders returned 502 for the failing trace.\"\n    }\n  ],\n  \"uncertainties\": [\n    \"Whether the error injection was triggered by a specific payload or randomized.\"\n  ],\n  \"additional_evidence_needed\": [\n    \"Application debug logs from the payments service around timestamp 2026-11-26T20:17:42.106Z\"\n  ],\n  \"proposed_action\": {\n    \"description\": \"Inspect payments service error handling and recent deployment changes.\",\n    \"dry_run_command\": \"kubectl logs -l service=payments --tail=100\"\n  }\n}",
+  "{\n  \"abstain\": false,\n  \"abstain_reason\": null,\n  \"root_cause_component\": \"payments\",\n  \"mechanism\": \"error_injection\",\n  \"affected_components\": [\n    \"gateway\",\n    \"orders\"\n  ],\n  \"confidence\": 0.92,\n  \"hypotheses\": [\n    {\n      \"component\": \"payments\",\n      \"mechanism\": \"error_injection\",\n      \"likelihood\": 0.92,\n      \"supporting_eids\": [\n        \"L:payments:210\",\n        \"L:orders:211\",\n        \"L:gateway:212\",\n        \"L:gateway:213\",\n        \"S:1a207fb8d3ec\"\n      ],\n      \"contradicting_eids\": [],\n      \"rationale\": \"The payments service logged an unhandled RuntimeError during a charge operation, returning a 500 error which propagated through orders and gateway, causing checkout failures.\"\n    }\n  ],\n  \"evidence\": [\n    {\n      \"eid\": \"L:payments:210\",\n      \"claim\": \"payments service encountered an unhandled error while processing charge with RuntimeError exception.\"\n    },\n    {\n      \"eid\": \"L:orders:211\",\n      \"claim\": \"orders service reported that the call to payments failed due to a 500 error.\"\n    },\n    {\n      \"eid\": \"L:gateway:212\",\n      \"claim\": \"gateway service reported orders returned 502 for the failing trace.\"\n    }\n  ],\n  \"uncertainties\": [\n    \"Whether the error injection was triggered by a specific payload or randomized.\"\n  ],\n  \"additional_evidence_needed\": [\n    \"Application debug logs from the payments service around timestamp 2026-11-26T20:17:42.106Z\"\n  ],\n  \"proposed_action\": {\n    \"description\": \"Inspect payments service error handling and recent deployment changes.\",\n    \"dry_run_command\": \"kubectl logs -l service=payments --tail=100\"\n  }\n}"
  ],
  "config": {
   "client": "gemini",
@@ -132,6 +140,7 @@
    },
    "span_slow_factor": 3.0,
    "span_slow_floor_ms": 100.0,
+   "span_onset_time": "end",
    "silence_factor": 2.0,
    "default_interval_s": 15.0,
    "onset_tolerance_s": null,
@@ -145,7 +154,7 @@
    "max_traces": 3,
    "bundle_token_cap": 6000
   },
-  "params_sha256": "8ecbc189ad5ff6dfb0cd8fe250cbcb52a28697bb9667b4d134770154e2562b03",
+  "params_sha256": "3f895f125cc8409fda7dcfdd8d0104ab731df59e984706d7f19a7a187c28c661",
   "token_cap_A_B": 120000,
   "token_spacing": {
    "input_tokens_per_window": 150000,
@@ -155,14 +164,64 @@
   "call_cap_C": 4,
   "topology_sha256": "8c14aedf3c4672152e451b5cf72872edff04b68906d1be70fd52fdd6c177c4ac"
  },
- "commit": "38a8974191b06fffd5ebe23a6c8770b499591a5b",
+ "commit": "c5479d769dc62f8e2a693fc5f73cad7734aee751",
  "dirty": false,
- "timestamp": "2026-11-27T06:40:00Z",
- "wall_s": 0.125,
+ "timestamp": "2026-12-02T17:52:38Z",
+ "wall_s": 64.0,
  "derived_from": "B",
  "bplus": {
-  "attempted": false,
-  "reason": "B passed validation: B+ is B's output, no repair call",
-  "b_source": "results/dev/B/inc-f993ec3870.json"
+  "attempted": true,
+  "call_index": 2,
+  "validation_errors": [
+   "diagnosis: hypotheses[0]: malformed eids in supporting_eids: ['L:210', 'L:211', 'L:212', 'L:213']",
+   "diagnosis: evidence[0] malformed eid 'L:210'",
+   "diagnosis: evidence[1] malformed eid 'L:211'",
+   "diagnosis: evidence[2] malformed eid 'L:212'"
+  ],
+  "original_top": [
+   false,
+   "payments",
+   "error_injection",
+   [
+    "payments",
+    "error_injection"
+   ]
+  ],
+  "repaired_top": [
+   false,
+   "payments",
+   "error_injection",
+   [
+    "payments",
+    "error_injection"
+   ]
+  ],
+  "contract": "bplus-contract-v3",
+  "eid_changes": [
+   {
+    "index": 0,
+    "old": "L:210",
+    "new": "L:payments:210"
+   },
+   {
+    "index": 1,
+    "old": "L:211",
+    "new": "L:orders:211"
+   },
+   {
+    "index": 2,
+    "old": "L:212",
+    "new": "L:gateway:212"
+   }
+  ],
+  "claim_changes": [],
+  "outside_evidence_changed": [
+   "hypotheses"
+  ],
+  "evidence_problems": [],
+  "hypothesis_eid_fixes": [],
+  "accepted": false,
+  "outcome": "rejected_outside_evidence_changed",
+  "b_source": "this run"
  }
 }

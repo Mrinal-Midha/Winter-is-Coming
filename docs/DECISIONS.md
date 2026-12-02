@@ -793,3 +793,28 @@ E36. **A dev run and a dev report now open only `scenarios/S01.json` ... `scenar
 ## 2026-12-02: the freeze hashes the scorer's validator (eval chat, user-approved)
 
 E37. **`tests/test_contract.py` is hashed into the freeze manifest under `scorer_code`, next to `eval/scoring/*.py`.** The scorer validates every output with `validate_diagnosis`, which lives in that file, but the manifest did not hash it, so the validator could change after the freeze without `--final` noticing. Now `--final` refuses with "scorer_code: tests/test_contract.py changed" if it differs from the frozen value (tested on a frozen copy). One line in `eval/freeze.py` `build_manifest`; nothing in scoring changed. The pinned normalized hash of `eval/freeze.py` in E36's test is updated to `974a6171b6b84d5516803d050d9cfda3942c11ccac9383ca0cd18a070095d892`. No freeze exists yet. DECISIONS.md: 610 lines before this entry, 614 after (append only).
+
+## 2026-12-02: dev re-run of all methods under the current prompts (eval chat, branch run/dev-v3, approved by the user)
+
+E38. **Fresh live dev run of A, B, B+, C (with C0, R, always-abstain) on S01-S10 only, under ab-v3, bplus-repair-v3 / bplus-contract-v3 and c-v1-sd1.1.** Development figures only; the headline is the test split of the logged final run.
+    - **Tree:** worktree `C:\codered\wt-devrun`, branch `run/dev-v3`, created from main `3a741e773c292002bf3ee860c97239a3a89094b8`. Checked before any call: HEAD; A/B `ab-v3` (`07e6a04e...2ecb`); B+ `bplus-repair-v3` (`70d6b8da...c213`) with `bplus-contract-v3`; C `c-v1-sd1.1` (`9681369ce880fad3825a9db052dcdcd5a1800488b200738272f968bfcffc15cd`), which embeds the block; shared block `a11f1c89...88af` = RECORDED_SHA256; model `gemini-3.5-flash-lite`, temperature 0.0, thinking level model default, max output tokens 8192, `span_onset_time` "end", C call cap 4, HTTP retries 4, spacing 4.5 s plus 150,000 estimated input tokens per 65 s; the guard tests of E36 and the shared-definition tests passed in that tree (26 passed). `env.hash_dataset` was not run. `env\.env` was copied in (git-ignored, never printed).
+    - **Old results:** moved first, with `git mv` and a script that refuses to overwrite, in commit c5479d7 (107 files: 70 records, 33 prompt logs, 4 report files) to `results/superseded/dev/<method>/<prompt label>/`, `results/superseded/prompt_log/dev-2026-11-27/` and `results/superseded/dev_report/2026-11-27/`; rows appended to `results/superseded/README.md`. The result records carry code commit c5479d7, whose code is identical to 3a741e7 (that commit only moved result files); dirty = false.
+    - **Run:** `python -m eval.run --dev` (default methods A, B, B+, C, C0, R, ABSTAIN; response cache empty, so every call was fresh). All 70 pairs produced a result; no pair was missing, so no re-run was needed. 70 lines were appended to `results/attempts.log` (103 -> 173). B+ used this run's B output.
+    - **Calls:** A 10, B 10, B+ 3 repair calls (S04, S08, S09), C 10 (no C repair call), C0/R/always-abstain 0; 33 model calls. HTTP retries 0, HTTP 429 0, API failures 0, cache hits 0, truncations 0.
+    - **Invalid outputs (count wrong, stay in n):** B on S04, S08 and S09 (malformed eids without a service segment, for example `L:69`). B+ repaired S04 (accepted: one evidence eid and the mirrored hypothesis eid, `L:69` -> well-formed); S08 and S09 rejected (`outside_evidence_changed: hypotheses`), so their invalid originals stand.
+    - **Exact match (component + mechanism), development figures:**
+
+      | Method | Diagnosable (8) | All 10 | Diagnosable without S01, S02, S09 (6) | All without S01, S02, S09 (7) |
+      |---|---|---|---|---|
+      | A | 6/8 | 6/10 | 4/6 | 4/7 |
+      | B | 5/8 | 5/10 | 3/6 | 3/7 |
+      | B+ | 6/8 | 6/10 | 4/6 | 4/7 |
+      | C | 5/8 | 6/10 | 3/6 | 4/7 |
+      | C0 | 5/8 | 6/10 | 3/6 | 4/7 |
+      | R | 0/8 | 0/10 | 0/6 | 0/7 |
+      | always-abstain | 0/8 | 1/10 | 0/6 | 1/7 |
+    - **Paired vs C (diagnosable, exact McNemar):** B vs C b = 0, c = 0, p = 1.000; A vs C b = 1, c = 0, p = 1.000; B+ vs C b = 1, c = 0, p = 1.000; C0 vs C b = 0, c = 0, p = 1.000. Without S01, S02, S09 the discordant counts are the same. Every comparison: superiority was not established on this small benchmark.
+    - **Mean input tokens per incident (n = 10 each):** A 29,660.1; B 97,285.1; B+ 124,350.8 end to end (repair calls alone: 270,657 over 3 calls); C 6,252.7.
+    - **Cited eids that resolve (scorer count):** A 67/67, B 65/81 (16 unresolved, 3 outputs), B+ 67/81 (14 unresolved, 3 outputs), C 77/77, C0 77/77, R 30/30.
+    - **Abstention (raw counts):** S09 (ambiguous) no method abstained except always-abstain, and none scored correct; S10 (insufficient) C and C0 abstained (correct), A, B and B+ named inventory / latency_injection; no method abstained on a diagnosable case except always-abstain.
+    - **No change because of these results:** no prompt, block, code, threshold or label was changed. Results committed on `run/dev-v3`, not pushed. DECISIONS.md: 795 lines before this entry, 820 after (append only).

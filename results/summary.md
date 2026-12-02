@@ -1,7 +1,7 @@
 # Evaluation summary (development (dev split))
 
 - Results: `results/dev/` (70 scored results). Model: `gemini-3.5-flash-lite`. Client: real Gemini only (mock and fixture results are refused).
-- Commit(s) that produced the results: 38a8974191b0, a895fcd1c52c, ca11de79b527.
+- Commit(s) that produced the results: c5479d769dc6.
 - Scoring: docs/SCORING_SPEC.md v1.1 (`eval/scoring/scorer.py`). Every percentage shows k/n and a 95% Wilson interval for that method alone; such intervals are never used to compare methods (that is done only by the paired tests). API failures and investigation failures both stay in every denominator.
 - Ambiguous and insufficient scenarios are few, so their figures are raw counts only and exploratory.
 - Per-scenario rows, including every miss and the scorer's reason: `results/per_scenario.csv`.
@@ -14,11 +14,11 @@ Scenarios: diagnosable n=8, ambiguous n=1, insufficient n=1
 
 | Method | Exact match, original denominator (single-method 95% interval; not for comparing methods) | Exact match, audited denominator (after exclusions) | Role |
 |---|---|---|---|
-| B | 4/8 = 50.0% [95% CI 21.5-78.5] | 4/8 = 50.0% [95% CI 21.5-78.5] | baseline (headline comparison) |
-| C | 6/8 = 75.0% [95% CI 40.9-92.9] | 6/8 = 75.0% [95% CI 40.9-92.9] | our pipeline (headline comparison) |
+| B | 5/8 = 62.5% [95% CI 30.6-86.3] | 5/8 = 62.5% [95% CI 30.6-86.3] | baseline (headline comparison) |
+| C | 5/8 = 62.5% [95% CI 30.6-86.3] | 5/8 = 62.5% [95% CI 30.6-86.3] | our pipeline (headline comparison) |
 | A | 6/8 = 75.0% [95% CI 40.9-92.9] | 6/8 = 75.0% [95% CI 40.9-92.9] | reference (raw logs only) |
-| B+ | 5/8 = 62.5% [95% CI 30.6-86.3] | 5/8 = 62.5% [95% CI 30.6-86.3] | B plus one bounded evidence repair (added 2026-11-27 after inspecting dev failures; DECISIONS E21, E27, E28) |
-| C0 | 6/8 = 75.0% [95% CI 40.9-92.9] | 6/8 = 75.0% [95% CI 40.9-92.9] | ablation: C's first output before verification (same investigation as C) |
+| B+ | 6/8 = 75.0% [95% CI 40.9-92.9] | 6/8 = 75.0% [95% CI 40.9-92.9] | B plus one bounded evidence repair (added 2026-11-27 after inspecting dev failures; DECISIONS E21, E27, E28) |
+| C0 | 5/8 = 62.5% [95% CI 30.6-86.3] | 5/8 = 62.5% [95% CI 30.6-86.3] | ablation: C's first output before verification (same investigation as C) |
 | R | component localization only: 2/8 = 25.0% [95% CI 7.1-59.1] | component localization only: 2/8 = 25.0% [95% CI 7.1-59.1] | no-LLM most-errors rule; excluded from the exact-match headline |
 | always-abstain | 0/8 = 0.0% [95% CI 0.0-32.4] | 0/8 = 0.0% [95% CI 0.0-32.4] | reference |
 
@@ -31,14 +31,14 @@ Excluded scenarios (original scenario id and reason; decided from telemetry and 
 
 | Comparison | Denominator | n | Other correct | C correct | b (only other) | c (only C) | Paired difference | Exact McNemar p | Conclusion |
 |---|---|---|---|---|---|---|---|---|---|
-| B vs C (headline) | original | 8 | 4/8 | 6/8 | 0 | 2 | +25.0 points | 0.500 | superiority was not established on this small benchmark |
-| B vs C (headline) | audited | 8 | 4/8 | 6/8 | 0 | 2 | +25.0 points | 0.500 | superiority was not established on this small benchmark |
-| A vs C | original | 8 | 6/8 | 6/8 | 0 | 0 | +0.0 points | 1.000 | superiority was not established on this small benchmark |
-| A vs C | audited | 8 | 6/8 | 6/8 | 0 | 0 | +0.0 points | 1.000 | superiority was not established on this small benchmark |
-| B+ vs C | original | 8 | 5/8 | 6/8 | 0 | 1 | +12.5 points | 1.000 | superiority was not established on this small benchmark |
-| B+ vs C | audited | 8 | 5/8 | 6/8 | 0 | 1 | +12.5 points | 1.000 | superiority was not established on this small benchmark |
-| C0 vs C | original | 8 | 6/8 | 6/8 | 0 | 0 | +0.0 points | 1.000 | superiority was not established on this small benchmark |
-| C0 vs C | audited | 8 | 6/8 | 6/8 | 0 | 0 | +0.0 points | 1.000 | superiority was not established on this small benchmark |
+| B vs C (headline) | original | 8 | 5/8 | 5/8 | 0 | 0 | +0.0 points | 1.000 | superiority was not established on this small benchmark |
+| B vs C (headline) | audited | 8 | 5/8 | 5/8 | 0 | 0 | +0.0 points | 1.000 | superiority was not established on this small benchmark |
+| A vs C | original | 8 | 6/8 | 5/8 | 1 | 0 | -12.5 points | 1.000 | superiority was not established on this small benchmark |
+| A vs C | audited | 8 | 6/8 | 5/8 | 1 | 0 | -12.5 points | 1.000 | superiority was not established on this small benchmark |
+| B+ vs C | original | 8 | 6/8 | 5/8 | 1 | 0 | -12.5 points | 1.000 | superiority was not established on this small benchmark |
+| B+ vs C | audited | 8 | 6/8 | 5/8 | 1 | 0 | -12.5 points | 1.000 | superiority was not established on this small benchmark |
+| C0 vs C | original | 8 | 5/8 | 5/8 | 0 | 0 | +0.0 points | 1.000 | superiority was not established on this small benchmark |
+| C0 vs C | audited | 8 | 5/8 | 5/8 | 0 | 0 | +0.0 points | 1.000 | superiority was not established on this small benchmark |
 
 ### Paired comparisons: exact component + mechanism match, diagnosable scenarios (development figures; the headline is the test split of the logged final run)
 
@@ -48,14 +48,14 @@ Wording rule: unless the paired test establishes a difference (p < 0.05), the re
 
 #### B vs C (headline comparison; development figures)
 
-B correct: 4/8. C correct: 6/8. Failures counted as wrong (in n): B 2, C 0.
+B correct: 5/8. C correct: 5/8. Failures counted as wrong (in n): B 2, C 0.
 
 | | C right | C wrong |
 |---|---|---|
-| **B right** | both right: 4 | only B: 0 |
-| **B wrong** | only C: 2 | both wrong: 2 |
+| **B right** | both right: 5 | only B: 0 |
+| **B wrong** | only C: 0 | both wrong: 3 |
 
-b (only B) = 0, c (only C) = 2, n = 8. Paired difference (C minus B) = (c - b) / n = +25.0 points. Exact McNemar p = 0.500.
+b (only B) = 0, c (only C) = 0, n = 8. Paired difference (C minus B) = (c - b) / n = +0.0 points. Exact McNemar p = 1.000.
 
 Conclusion: superiority was not established on this small benchmark.
 
@@ -63,14 +63,14 @@ Excluded incidents (never attempted by one of the two methods): none.
 
 #### A vs C (development figures)
 
-A correct: 6/8. C correct: 6/8. Failures counted as wrong (in n): A 0, C 0.
+A correct: 6/8. C correct: 5/8. Failures counted as wrong (in n): A 0, C 0.
 
 | | C right | C wrong |
 |---|---|---|
-| **A right** | both right: 6 | only A: 0 |
+| **A right** | both right: 5 | only A: 1 |
 | **A wrong** | only C: 0 | both wrong: 2 |
 
-b (only A) = 0, c (only C) = 0, n = 8. Paired difference (C minus A) = (c - b) / n = +0.0 points. Exact McNemar p = 1.000.
+b (only A) = 1, c (only C) = 0, n = 8. Paired difference (C minus A) = (c - b) / n = -12.5 points. Exact McNemar p = 1.000.
 
 Conclusion: superiority was not established on this small benchmark.
 
@@ -78,14 +78,14 @@ Excluded incidents (never attempted by one of the two methods): none.
 
 #### B+ vs C (development figures)
 
-B+ correct: 5/8. C correct: 6/8. Failures counted as wrong (in n): B+ 1, C 0.
+B+ correct: 6/8. C correct: 5/8. Failures counted as wrong (in n): B+ 1, C 0.
 
 | | C right | C wrong |
 |---|---|---|
-| **B+ right** | both right: 5 | only B+: 0 |
-| **B+ wrong** | only C: 1 | both wrong: 2 |
+| **B+ right** | both right: 5 | only B+: 1 |
+| **B+ wrong** | only C: 0 | both wrong: 2 |
 
-b (only B+) = 0, c (only C) = 1, n = 8. Paired difference (C minus B+) = (c - b) / n = +12.5 points. Exact McNemar p = 1.000.
+b (only B+) = 1, c (only C) = 0, n = 8. Paired difference (C minus B+) = (c - b) / n = -12.5 points. Exact McNemar p = 1.000.
 
 Conclusion: superiority was not established on this small benchmark.
 
@@ -93,12 +93,12 @@ Excluded incidents (never attempted by one of the two methods): none.
 
 #### C0 vs C (development figures)
 
-C0 correct: 6/8. C correct: 6/8. Failures counted as wrong (in n): C0 0, C 0.
+C0 correct: 5/8. C correct: 5/8. Failures counted as wrong (in n): C0 0, C 0.
 
 | | C right | C wrong |
 |---|---|---|
-| **C0 right** | both right: 6 | only C0: 0 |
-| **C0 wrong** | only C: 0 | both wrong: 2 |
+| **C0 right** | both right: 5 | only C0: 0 |
+| **C0 wrong** | only C: 0 | both wrong: 3 |
 
 b (only C0) = 0, c (only C) = 0, n = 8. Paired difference (C minus C0) = (c - b) / n = +0.0 points. Exact McNemar p = 1.000.
 
@@ -116,11 +116,11 @@ Excluded incidents (never attempted by one of the two methods): none.
 
 | Method | Diagnosable (single-method interval) | Ambiguous (exploratory, raw counts) | Insufficient (exploratory, raw counts) |
 |---|---|---|---|
-| B | 4/8 = 50.0% [95% CI 21.5-78.5] | 0/1 | 0/1 |
-| C | 6/8 = 75.0% [95% CI 40.9-92.9] | 0/1 | 1/1 |
+| B | 5/8 = 62.5% [95% CI 30.6-86.3] | 0/1 | 0/1 |
+| C | 5/8 = 62.5% [95% CI 30.6-86.3] | 0/1 | 1/1 |
 | A | 6/8 = 75.0% [95% CI 40.9-92.9] | 0/1 | 0/1 |
-| B+ | 5/8 = 62.5% [95% CI 30.6-86.3] | 0/1 | 0/1 |
-| C0 | 6/8 = 75.0% [95% CI 40.9-92.9] | 0/1 | 1/1 |
+| B+ | 6/8 = 75.0% [95% CI 40.9-92.9] | 0/1 | 0/1 |
+| C0 | 5/8 = 62.5% [95% CI 30.6-86.3] | 0/1 | 1/1 |
 | R | 0/8 = 0.0% [95% CI 0.0-32.4] | 0/1 | 0/1 |
 | ABSTAIN | 0/8 = 0.0% [95% CI 0.0-32.4] | 0/1 | 1/1 |
 
@@ -128,11 +128,11 @@ Excluded incidents (never attempted by one of the two methods): none.
 
 | Method | Component only | Mechanism only | Top-3 component (weak: 3 of 5 services) | Affected F1 (mean over answered) | Unnecessary abstain |
 |---|---|---|---|---|---|
-| B | 4/8 = 50.0% [95% CI 21.5-78.5] | 5/8 = 62.5% [95% CI 30.6-86.3] | 4/8 = 50.0% [95% CI 21.5-78.5] | 0.876 (n=5) | 1/8 = 12.5% [95% CI 2.2-47.1] |
-| C | 7/8 = 87.5% [95% CI 52.9-97.8] | 6/8 = 75.0% [95% CI 40.9-92.9] | 7/8 = 87.5% [95% CI 52.9-97.8] | 0.923 (n=8) | 0/8 = 0.0% [95% CI 0.0-32.4] |
-| A | 6/8 = 75.0% [95% CI 40.9-92.9] | 6/8 = 75.0% [95% CI 40.9-92.9] | 6/8 = 75.0% [95% CI 40.9-92.9] | 0.877 (n=8) | 0/8 = 0.0% [95% CI 0.0-32.4] |
-| B+ | 5/8 = 62.5% [95% CI 30.6-86.3] | 6/8 = 75.0% [95% CI 40.9-92.9] | 5/8 = 62.5% [95% CI 30.6-86.3] | 0.897 (n=6) | 1/8 = 12.5% [95% CI 2.2-47.1] |
-| C0 | 7/8 = 87.5% [95% CI 52.9-97.8] | 6/8 = 75.0% [95% CI 40.9-92.9] | 7/8 = 87.5% [95% CI 52.9-97.8] | 0.923 (n=8) | 0/8 = 0.0% [95% CI 0.0-32.4] |
+| B | 5/8 = 62.5% [95% CI 30.6-86.3] | 5/8 = 62.5% [95% CI 30.6-86.3] | 6/8 = 75.0% [95% CI 40.9-92.9] | 0.897 (n=6) | 0/8 = 0.0% [95% CI 0.0-32.4] |
+| C | 7/8 = 87.5% [95% CI 52.9-97.8] | 5/8 = 62.5% [95% CI 30.6-86.3] | 7/8 = 87.5% [95% CI 52.9-97.8] | 0.923 (n=8) | 0/8 = 0.0% [95% CI 0.0-32.4] |
+| A | 6/8 = 75.0% [95% CI 40.9-92.9] | 6/8 = 75.0% [95% CI 40.9-92.9] | 6/8 = 75.0% [95% CI 40.9-92.9] | 0.898 (n=8) | 0/8 = 0.0% [95% CI 0.0-32.4] |
+| B+ | 6/8 = 75.0% [95% CI 40.9-92.9] | 6/8 = 75.0% [95% CI 40.9-92.9] | 7/8 = 87.5% [95% CI 52.9-97.8] | 0.912 (n=7) | 0/8 = 0.0% [95% CI 0.0-32.4] |
+| C0 | 7/8 = 87.5% [95% CI 52.9-97.8] | 5/8 = 62.5% [95% CI 30.6-86.3] | 7/8 = 87.5% [95% CI 52.9-97.8] | 0.923 (n=8) | 0/8 = 0.0% [95% CI 0.0-32.4] |
 | R | 2/8 = 25.0% [95% CI 7.1-59.1] | 0/8 = 0.0% [95% CI 0.0-32.4] | 2/8 = 25.0% [95% CI 7.1-59.1] | 0.000 (n=8) | 0/8 = 0.0% [95% CI 0.0-32.4] |
 | ABSTAIN | 0/8 = 0.0% [95% CI 0.0-32.4] | 0/8 = 0.0% [95% CI 0.0-32.4] | 0/8 = 0.0% [95% CI 0.0-32.4] | n=0 | 8/8 = 100.0% [95% CI 67.6-100.0] |
 
@@ -152,11 +152,11 @@ Excluded incidents (never attempted by one of the two methods): none.
 
 | Method | Coverage (answered) | Accuracy on answered | correct_abstain (ambiguous+insufficient; exploratory, raw counts) | unnecessary_abstain (diagnosable) | API failures | Investigation failures (incl. invalid output) |
 |---|---|---|---|---|---|---|
-| B | 6/10 = 60.0% [95% CI 31.3-83.2] | 4/6 = 66.7% [95% CI 30.0-90.3] | 0/2 | 1/8 = 12.5% [95% CI 2.2-47.1] | 0 of 10 | 6 of 10 (3 invalid output) |
-| C | 9/10 = 90.0% [95% CI 59.6-98.2] | 6/9 = 66.7% [95% CI 35.4-87.9] | 1/2 | 0/8 = 0.0% [95% CI 0.0-32.4] | 0 of 10 | 3 of 10 (0 invalid output) |
+| B | 7/10 = 70.0% [95% CI 39.7-89.2] | 5/7 = 71.4% [95% CI 35.9-91.8] | 0/2 | 0/8 = 0.0% [95% CI 0.0-32.4] | 0 of 10 | 5 of 10 (3 invalid output) |
+| C | 9/10 = 90.0% [95% CI 59.6-98.2] | 5/9 = 55.6% [95% CI 26.7-81.1] | 1/2 | 0/8 = 0.0% [95% CI 0.0-32.4] | 0 of 10 | 4 of 10 (0 invalid output) |
 | A | 10/10 = 100.0% [95% CI 72.2-100.0] | 6/10 = 60.0% [95% CI 31.3-83.2] | 0/2 | 0/8 = 0.0% [95% CI 0.0-32.4] | 0 of 10 | 4 of 10 (0 invalid output) |
-| B+ | 7/10 = 70.0% [95% CI 39.7-89.2] | 5/7 = 71.4% [95% CI 35.9-91.8] | 0/2 | 1/8 = 12.5% [95% CI 2.2-47.1] | 0 of 10 | 5 of 10 (2 invalid output) |
-| C0 | 9/10 = 90.0% [95% CI 59.6-98.2] | 6/9 = 66.7% [95% CI 35.4-87.9] | 1/2 | 0/8 = 0.0% [95% CI 0.0-32.4] | 0 of 10 | 3 of 10 (0 invalid output) |
+| B+ | 8/10 = 80.0% [95% CI 49.0-94.3] | 6/8 = 75.0% [95% CI 40.9-92.9] | 0/2 | 0/8 = 0.0% [95% CI 0.0-32.4] | 0 of 10 | 4 of 10 (2 invalid output) |
+| C0 | 9/10 = 90.0% [95% CI 59.6-98.2] | 5/9 = 55.6% [95% CI 26.7-81.1] | 1/2 | 0/8 = 0.0% [95% CI 0.0-32.4] | 0 of 10 | 4 of 10 (0 invalid output) |
 | R | 10/10 = 100.0% [95% CI 72.2-100.0] | 0/10 = 0.0% [95% CI 0.0-27.8] | 0/2 | 0/8 = 0.0% [95% CI 0.0-32.4] | 0 of 10 | 10 of 10 (0 invalid output) |
 | ABSTAIN | 0/10 = 0.0% [95% CI 0.0-27.8] | n=0 (no data) | 2/2 | 8/8 = 100.0% [95% CI 67.6-100.0] | 0 of 10 | 9 of 10 (0 invalid output) |
 
@@ -164,11 +164,11 @@ Excluded incidents (never attempted by one of the two methods): none.
 
 | Method | Cited eids that resolve | Outputs with an unresolved eid (integrity violation) |
 |---|---|---|
-| B | 56/69 = 81.2% [95% CI 70.4-88.6] | 3/10 = 30.0% [95% CI 10.8-60.3] |
-| C | 72/72 = 100.0% [95% CI 94.9-100.0] | 0/10 = 0.0% [95% CI 0.0-27.8] |
-| A | 63/63 = 100.0% [95% CI 94.3-100.0] | 0/10 = 0.0% [95% CI 0.0-27.8] |
-| B+ | 58/69 = 84.1% [95% CI 73.7-90.9] | 2/10 = 20.0% [95% CI 5.7-51.0] |
-| C0 | 72/72 = 100.0% [95% CI 94.9-100.0] | 0/10 = 0.0% [95% CI 0.0-27.8] |
+| B | 65/81 = 80.2% [95% CI 70.3-87.5] | 3/10 = 30.0% [95% CI 10.8-60.3] |
+| C | 77/77 = 100.0% [95% CI 95.2-100.0] | 0/10 = 0.0% [95% CI 0.0-27.8] |
+| A | 67/67 = 100.0% [95% CI 94.6-100.0] | 0/10 = 0.0% [95% CI 0.0-27.8] |
+| B+ | 67/81 = 82.7% [95% CI 73.1-89.4] | 3/10 = 30.0% [95% CI 10.8-60.3] |
+| C0 | 77/77 = 100.0% [95% CI 95.2-100.0] | 0/10 = 0.0% [95% CI 0.0-27.8] |
 | R | 30/30 = 100.0% [95% CI 88.6-100.0] | 0/10 = 0.0% [95% CI 0.0-27.8] |
 | ABSTAIN | n=0 (no data) | n=0 (no data) |
 
@@ -176,11 +176,11 @@ Excluded incidents (never attempted by one of the two methods): none.
 
 | Method | P1 | P2 | P3 | P4 |
 |---|---|---|---|---|
-| B | 2/2 | 1/4 | 1/2 | 0/2 |
-| C | 2/2 | 4/4 | 1/2 | 0/2 |
+| B | 2/2 | 2/4 | 1/2 | 0/2 |
+| C | 2/2 | 3/4 | 1/2 | 0/2 |
 | A | 2/2 | 3/4 | 1/2 | 0/2 |
-| B+ | 2/2 | 2/4 | 1/2 | 0/2 |
-| C0 | 2/2 | 4/4 | 1/2 | 0/2 |
+| B+ | 2/2 | 3/4 | 1/2 | 0/2 |
+| C0 | 2/2 | 3/4 | 1/2 | 0/2 |
 | R | 0/2 | 0/4 | 0/2 | 0/2 |
 | ABSTAIN | 0/2 | 1/4 | 0/2 | 0/2 |
 ### End-to-end cost per method (totals over the incidents of this split)
@@ -189,13 +189,13 @@ Latency is the model-call time of every call the method made, including C's repa
 
 | Method | Incidents | Calls | Input tokens | Output tokens | Latency (s) | Latency per incident (s) | Cost (USD) | Rate-limiter wait (s, not in latency) |
 |---|---|---|---|---|---|---|---|---|
-| A | 10 | 10 | 294501 | 4521 | 67.2 | 6.72 | 0.0000 | 8.7 |
-| B | 10 | 10 | 970751 | 5449 | 331.0 | 33.10 | 0.0000 | 73.9 |
-| B+ | 10 | 13 | 1245865 | 7102 | 341.1 | 34.11 | 0.0000 | 194.7 |
-| C0 | 10 | 10 | 60639 | 5362 | 66.4 | 6.64 | 0.0000 | 12.0 |
-| C | 10 | 10 | 60639 | 5362 | 66.4 | 6.64 | 0.0000 | 12.0 |
-| **B+ over B (B+'s repair calls only)** | 10 | 3 | 275114 | 1653 | 10.1 | 1.01 | 0.0000 | 120.8 |
-| **C over B (incremental: C's extra cost over B)** | 10 | 0 | -910112 | -87 | -264.5 | -26.45 | 0.0000 | -62.0 |
+| A | 10 | 10 | 296601 | 5112 | 26.1 | 2.61 | 0.0000 | 342.1 |
+| B | 10 | 10 | 972851 | 5814 | 39.2 | 3.92 | 0.0000 | 305.8 |
+| B+ | 10 | 13 | 1243508 | 7351 | 48.8 | 4.88 | 0.0000 | 486.5 |
+| C0 | 10 | 10 | 62527 | 5398 | 22.2 | 2.22 | 0.0000 | 115.3 |
+| C | 10 | 10 | 62527 | 5398 | 22.2 | 2.22 | 0.0000 | 115.3 |
+| **B+ over B (B+'s repair calls only)** | 10 | 3 | 270657 | 1537 | 9.6 | 0.96 | 0.0000 | 180.7 |
+| **C over B (incremental: C's extra cost over B)** | 10 | 0 | -910324 | -416 | -17.0 | -1.70 | 0.0000 | -190.5 |
 | **C over C0 (incremental overhead of verification)** | 10 | 0 | 0 | 0 | 0.0 | 0.00 | 0.0000 | 0.0 |
 
 C0 is C's first call from the same investigation, so C0's row is part of C's row, and the overhead row is exactly what verification added (repair calls; the verifier and gates themselves make no model call). Its rate-limiter wait is that of the repair calls.
@@ -205,9 +205,9 @@ C0 is C's first call from the same investigation, so C0's row is part of C's row
 - Outputs with a non-resolving citation (integrity violations): B 3/10, C 0/10. C had the lower rate on this figure.
 - Correct abstention on ambiguous + insufficient (exploratory, raw counts): B 0/2, C 1/2. C was better on this figure.
 - Calls, end to end: B 10, C 10 (the same).
-- Input tokens, end to end: B 970751, C 60639. C was better on this figure.
-- Output tokens, end to end: B 5449, C 5362. C was better on this figure.
-- Latency (s), end to end: B 331.0, C 66.4. C was better on this figure.
+- Input tokens, end to end: B 972851, C 62527. C was better on this figure.
+- Output tokens, end to end: B 5814, C 5398. C was better on this figure.
+- Latency (s), end to end: B 39.2, C 22.2. C was better on this figure.
 - Cost (USD), end to end: B 0.0000, C 0.0000 (the same).
 
 
@@ -215,11 +215,11 @@ C0 is C's first call from the same investigation, so C0's row is part of C's row
 
 | Method | Calls | Input tokens | Output tokens | Latency (s) | Cost (USD, price config) | HTTP retries | HTTP 429s | Calls per incident |
 |---|---|---|---|---|---|---|---|---|
-| B | 10 | 970751 | 5449 | 331.0 | 0.0000 | 2 | 1 | 1.00 |
-| C | 10 | 60639 | 5362 | 66.4 | 0.0000 | 1 | 1 | 1.00 |
-| A | 10 | 294501 | 4521 | 67.2 | 0.0000 | 2 | 2 | 1.00 |
-| B+ | 13 | 1245865 | 7102 | 341.1 | 0.0000 | 2 | 1 | 1.30 |
-| C0 | 10 | 60639 | 5362 | 66.4 | 0.0000 | 1 | 1 | 1.00 |
+| B | 10 | 972851 | 5814 | 39.2 | 0.0000 | 0 | 0 | 1.00 |
+| C | 10 | 62527 | 5398 | 22.2 | 0.0000 | 0 | 0 | 1.00 |
+| A | 10 | 296601 | 5112 | 26.1 | 0.0000 | 0 | 0 | 1.00 |
+| B+ | 13 | 1243508 | 7351 | 48.8 | 0.0000 | 0 | 0 | 1.30 |
+| C0 | 10 | 62527 | 5398 | 22.2 | 0.0000 | 0 | 0 | 1.00 |
 | R | 0 | 0 | 0 | 0.0 | 0.0000 | 0 | 0 | 0.00 |
 | ABSTAIN | 0 | 0 | 0 | 0.0 | 0.0000 | 0 | 0 | 0.00 |
 
@@ -239,10 +239,10 @@ Citation violations (an output citing at least one eid that does not resolve):
 
 | Method | Before verification | After verification | Unresolved eids before | Unresolved eids after |
 |---|---|---|---|---|
-| A (no verifier: same output) | 0/10 = 0.0% [95% CI 0.0-27.8] | 0/10 = 0.0% [95% CI 0.0-27.8] | 0/63 = 0.0% [95% CI 0.0-5.7] | 0/63 = 0.0% [95% CI 0.0-5.7] |
-| B (no verifier: same output) | 3/10 = 30.0% [95% CI 10.8-60.3] | 3/10 = 30.0% [95% CI 10.8-60.3] | 13/69 = 18.8% [95% CI 11.4-29.6] | 13/69 = 18.8% [95% CI 11.4-29.6] |
-| C | 0/10 = 0.0% [95% CI 0.0-27.8] | 0/10 = 0.0% [95% CI 0.0-27.8] | 0/72 = 0.0% [95% CI 0.0-5.1] | 0/72 = 0.0% [95% CI 0.0-5.1] |
-| C0 (= C before verification) | 0/10 = 0.0% [95% CI 0.0-27.8] | 0/10 = 0.0% [95% CI 0.0-27.8] | 0/72 = 0.0% [95% CI 0.0-5.1] | 0/72 = 0.0% [95% CI 0.0-5.1] |
+| A (no verifier: same output) | 0/10 = 0.0% [95% CI 0.0-27.8] | 0/10 = 0.0% [95% CI 0.0-27.8] | 0/67 = 0.0% [95% CI 0.0-5.4] | 0/67 = 0.0% [95% CI 0.0-5.4] |
+| B (no verifier: same output) | 3/10 = 30.0% [95% CI 10.8-60.3] | 3/10 = 30.0% [95% CI 10.8-60.3] | 16/81 = 19.8% [95% CI 12.5-29.7] | 16/81 = 19.8% [95% CI 12.5-29.7] |
+| C | 0/10 = 0.0% [95% CI 0.0-27.8] | 0/10 = 0.0% [95% CI 0.0-27.8] | 0/77 = 0.0% [95% CI 0.0-4.8] | 0/77 = 0.0% [95% CI 0.0-4.8] |
+| C0 (= C before verification) | 0/10 = 0.0% [95% CI 0.0-27.8] | 0/10 = 0.0% [95% CI 0.0-27.8] | 0/77 = 0.0% [95% CI 0.0-4.8] | 0/77 = 0.0% [95% CI 0.0-4.8] |
 | R (no verifier: same output) | 0/10 = 0.0% [95% CI 0.0-27.8] | 0/10 = 0.0% [95% CI 0.0-27.8] | 0/30 = 0.0% [95% CI 0.0-11.4] | 0/30 = 0.0% [95% CI 0.0-11.4] |
 
 - Repair calls made by C: 0 (incidents repaired: 0/10 = 0.0% [95% CI 0.0-27.8]).
@@ -260,8 +260,8 @@ Extra cost of verification on the 10 paired incidents (C0 = C's first call only,
 
 | | Calls | Input tokens | Output tokens | Latency (s) | Cost (USD) |
 |---|---|---|---|---|---|
-| C | 10 | 60639 | 5362 | 66.4 | 0.0000 |
-| C0 | 10 | 60639 | 5362 | 66.4 | 0.0000 |
+| C | 10 | 62527 | 5398 | 22.2 | 0.0000 |
+| C0 | 10 | 62527 | 5398 | 22.2 | 0.0000 |
 | C minus C0 | 0 | 0 | 0 | 0.0 | 0.0000 |
 
 Repair calls alone: 0 calls, 0 input / 0 output tokens, 0.0 s.

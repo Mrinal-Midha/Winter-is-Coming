@@ -34,36 +34,53 @@
      "L:inventory:71"
     ],
     "contradicting_eids": [],
-    "rationale": "The inventory service ran out of database connections in its connection pool (pool_size=10, in_use=10), causing connection timeouts and cascading 503 errors to orders and 502 errors to gateway."
+    "rationale": "Inventory service experienced database connection pool exhaustion (pool_size=10, in_use=10), causing timeouts waiting for a db connection. This propagated 503 errors to orders and subsequently 502 errors to the gateway."
+   },
+   {
+    "component": "db",
+    "mechanism": "resource_exhaustion",
+    "likelihood": 0.05,
+    "supporting_eids": [
+     "L:db:22",
+     "L:db:53",
+     "L:db:90"
+    ],
+    "contradicting_eids": [],
+    "rationale": "Regular vacuums run on the database, but direct errors are only observed inside the inventory service connection pool."
    }
   ],
   "evidence": [
    {
     "eid": "L:inventory:69",
-    "claim": "Inventory service timed out waiting for a db connection after 1000ms with pool_size=10 and in_use=10."
+    "claim": "Inventory service timed out waiting for a db connection with pool_size=10 and in_use=10."
    },
    {
-    "eid": "L:inventory:71",
-    "claim": "Inventory service persistent connection pool exhaustion causing repeated failures."
+    "eid": "L:orders:70",
+    "claim": "Orders service retries calling inventory after receiving 503."
+   },
+   {
+    "eid": "L:gateway:73",
+    "claim": "Gateway fails with 502 as orders fails due to inventory."
    }
   ],
   "uncertainties": [
-   "Exact query or traffic pattern that caused the database connection pool in inventory to saturate."
+   "Whether the connection pool size was too small for peak load or if a leak caused connections to stay in use."
   ],
   "additional_evidence_needed": [
-   "Database active connection count and slow query logs from the database server."
+   "Database active connections metric over time",
+   "Inventory service connection pool configuration metrics"
   ],
   "proposed_action": {
-   "description": "Inspect current database connection pool settings and active queries in the inventory service.",
-   "dry_run_command": "kubectl exec deployment/inventory -- netstat -an | grep 5432",
+   "description": "Inspect inventory service connection pool configuration and active database connections.",
+   "dry_run_command": "kubectl describe deployment inventory",
    "requires_approval": true
   },
   "usage": {
    "model": "gemini-3.5-flash-lite",
    "calls": 1,
-   "input_tokens": 30861,
-   "output_tokens": 438,
-   "latency_s": 2.328
+   "input_tokens": 31071,
+   "output_tokens": 586,
+   "latency_s": 2.375
   },
   "human_review": {
    "state": "pending"
@@ -72,13 +89,13 @@
  "usage": {
   "model": "gemini-3.5-flash-lite",
   "calls": 1,
-  "input_tokens": 30861,
-  "output_tokens": 438,
-  "latency_s": 2.328,
+  "input_tokens": 31071,
+  "output_tokens": 586,
+  "latency_s": 2.375,
   "http_retries": 0,
   "http_429": 0,
   "cache_hits": 0,
-  "spacing_wait_s": 1.64,
+  "spacing_wait_s": 57.625,
   "cost_usd": 0.0
  },
  "truncation": {
@@ -87,11 +104,11 @@
   "records_dropped": 0,
   "truncated": false,
   "token_cap": 120000,
-  "prompt_tokens_est": 17225,
+  "prompt_tokens_est": 17549,
   "records_offered_all_files": 1146
  },
  "raw_responses": [
-  "{\n  \"abstain\": false,\n  \"abstain_reason\": null,\n  \"root_cause_component\": \"inventory\",\n  \"mechanism\": \"resource_exhaustion\",\n  \"affected_components\": [\n    \"orders\",\n    \"gateway\"\n  ],\n  \"confidence\": 0.95,\n  \"hypotheses\": [\n    {\n      \"component\": \"inventory\",\n      \"mechanism\": \"resource_exhaustion\",\n      \"likelihood\": 0.95,\n      \"supporting_eids\": [\n        \"L:inventory:69\",\n        \"L:inventory:71\"\n      ],\n      \"contradicting_eids\": [],\n      \"rationale\": \"The inventory service ran out of database connections in its connection pool (pool_size=10, in_use=10), causing connection timeouts and cascading 503 errors to orders and 502 errors to gateway.\"\n    }\n  ],\n  \"evidence\": [\n    {\n      \"eid\": \"L:inventory:69\",\n      \"claim\": \"Inventory service timed out waiting for a db connection after 1000ms with pool_size=10 and in_use=10.\"\n    },\n    {\n      \"eid\": \"L:inventory:71\",\n      \"claim\": \"Inventory service persistent connection pool exhaustion causing repeated failures.\"\n    }\n  ],\n  \"uncertainties\": [\n    \"Exact query or traffic pattern that caused the database connection pool in inventory to saturate.\"\n  ],\n  \"additional_evidence_needed\": [\n    \"Database active connection count and slow query logs from the database server.\"\n  ],\n  \"proposed_action\": {\n    \"description\": \"Inspect current database connection pool settings and active queries in the inventory service.\",\n    \"dry_run_command\": \"kubectl exec deployment/inventory -- netstat -an | grep 5432\"\n  }\n}"
+  "{\n  \"abstain\": false,\n  \"abstain_reason\": null,\n  \"root_cause_component\": \"inventory\",\n  \"mechanism\": \"resource_exhaustion\",\n  \"affected_components\": [\n    \"orders\",\n    \"gateway\"\n  ],\n  \"confidence\": 0.95,\n  \"hypotheses\": [\n    {\n      \"component\": \"inventory\",\n      \"mechanism\": \"resource_exhaustion\",\n      \"likelihood\": 0.95,\n      \"supporting_eids\": [\n        \"L:inventory:69\",\n        \"L:inventory:71\"\n      ],\n      \"contradicting_eids\": [],\n      \"rationale\": \"Inventory service experienced database connection pool exhaustion (pool_size=10, in_use=10), causing timeouts waiting for a db connection. This propagated 503 errors to orders and subsequently 502 errors to the gateway.\"\n    },\n    {\n      \"component\": \"db\",\n      \"mechanism\": \"resource_exhaustion\",\n      \"likelihood\": 0.05,\n      \"supporting_eids\": [\n        \"L:db:22\",\n        \"L:db:53\",\n        \"L:db:90\"\n      ],\n      \"contradicting_eids\": [],\n      \"rationale\": \"Regular vacuums run on the database, but direct errors are only observed inside the inventory service connection pool.\"\n    }\n  ],\n  \"evidence\": [\n    {\n      \"eid\": \"L:inventory:69\",\n      \"claim\": \"Inventory service timed out waiting for a db connection with pool_size=10 and in_use=10.\"\n    },\n    {\n      \"eid\": \"L:orders:70\",\n      \"claim\": \"Orders service retries calling inventory after receiving 503.\"\n    },\n    {\n      \"eid\": \"L:gateway:73\",\n      \"claim\": \"Gateway fails with 502 as orders fails due to inventory.\"\n    }\n  ],\n  \"uncertainties\": [\n    \"Whether the connection pool size was too small for peak load or if a leak caused connections to stay in use.\"\n  ],\n  \"additional_evidence_needed\": [\n    \"Database active connections metric over time\",\n    \"Inventory service connection pool configuration metrics\"\n  ],\n  \"proposed_action\": {\n    \"description\": \"Inspect inventory service connection pool configuration and active database connections.\",\n    \"dry_run_command\": \"kubectl describe deployment inventory\"\n  }\n}"
  ],
  "config": {
   "client": "gemini",
@@ -120,6 +137,7 @@
    },
    "span_slow_factor": 3.0,
    "span_slow_floor_ms": 100.0,
+   "span_onset_time": "end",
    "silence_factor": 2.0,
    "default_interval_s": 15.0,
    "onset_tolerance_s": null,
@@ -133,13 +151,18 @@
    "max_traces": 3,
    "bundle_token_cap": 6000
   },
-  "params_sha256": "8ecbc189ad5ff6dfb0cd8fe250cbcb52a28697bb9667b4d134770154e2562b03",
+  "params_sha256": "3f895f125cc8409fda7dcfdd8d0104ab731df59e984706d7f19a7a187c28c661",
   "token_cap_A_B": 120000,
+  "token_spacing": {
+   "input_tokens_per_window": 150000,
+   "window_s": 65.0,
+   "est_chars_per_token": 2.0
+  },
   "call_cap_C": 4,
   "topology_sha256": "8c14aedf3c4672152e451b5cf72872edff04b68906d1be70fd52fdd6c177c4ac"
  },
- "commit": "ca11de79b527e485b8d75aeb183014e3d6abe3e6",
+ "commit": "c5479d769dc62f8e2a693fc5f73cad7734aee751",
  "dirty": false,
- "timestamp": "2026-11-26T20:53:15Z",
- "wall_s": 4.078
+ "timestamp": "2026-12-02T17:43:53Z",
+ "wall_s": 60.125
 }

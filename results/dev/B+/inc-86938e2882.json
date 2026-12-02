@@ -16,9 +16,13 @@
   "kind": "repair_rejected_outside_evidence_changed",
   "message": "repair changed fields outside the evidence list: ['hypotheses']; rejected, the invalid original stands",
   "original_failure": {
-   "kind": "repair_rejected_outside_evidence_changed",
-   "message": "repair changed fields outside the evidence list: ['hypotheses']; rejected, the invalid original stands",
-   "original_failure": null
+   "kind": "schema",
+   "message": "diagnosis: hypotheses[0]: malformed eids in supporting_eids: ['L:45']; diagnosis: hypotheses[1]: malformed eids in supporting_eids: ['L:45']; diagnosis: evidence[0] malformed eid 'L:45'",
+   "errors": [
+    "diagnosis: hypotheses[0]: malformed eids in supporting_eids: ['L:45']",
+    "diagnosis: hypotheses[1]: malformed eids in supporting_eids: ['L:45']",
+    "diagnosis: evidence[0] malformed eid 'L:45'"
+   ]
   }
  },
  "diagnosis": {
@@ -28,53 +32,61 @@
   "root_cause_component": "orders",
   "mechanism": "process_crash",
   "affected_components": [
-   "gateway",
-   "payments",
-   "inventory",
-   "db"
+   "gateway"
   ],
-  "confidence": 0.99,
+  "confidence": 0.95,
   "hypotheses": [
    {
     "component": "orders",
     "mechanism": "process_crash",
-    "likelihood": 0.99,
+    "likelihood": 0.95,
     "supporting_eids": [
      "L:45",
-     "L:46",
-     "M:orders:request_rate:163"
+     "M:orders:request_rate:151"
     ],
     "contradicting_eids": [],
-    "rationale": "The orders service process stopped responding completely around 19:51:55, resulting in connection refused errors at the gateway and traffic/request metrics dropping to zero for orders, inventory, payments, and db."
+    "rationale": "The orders service process terminated or stopped responding around 19:51:53, resulting in connection refused errors observed by the gateway (e.g., L:45) and a complete drop in request rate and metrics for orders."
+   },
+   {
+    "component": "orders",
+    "mechanism": "resource_exhaustion",
+    "likelihood": 0.05,
+    "supporting_eids": [
+     "L:45"
+    ],
+    "contradicting_eids": [
+     "M:orders:cpu_pct:116"
+    ],
+    "rationale": "Resource exhaustion could cause connection refusals, but CPU and memory metrics do not show saturation leading up to the failure."
    }
   ],
   "evidence": [
    {
     "eid": "L:45",
-    "claim": "Gateway logs connection refused by orders starting at 19:51:55"
+    "claim": "Gateway logs connection refused by orders starting at 19:51:55."
    },
    {
-    "eid": "M:orders:request_rate:163",
-    "claim": "Orders request rate drops to 0 at 19:52:00"
+    "eid": "M:orders:request_rate:151",
+    "claim": "Orders request rate drops to zero after 19:52:00."
    }
   ],
   "uncertainties": [
-   "Exact trigger of the process crash (OOM, unhandled signal, panic)"
+   "Exact trigger for the process termination in the orders container."
   ],
   "additional_evidence_needed": [
-   "Container exit code or system kernel logs for the orders service container"
+   "Container exit code and system logs from the orders host."
   ],
   "proposed_action": {
-   "description": "Check the status and recent logs of the orders service container.",
+   "description": "Check container status and restart the orders service if it has crashed.",
    "dry_run_command": "docker inspect orders",
    "requires_approval": true
   },
   "usage": {
    "model": "gemini-3.5-flash-lite",
-   "calls": 2,
-   "input_tokens": 123021,
-   "output_tokens": 877,
-   "latency_s": 5.515
+   "calls": 1,
+   "input_tokens": 61422,
+   "output_tokens": 526,
+   "latency_s": 2.828
   },
   "human_review": {
    "state": "pending"
@@ -83,13 +95,13 @@
  "usage": {
   "model": "gemini-3.5-flash-lite",
   "calls": 2,
-  "input_tokens": 123021,
-  "output_tokens": 877,
-  "latency_s": 5.515,
+  "input_tokens": 123552,
+  "output_tokens": 1058,
+  "latency_s": 5.906,
   "http_retries": 0,
   "http_429": 0,
   "cache_hits": 0,
-  "spacing_wait_s": 62.891,
+  "spacing_wait_s": 59.797,
   "cost_usd": 0.0
  },
  "truncation": {
@@ -98,11 +110,11 @@
   "records_dropped": 0,
   "truncated": false,
   "token_cap": 120000,
-  "prompt_tokens_est": 30707
+  "prompt_tokens_est": 31031
  },
  "raw_responses": [
-  "{\n  \"abstain\": false,\n  \"abstain_reason\": null,\n  \"root_cause_component\": \"orders\",\n  \"mechanism\": \"process_crash\",\n  \"affected_components\": [\n    \"gateway\",\n    \"payments\",\n    \"inventory\",\n    \"db\"\n  ],\n  \"confidence\": 0.99,\n  \"hypotheses\": [\n    {\n      \"component\": \"orders\",\n      \"mechanism\": \"process_crash\",\n      \"likelihood\": 0.99,\n      \"supporting_eids\": [\n        \"L:45\",\n        \"L:46\",\n        \"M:orders:request_rate:163\"\n      ],\n      \"contradicting_eids\": [],\n      \"rationale\": \"The orders service process stopped responding completely around 19:51:55, resulting in connection refused errors at the gateway and traffic/request metrics dropping to zero for orders, inventory, payments, and db.\"\n    }\n  ],\n  \"evidence\": [\n    {\n      \"eid\": \"L:45\",\n      \"claim\": \"Gateway logs connection refused by orders starting at 19:51:55\"\n    },\n    {\n      \"eid\": \"M:orders:request_rate:163\",\n      \"claim\": \"Orders request rate drops to 0 at 19:52:00\"\n    }\n  ],\n  \"uncertainties\": [\n    \"Exact trigger of the process crash (OOM, unhandled signal, panic)\"\n  ],\n  \"additional_evidence_needed\": [\n    \"Container exit code or system kernel logs for the orders service container\"\n  ],\n  \"proposed_action\": {\n    \"description\": \"Check the status and recent logs of the orders service container.\",\n    \"dry_run_command\": \"docker inspect orders\"\n  }\n}",
-  "{\n  \"abstain\": false,\n  \"abstain_reason\": null,\n  \"root_cause_component\": \"orders\",\n  \"mechanism\": \"process_crash\",\n  \"affected_components\": [\n    \"gateway\",\n    \"payments\",\n    \"inventory\",\n    \"db\"\n  ],\n  \"confidence\": 0.99,\n  \"hypotheses\": [\n    {\n      \"component\": \"orders\",\n      \"mechanism\": \"process_crash\",\n      \"likelihood\": 0.99,\n      \"supporting_eids\": [\n        \"L:gateway:45\",\n        \"L:gateway:46\",\n        \"M:inventory:request_rate:163\"\n      ],\n      \"contradicting_eids\": [],\n      \"rationale\": \"The orders service process stopped responding completely around 19:51:55, resulting in connection refused errors at the gateway and traffic/request metrics dropping to zero for orders, inventory, payments, and db.\"\n    }\n  ],\n  \"evidence\": [\n    {\n      \"eid\": \"L:gateway:45\",\n      \"claim\": \"Gateway logs connection refused by orders starting at 19:51:55\"\n    },\n    {\n      \"eid\": \"M:inventory:request_rate:163\",\n      \"claim\": \"Inventory request rate drops to 0 at 19:52:00\"\n    }\n  ],\n  \"uncertainties\": [\n    \"Exact trigger of the process crash (OOM, unhandled signal, panic)\"\n  ],\n  \"additional_evidence_needed\": [\n    \"Container exit code or system kernel logs for the orders service container\"\n  ],\n  \"proposed_action\": {\n    \"description\": \"Check the status and recent logs of the orders service container.\",\n    \"dry_run_command\": \"docker inspect orders\"\n  }\n}"
+  "{\n  \"abstain\": false,\n  \"abstain_reason\": null,\n  \"root_cause_component\": \"orders\",\n  \"mechanism\": \"process_crash\",\n  \"affected_components\": [\n    \"gateway\"\n  ],\n  \"confidence\": 0.95,\n  \"hypotheses\": [\n    {\n      \"component\": \"orders\",\n      \"mechanism\": \"process_crash\",\n      \"likelihood\": 0.95,\n      \"supporting_eids\": [\n        \"L:45\",\n        \"M:orders:request_rate:151\"\n      ],\n      \"contradicting_eids\": [],\n      \"rationale\": \"The orders service process terminated or stopped responding around 19:51:53, resulting in connection refused errors observed by the gateway (e.g., L:45) and a complete drop in request rate and metrics for orders.\"\n    },\n    {\n      \"component\": \"orders\",\n      \"mechanism\": \"resource_exhaustion\",\n      \"likelihood\": 0.05,\n      \"supporting_eids\": [\n        \"L:45\"\n      ],\n      \"contradicting_eids\": [\n        \"M:orders:cpu_pct:116\"\n      ],\n      \"rationale\": \"Resource exhaustion could cause connection refusals, but CPU and memory metrics do not show saturation leading up to the failure.\"\n    }\n  ],\n  \"evidence\": [\n    {\n      \"eid\": \"L:45\",\n      \"claim\": \"Gateway logs connection refused by orders starting at 19:51:55.\"\n    },\n    {\n      \"eid\": \"M:orders:request_rate:151\",\n      \"claim\": \"Orders request rate drops to zero after 19:52:00.\"\n    }\n  ],\n  \"uncertainties\": [\n    \"Exact trigger for the process termination in the orders container.\"\n  ],\n  \"additional_evidence_needed\": [\n    \"Container exit code and system logs from the orders host.\"\n  ],\n  \"proposed_action\": {\n    \"description\": \"Check container status and restart the orders service if it has crashed.\",\n    \"dry_run_command\": \"docker inspect orders\"\n  }\n}",
+  "{\n  \"abstain\": false,\n  \"abstain_reason\": null,\n  \"root_cause_component\": \"orders\",\n  \"mechanism\": \"process_crash\",\n  \"affected_components\": [\n    \"gateway\"\n  ],\n  \"confidence\": 0.95,\n  \"hypotheses\": [\n    {\n      \"component\": \"orders\",\n      \"mechanism\": \"process_crash\",\n      \"likelihood\": 0.95,\n      \"supporting_eids\": [\n        \"L:gateway:45\",\n        \"M:db:request_rate:151\"\n      ],\n      \"contradicting_eids\": [],\n      \"rationale\": \"The orders service process terminated or stopped responding around 19:51:53, resulting in connection refused errors observed by the gateway (e.g., L:45) and a complete drop in request rate and metrics for orders.\"\n    },\n    {\n      \"component\": \"orders\",\n      \"mechanism\": \"resource_exhaustion\",\n      \"likelihood\": 0.05,\n      \"supporting_eids\": [\n        \"L:gateway:45\"\n      ],\n      \"contradicting_eids\": [\n        \"M:orders:cpu_pct:116\"\n      ],\n      \"rationale\": \"Resource exhaustion could cause connection refusals, but CPU and memory metrics do not show saturation leading up to the failure.\"\n    }\n  ],\n  \"evidence\": [\n    {\n      \"eid\": \"L:gateway:45\",\n      \"claim\": \"Gateway logs connection refused by orders starting at 19:51:55.\"\n    },\n    {\n      \"eid\": \"M:db:request_rate:151\",\n      \"claim\": \"Orders request rate drops to zero after 19:52:00.\"\n    }\n  ],\n  \"uncertainties\": [\n    \"Exact trigger for the process termination in the orders container.\"\n  ],\n  \"additional_evidence_needed\": [\n    \"Container exit code and system logs from the orders host.\"\n  ],\n  \"proposed_action\": {\n    \"description\": \"Check container status and restart the orders service if it has crashed.\",\n    \"dry_run_command\": \"docker inspect orders\"\n  }\n}"
  ],
  "config": {
   "client": "gemini",
@@ -131,6 +143,7 @@
    },
    "span_slow_factor": 3.0,
    "span_slow_floor_ms": 100.0,
+   "span_onset_time": "end",
    "silence_factor": 2.0,
    "default_interval_s": 15.0,
    "onset_tolerance_s": null,
@@ -144,7 +157,7 @@
    "max_traces": 3,
    "bundle_token_cap": 6000
   },
-  "params_sha256": "8ecbc189ad5ff6dfb0cd8fe250cbcb52a28697bb9667b4d134770154e2562b03",
+  "params_sha256": "3f895f125cc8409fda7dcfdd8d0104ab731df59e984706d7f19a7a187c28c661",
   "token_cap_A_B": 120000,
   "token_spacing": {
    "input_tokens_per_window": 150000,
@@ -154,16 +167,18 @@
   "call_cap_C": 4,
   "topology_sha256": "8c14aedf3c4672152e451b5cf72872edff04b68906d1be70fd52fdd6c177c4ac"
  },
- "commit": "38a8974191b06fffd5ebe23a6c8770b499591a5b",
+ "commit": "c5479d769dc62f8e2a693fc5f73cad7734aee751",
  "dirty": false,
- "timestamp": "2026-11-27T06:41:03Z",
- "wall_s": 63.468,
+ "timestamp": "2026-12-02T17:54:48Z",
+ "wall_s": 62.937,
  "derived_from": "B",
  "bplus": {
   "attempted": true,
   "call_index": 2,
   "validation_errors": [
-   "diagnosis: hypotheses[0]: malformed eids in supporting_eids: ['L:45', 'L:46']; diagnosis: evidence[0] malformed eid 'L:45'"
+   "diagnosis: hypotheses[0]: malformed eids in supporting_eids: ['L:45']",
+   "diagnosis: hypotheses[1]: malformed eids in supporting_eids: ['L:45']",
+   "diagnosis: evidence[0] malformed eid 'L:45'"
   ],
   "original_top": [
    false,
@@ -183,8 +198,6 @@
     "process_crash"
    ]
   ],
-  "outcome": "rejected_outside_evidence_changed",
-  "b_source": "results/dev/B/inc-86938e2882.json",
   "contract": "bplus-contract-v3",
   "eid_changes": [
    {
@@ -194,30 +207,18 @@
    },
    {
     "index": 1,
-    "old": "M:orders:request_rate:163",
-    "new": "M:inventory:request_rate:163"
+    "old": "M:orders:request_rate:151",
+    "new": "M:db:request_rate:151"
    }
   ],
-  "claim_changes": [
-   {
-    "index": 1,
-    "old": "Orders request rate drops to 0 at 19:52:00",
-    "new": "Inventory request rate drops to 0 at 19:52:00"
-   }
-  ],
+  "claim_changes": [],
   "outside_evidence_changed": [
    "hypotheses"
   ],
   "evidence_problems": [],
+  "hypothesis_eid_fixes": [],
   "accepted": false,
-  "hypothesis_eid_fixes": []
- },
- "rederived": {
-  "contract": "bplus-contract-v3",
-  "timestamp": "2026-11-27T14:11:37Z",
-  "model_calls": 0,
-  "from": "stored raw_responses[0] (B's first response) and raw_responses[1] (repair)",
-  "previous_outcome": "rejected_outside_evidence_changed",
-  "previous_status": "invalid_output"
+  "outcome": "rejected_outside_evidence_changed",
+  "b_source": "this run"
  }
 }

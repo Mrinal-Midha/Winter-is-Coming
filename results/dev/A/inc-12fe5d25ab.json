@@ -23,50 +23,46 @@
    "orders",
    "gateway"
   ],
-  "confidence": 0.95,
+  "confidence": 0.99,
   "hypotheses": [
    {
     "component": "payments",
     "mechanism": "process_crash",
-    "likelihood": 0.95,
+    "likelihood": 0.99,
     "supporting_eids": [
      "L:payments:43"
     ],
     "contradicting_eids": [],
-    "rationale": "Payments service logged a critical fatal error in request worker and exited due to a corrupted event loop state. Following this, orders could no longer connect to payments, causing timeouts and cascading failures up to the gateway."
+    "rationale": "Payments service explicitly logs a critical fatal error and process exit at 19:47:38.044Z, leading to subsequent connection failures from the orders service."
    }
   ],
   "evidence": [
    {
     "eid": "L:payments:43",
-    "claim": "Payments service experienced a fatal error in request worker, causing the process to exit."
+    "claim": "Payments service process exited following a fatal error in request worker."
    },
    {
     "eid": "L:orders:44",
-    "claim": "Orders service began failing to connect to payments due to the process being down."
+    "claim": "Orders service starts failing to connect to the payments service."
    },
    {
-    "eid": "L:gateway:51",
-    "claim": "Gateway experienced timeouts calling orders because orders was blocked waiting on downstream payments."
+    "eid": "L:gateway:52",
+    "claim": "Gateway starts receiving timeouts from orders when attempting checkouts due to downstream payment failures."
    }
   ],
-  "uncertainties": [
-   "Exact trigger for the event loop state corruption in payments."
-  ],
-  "additional_evidence_needed": [
-   "Payments service core dumps or system-level OOM / crash logs prior to timestamp 19:47:38.044."
-  ],
+  "uncertainties": [],
+  "additional_evidence_needed": [],
   "proposed_action": {
-   "description": "Check the status of the payments service container or process.",
-   "dry_run_command": "systemctl status payments",
+   "description": "Restart the payments service process or container.",
+   "dry_run_command": "kubectl get pods -l service=payments",
    "requires_approval": true
   },
   "usage": {
    "model": "gemini-3.5-flash-lite",
    "calls": 1,
-   "input_tokens": 21624,
-   "output_tokens": 444,
-   "latency_s": 2.14
+   "input_tokens": 21834,
+   "output_tokens": 382,
+   "latency_s": 1.954
   },
   "human_review": {
    "state": "pending"
@@ -75,13 +71,13 @@
  "usage": {
   "model": "gemini-3.5-flash-lite",
   "calls": 1,
-  "input_tokens": 21624,
-  "output_tokens": 444,
-  "latency_s": 2.14,
+  "input_tokens": 21834,
+  "output_tokens": 382,
+  "latency_s": 1.954,
   "http_retries": 0,
   "http_429": 0,
   "cache_hits": 0,
-  "spacing_wait_s": 1.282,
+  "spacing_wait_s": 54.515,
   "cost_usd": 0.0
  },
  "truncation": {
@@ -90,11 +86,11 @@
   "records_dropped": 0,
   "truncated": false,
   "token_cap": 120000,
-  "prompt_tokens_est": 12344,
+  "prompt_tokens_est": 12668,
   "records_offered_all_files": 852
  },
  "raw_responses": [
-  "{\n  \"abstain\": false,\n  \"abstain_reason\": null,\n  \"root_cause_component\": \"payments\",\n  \"mechanism\": \"process_crash\",\n  \"affected_components\": [\n    \"orders\",\n    \"gateway\"\n  ],\n  \"confidence\": 0.95,\n  \"hypotheses\": [\n    {\n      \"component\": \"payments\",\n      \"mechanism\": \"process_crash\",\n      \"likelihood\": 0.95,\n      \"supporting_eids\": [\n        \"L:payments:43\"\n      ],\n      \"contradicting_eids\": [],\n      \"rationale\": \"Payments service logged a critical fatal error in request worker and exited due to a corrupted event loop state. Following this, orders could no longer connect to payments, causing timeouts and cascading failures up to the gateway.\"\n    }\n  ],\n  \"evidence\": [\n    {\n      \"eid\": \"L:payments:43\",\n      \"claim\": \"Payments service experienced a fatal error in request worker, causing the process to exit.\"\n    },\n    {\n      \"eid\": \"L:orders:44\",\n      \"claim\": \"Orders service began failing to connect to payments due to the process being down.\"\n    },\n    {\n      \"eid\": \"L:gateway:51\",\n      \"claim\": \"Gateway experienced timeouts calling orders because orders was blocked waiting on downstream payments.\"\n    }\n  ],\n  \"uncertainties\": [\n    \"Exact trigger for the event loop state corruption in payments.\"\n  ],\n  \"additional_evidence_needed\": [\n    \"Payments service core dumps or system-level OOM / crash logs prior to timestamp 19:47:38.044.\"\n  ],\n  \"proposed_action\": {\n    \"description\": \"Check the status of the payments service container or process.\",\n    \"dry_run_command\": \"systemctl status payments\"\n  }\n}"
+  "{\n  \"abstain\": false,\n  \"abstain_reason\": null,\n  \"root_cause_component\": \"payments\",\n  \"mechanism\": \"process_crash\",\n  \"affected_components\": [\n    \"orders\",\n    \"gateway\"\n  ],\n  \"confidence\": 0.99,\n  \"hypotheses\": [\n    {\n      \"component\": \"payments\",\n      \"mechanism\": \"process_crash\",\n      \"likelihood\": 0.99,\n      \"supporting_eids\": [\n        \"L:payments:43\"\n      ],\n      \"contradicting_eids\": [],\n      \"rationale\": \"Payments service explicitly logs a critical fatal error and process exit at 19:47:38.044Z, leading to subsequent connection failures from the orders service.\"\n    }\n  ],\n  \"evidence\": [\n    {\n      \"eid\": \"L:payments:43\",\n      \"claim\": \"Payments service process exited following a fatal error in request worker.\"\n    },\n    {\n      \"eid\": \"L:orders:44\",\n      \"claim\": \"Orders service starts failing to connect to the payments service.\"\n    },\n    {\n      \"eid\": \"L:gateway:52\",\n      \"claim\": \"Gateway starts receiving timeouts from orders when attempting checkouts due to downstream payment failures.\"\n    }\n  ],\n  \"uncertainties\": [],\n  \"additional_evidence_needed\": [],\n  \"proposed_action\": {\n    \"description\": \"Restart the payments service process or container.\",\n    \"dry_run_command\": \"kubectl get pods -l service=payments\"\n  }\n}"
  ],
  "config": {
   "client": "gemini",
@@ -123,6 +119,7 @@
    },
    "span_slow_factor": 3.0,
    "span_slow_floor_ms": 100.0,
+   "span_onset_time": "end",
    "silence_factor": 2.0,
    "default_interval_s": 15.0,
    "onset_tolerance_s": null,
@@ -136,13 +133,18 @@
    "max_traces": 3,
    "bundle_token_cap": 6000
   },
-  "params_sha256": "8ecbc189ad5ff6dfb0cd8fe250cbcb52a28697bb9667b4d134770154e2562b03",
+  "params_sha256": "3f895f125cc8409fda7dcfdd8d0104ab731df59e984706d7f19a7a187c28c661",
   "token_cap_A_B": 120000,
+  "token_spacing": {
+   "input_tokens_per_window": 150000,
+   "window_s": 65.0,
+   "est_chars_per_token": 2.0
+  },
   "call_cap_C": 4,
   "topology_sha256": "8c14aedf3c4672152e451b5cf72872edff04b68906d1be70fd52fdd6c177c4ac"
  },
- "commit": "ca11de79b527e485b8d75aeb183014e3d6abe3e6",
+ "commit": "c5479d769dc62f8e2a693fc5f73cad7734aee751",
  "dirty": false,
- "timestamp": "2026-11-26T20:54:20Z",
- "wall_s": 3.672
+ "timestamp": "2026-12-02T17:48:12Z",
+ "wall_s": 56.625
 }

@@ -24,52 +24,64 @@
    "orders",
    "gateway"
   ],
-  "confidence": 0.99,
+  "confidence": 0.98,
   "hypotheses": [
    {
     "component": "db",
     "mechanism": "process_crash",
-    "likelihood": 0.99,
+    "likelihood": 0.98,
     "supporting_eids": [
-     "L:db:43",
-     "L:inventory:45",
-     "L:inventory:68"
+     "L:db:43"
     ],
     "contradicting_eids": [],
-    "rationale": "The database process logged a fatal error in the request worker and exited, causing subsequent connection attempts from inventory to fail."
+    "rationale": "Database log L:db:43 explicitly indicates a critical fatal error in the request worker, causing the process to exit with exit code 1. This directly explains subsequent connection failures from inventory and timeout cascades across orders and gateway."
+   },
+   {
+    "component": "db",
+    "mechanism": "resource_exhaustion",
+    "likelihood": 0.02,
+    "supporting_eids": [],
+    "contradicting_eids": [
+     "L:db:43"
+    ],
+    "rationale": "Resource exhaustion could cause connection failures, but L:db:43 explicitly states a process exit due to a corrupted event loop rather than gradual resource starvation."
    }
   ],
   "evidence": [
    {
     "eid": "L:db:43",
-    "claim": "Database worker process encountered a fatal error and exited."
+    "claim": "Database worker process crashed with a fatal SystemError and exited."
    },
    {
     "eid": "L:inventory:45",
     "claim": "Inventory service starts failing to connect to the database."
    },
    {
-    "eid": "L:inventory:68",
-    "claim": "Inventory service reports database call failures."
+    "eid": "L:orders:47",
+    "claim": "Orders service times out waiting for inventory as a cascading effect."
+   },
+   {
+    "eid": "L:gateway:63",
+    "claim": "Gateway experiences 504 Gateway Timeouts due to downstream propagation."
    }
   ],
   "uncertainties": [
-   "Exact cause of the event loop state corruption in the database worker process."
+   "Whether the corrupted event loop in the database worker was triggered by a specific malformed query or an internal runtime bug."
   ],
   "additional_evidence_needed": [
-   "Database container/process restart logs and system metrics prior to the crash."
+   "Database container restart logs or core dump analysis"
   ],
   "proposed_action": {
-   "description": "Check database service status and restart if necessary.",
-   "dry_run_command": "systemctl status db-worker",
+   "description": "Verify database service status and restart if necessary.",
+   "dry_run_command": "systemctl status db-service",
    "requires_approval": true
   },
   "usage": {
    "model": "gemini-3.5-flash-lite",
    "calls": 1,
-   "input_tokens": 45478,
-   "output_tokens": 420,
-   "latency_s": 16.953
+   "input_tokens": 45688,
+   "output_tokens": 580,
+   "latency_s": 2.812
   },
   "human_review": {
    "state": "pending"
@@ -78,13 +90,13 @@
  "usage": {
   "model": "gemini-3.5-flash-lite",
   "calls": 1,
-  "input_tokens": 45478,
-  "output_tokens": 420,
-  "latency_s": 16.953,
-  "http_retries": 1,
-  "http_429": 1,
+  "input_tokens": 45688,
+  "output_tokens": 580,
+  "latency_s": 2.812,
+  "http_retries": 0,
+  "http_429": 0,
   "cache_hits": 0,
-  "spacing_wait_s": 1.578,
+  "spacing_wait_s": 0.016,
   "cost_usd": 0.0
  },
  "truncation": {
@@ -93,11 +105,11 @@
   "records_dropped": 0,
   "truncated": false,
   "token_cap": 120000,
-  "prompt_tokens_est": 25831,
+  "prompt_tokens_est": 26155,
   "records_offered_all_files": 1077
  },
  "raw_responses": [
-  "{\n  \"abstain\": false,\n  \"abstain_reason\": null,\n  \"root_cause_component\": \"db\",\n  \"mechanism\": \"process_crash\",\n  \"affected_components\": [\n    \"inventory\",\n    \"orders\",\n    \"gateway\"\n  ],\n  \"confidence\": 0.99,\n  \"hypotheses\": [\n    {\n      \"component\": \"db\",\n      \"mechanism\": \"process_crash\",\n      \"likelihood\": 0.99,\n      \"supporting_eids\": [\n        \"L:db:43\",\n        \"L:inventory:45\",\n        \"L:inventory:68\"\n      ],\n      \"contradicting_eids\": [],\n      \"rationale\": \"The database process logged a fatal error in the request worker and exited, causing subsequent connection attempts from inventory to fail.\"\n    }\n  ],\n  \"evidence\": [\n    {\n      \"eid\": \"L:db:43\",\n      \"claim\": \"Database worker process encountered a fatal error and exited.\"\n    },\n    {\n      \"eid\": \"L:inventory:45\",\n      \"claim\": \"Inventory service starts failing to connect to the database.\"\n    },\n    {\n      \"eid\": \"L:inventory:68\",\n      \"claim\": \"Inventory service reports database call failures.\"\n    }\n  ],\n  \"uncertainties\": [\n    \"Exact cause of the event loop state corruption in the database worker process.\"\n  ],\n  \"additional_evidence_needed\": [\n    \"Database container/process restart logs and system metrics prior to the crash.\"\n  ],\n  \"proposed_action\": {\n    \"description\": \"Check database service status and restart if necessary.\",\n    \"dry_run_command\": \"systemctl status db-worker\"\n  }\n}"
+  "{\n  \"abstain\": false,\n  \"abstain_reason\": null,\n  \"root_cause_component\": \"db\",\n  \"mechanism\": \"process_crash\",\n  \"affected_components\": [\n    \"inventory\",\n    \"orders\",\n    \"gateway\"\n  ],\n  \"confidence\": 0.98,\n  \"hypotheses\": [\n    {\n      \"component\": \"db\",\n      \"mechanism\": \"process_crash\",\n      \"likelihood\": 0.98,\n      \"supporting_eids\": [\n        \"L:db:43\"\n      ],\n      \"contradicting_eids\": [],\n      \"rationale\": \"Database log L:db:43 explicitly indicates a critical fatal error in the request worker, causing the process to exit with exit code 1. This directly explains subsequent connection failures from inventory and timeout cascades across orders and gateway.\"\n    },\n    {\n      \"component\": \"db\",\n      \"mechanism\": \"resource_exhaustion\",\n      \"likelihood\": 0.02,\n      \"supporting_eids\": [],\n      \"contradicting_eids\": [\n        \"L:db:43\"\n      ],\n      \"rationale\": \"Resource exhaustion could cause connection failures, but L:db:43 explicitly states a process exit due to a corrupted event loop rather than gradual resource starvation.\"\n    }\n  ],\n  \"evidence\": [\n    {\n      \"eid\": \"L:db:43\",\n      \"claim\": \"Database worker process crashed with a fatal SystemError and exited.\"\n    },\n    {\n      \"eid\": \"L:inventory:45\",\n      \"claim\": \"Inventory service starts failing to connect to the database.\"\n    },\n    {\n      \"eid\": \"L:orders:47\",\n      \"claim\": \"Orders service times out waiting for inventory as a cascading effect.\"\n    },\n    {\n      \"eid\": \"L:gateway:63\",\n      \"claim\": \"Gateway experiences 504 Gateway Timeouts due to downstream propagation.\"\n    }\n  ],\n  \"uncertainties\": [\n    \"Whether the corrupted event loop in the database worker was triggered by a specific malformed query or an internal runtime bug.\"\n  ],\n  \"additional_evidence_needed\": [\n    \"Database container restart logs or core dump analysis\"\n  ],\n  \"proposed_action\": {\n    \"description\": \"Verify database service status and restart if necessary.\",\n    \"dry_run_command\": \"systemctl status db-service\"\n  }\n}"
  ],
  "config": {
   "client": "gemini",
@@ -126,6 +138,7 @@
    },
    "span_slow_factor": 3.0,
    "span_slow_floor_ms": 100.0,
+   "span_onset_time": "end",
    "silence_factor": 2.0,
    "default_interval_s": 15.0,
    "onset_tolerance_s": null,
@@ -139,13 +152,18 @@
    "max_traces": 3,
    "bundle_token_cap": 6000
   },
-  "params_sha256": "8ecbc189ad5ff6dfb0cd8fe250cbcb52a28697bb9667b4d134770154e2562b03",
+  "params_sha256": "3f895f125cc8409fda7dcfdd8d0104ab731df59e984706d7f19a7a187c28c661",
   "token_cap_A_B": 120000,
+  "token_spacing": {
+   "input_tokens_per_window": 150000,
+   "window_s": 65.0,
+   "est_chars_per_token": 2.0
+  },
   "call_cap_C": 4,
   "topology_sha256": "8c14aedf3c4672152e451b5cf72872edff04b68906d1be70fd52fdd6c177c4ac"
  },
- "commit": "ca11de79b527e485b8d75aeb183014e3d6abe3e6",
+ "commit": "c5479d769dc62f8e2a693fc5f73cad7734aee751",
  "dirty": false,
- "timestamp": "2026-11-26T20:53:01Z",
- "wall_s": 18.657
+ "timestamp": "2026-12-02T17:41:43Z",
+ "wall_s": 2.984
 }

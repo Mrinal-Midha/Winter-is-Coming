@@ -1,0 +1,142 @@
+{
+ "client": "gemini",
+ "llm_used": true,
+ "method": "B",
+ "incident_id": "inc-ae1e6d6d87",
+ "run_id": "S03-7",
+ "scenario_id": "S03",
+ "split": "dev",
+ "reserve": false,
+ "source": "benchmark",
+ "run_path": "benchmark/S03-7",
+ "telemetry_sha256": "9511d6e999775ae64ac04f7e911eaa3d4acf139c6277a7f0e244f4a50db5fd79",
+ "topology_sha256": "8c14aedf3c4672152e451b5cf72872edff04b68906d1be70fd52fdd6c177c4ac",
+ "status": "ok",
+ "failure": null,
+ "diagnosis": {
+  "run_id": "inc-ae1e6d6d87",
+  "abstain": false,
+  "abstain_reason": null,
+  "root_cause_component": "db",
+  "mechanism": "process_crash",
+  "affected_components": [
+   "inventory",
+   "orders",
+   "gateway"
+  ],
+  "confidence": 0.98,
+  "hypotheses": [
+   {
+    "component": "db",
+    "mechanism": "process_crash",
+    "likelihood": 0.98,
+    "supporting_eids": [
+     "L:db:43"
+    ],
+    "contradicting_eids": [],
+    "rationale": "Database log L:db:43 explicitly reports a fatal error in the request worker and process exiting at 2014:02.944Z. Following this, inventory service logs and spans show repeated failures connecting to the db, which propagates up to orders and gateway as timeouts."
+   }
+  ],
+  "evidence": [
+   {
+    "eid": "L:db:43",
+    "claim": "Database logs fatal error in request worker and process exiting with exit code 1."
+   },
+   {
+    "eid": "L:inventory:68",
+    "claim": "Inventory fails to call db with 'could not connect to db within 1000ms' following the database crash."
+   }
+  ],
+  "uncertainties": [],
+  "additional_evidence_needed": [
+   "System kernel logs or container OOM/restart logs for the database process."
+  ],
+  "proposed_action": {
+   "description": "Inspect database container status and restart or recover the database service worker process.",
+   "dry_run_command": "docker inspect db-service",
+   "requires_approval": true
+  },
+  "usage": {
+   "model": "gemini-3.5-flash-lite",
+   "calls": 1,
+   "input_tokens": 106394,
+   "output_tokens": 412,
+   "latency_s": 3.047
+  },
+  "human_review": {
+   "state": "pending"
+  }
+ },
+ "usage": {
+  "model": "gemini-3.5-flash-lite",
+  "calls": 1,
+  "input_tokens": 106394,
+  "output_tokens": 412,
+  "latency_s": 3.047,
+  "http_retries": 0,
+  "http_429": 0,
+  "cache_hits": 0,
+  "spacing_wait_s": 1.781,
+  "cost_usd": 0.0
+ },
+ "truncation": {
+  "records_offered": 1077,
+  "records_included": 1077,
+  "records_dropped": 0,
+  "truncated": false,
+  "token_cap": 120000,
+  "prompt_tokens_est": 54689
+ },
+ "raw_responses": [
+  "{\n  \"abstain\": false,\n  \"abstain_reason\": null,\n  \"root_cause_component\": \"db\",\n  \"mechanism\": \"process_crash\",\n  \"affected_components\": [\n    \"inventory\",\n    \"orders\",\n    \"gateway\"\n  ],\n  \"confidence\": 0.98,\n  \"hypotheses\": [\n    {\n      \"component\": \"db\",\n      \"mechanism\": \"process_crash\",\n      \"likelihood\": 0.98,\n      \"supporting_eids\": [\n        \"L:db:43\"\n      ],\n      \"contradicting_eids\": [],\n      \"rationale\": \"Database log L:db:43 explicitly reports a fatal error in the request worker and process exiting at 2014:02.944Z. Following this, inventory service logs and spans show repeated failures connecting to the db, which propagates up to orders and gateway as timeouts.\"\n    }\n  ],\n  \"evidence\": [\n    {\n      \"eid\": \"L:db:43\",\n      \"claim\": \"Database logs fatal error in request worker and process exiting with exit code 1.\"\n    },\n    {\n      \"eid\": \"L:inventory:68\",\n      \"claim\": \"Inventory fails to call db with 'could not connect to db within 1000ms' following the database crash.\"\n    }\n  ],\n  \"uncertainties\": [],\n  \"additional_evidence_needed\": [\n    \"System kernel logs or container OOM/restart logs for the database process.\"\n  ],\n  \"proposed_action\": {\n    \"description\": \"Inspect database container status and restart or recover the database service worker process.\",\n    \"dry_run_command\": \"docker inspect db-service\"\n  }\n}"
+ ],
+ "config": {
+  "client": "gemini",
+  "model": "gemini-3.5-flash-lite",
+  "price_input_per_1m": 0.0,
+  "price_output_per_1m": 0.0,
+  "max_calls": 4,
+  "max_http_retries": 4,
+  "min_call_interval_s": 4.5,
+  "request_timeout_s": 300.0,
+  "temperature": 0.0,
+  "thinking_level": "(model default)",
+  "max_output_tokens": 8192,
+  "params": {
+   "baseline_frac": 0.25,
+   "metric_k_sigma": 4.0,
+   "metric_rel": 0.5,
+   "metric_floor": {
+    "p95_latency_ms": 50.0,
+    "error_rate": 0.02,
+    "request_rate": 5.0,
+    "cpu_pct": 15.0,
+    "mem_mb": 50.0,
+    "pool_in_use": 2.0,
+    "pool_size": 0.5
+   },
+   "span_slow_factor": 3.0,
+   "span_slow_floor_ms": 100.0,
+   "silence_factor": 2.0,
+   "default_interval_s": 15.0,
+   "onset_tolerance_s": null,
+   "ambiguity_margin": 0.2,
+   "min_confidence": 0.5,
+   "abstain_confidence_cap": 0.4,
+   "verifier_penalty": 0.5,
+   "consistency_penalty": 0.7,
+   "max_suspects": 3,
+   "max_log_templates_per_service": 4,
+   "max_traces": 3,
+   "bundle_token_cap": 6000
+  },
+  "params_sha256": "8ecbc189ad5ff6dfb0cd8fe250cbcb52a28697bb9667b4d134770154e2562b03",
+  "token_cap_A_B": 120000,
+  "call_cap_C": 4,
+  "topology_sha256": "8c14aedf3c4672152e451b5cf72872edff04b68906d1be70fd52fdd6c177c4ac"
+ },
+ "commit": "ca11de79b527e485b8d75aeb183014e3d6abe3e6",
+ "dirty": false,
+ "timestamp": "2026-11-26T20:53:07Z",
+ "wall_s": 4.953
+}

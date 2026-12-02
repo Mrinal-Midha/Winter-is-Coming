@@ -18,7 +18,7 @@
   "abstain": false,
   "abstain_reason": null,
   "root_cause_component": "db",
-  "mechanism": "resource_exhaustion",
+  "mechanism": "latency_injection",
   "affected_components": [
    "payments",
    "orders",
@@ -28,55 +28,49 @@
   "hypotheses": [
    {
     "component": "db",
-    "mechanism": "resource_exhaustion",
+    "mechanism": "latency_injection",
     "likelihood": 0.95,
     "supporting_eids": [
-     "L:db:1",
      "L:db:119",
-     "L:db:177",
      "L:db:178",
-     "L:payments:48",
-     "L:payments:58",
-     "L:payments:70",
-     "L:payments:83",
-     "L:payments:118",
-     "L:payments:142"
+     "L:payments:45",
+     "L:payments:48"
     ],
     "contradicting_eids": [],
-    "rationale": "Database operations such as automatic vacuuming and heavy updates (L:db:1, L:db:119, L:db:177, L:db:178) caused high contention and slow queries, leading to downstream connection timeouts and errors in payments, orders, and gateway."
+    "rationale": "Database queries intermittently take hundreds of milliseconds (e.g. UPDATE stock took 571ms), causing downstream queries from the payments service to time out and trigger retries, eventually cascading to orders and gateway failures."
    }
   ],
   "evidence": [
    {
     "eid": "L:db:119",
-    "claim": "Database slow query warning: UPDATE stock took 571ms"
+    "claim": "Database logs a slow query UPDATE stock taking 571ms."
    },
    {
     "eid": "L:db:178",
-    "claim": "Database slow query warning: UPDATE stock took 350ms"
+    "claim": "Database logs a slow query UPDATE stock taking 350ms."
    },
    {
     "eid": "L:payments:48",
-    "claim": "Payments service experienced timeouts calling the database"
+    "claim": "Payments service reports timeouts calling the database."
    }
   ],
   "uncertainties": [
-   "Exact concurrency limits and connection pool sizes on the database."
+   "Whether the database latency is caused by external locking or resource contention on storage."
   ],
   "additional_evidence_needed": [
-   "Database CPU and memory utilization metrics during the incident window."
+   "Database CPU and IO utilization metrics during the incident window."
   ],
   "proposed_action": {
-   "description": "Inspect active database connections and slow query logs.",
-   "dry_run_command": "psql -c 'SELECT pid, query, state, age(clock_timestamp(), query_start) FROM pg_stat_activity WHERE state != '",
+   "description": "Examine database query performance and active locks.",
+   "dry_run_command": "pg_stat_activity",
    "requires_approval": true
   },
   "usage": {
    "model": "gemini-3.5-flash-lite",
    "calls": 1,
-   "input_tokens": 24846,
-   "output_tokens": 564,
-   "latency_s": 2.422
+   "input_tokens": 25056,
+   "output_tokens": 461,
+   "latency_s": 3.156
   },
   "human_review": {
    "state": "pending"
@@ -85,13 +79,13 @@
  "usage": {
   "model": "gemini-3.5-flash-lite",
   "calls": 1,
-  "input_tokens": 24846,
-  "output_tokens": 564,
-  "latency_s": 2.422,
+  "input_tokens": 25056,
+  "output_tokens": 461,
+  "latency_s": 3.156,
   "http_retries": 0,
   "http_429": 0,
   "cache_hits": 0,
-  "spacing_wait_s": 1.453,
+  "spacing_wait_s": 54.375,
   "cost_usd": 0.0
  },
  "truncation": {
@@ -100,11 +94,11 @@
   "records_dropped": 0,
   "truncated": false,
   "token_cap": 120000,
-  "prompt_tokens_est": 13932,
+  "prompt_tokens_est": 14256,
   "records_offered_all_files": 1085
  },
  "raw_responses": [
-  "{\n  \"abstain\": false,\n  \"abstain_reason\": null,\n  \"root_cause_component\": \"db\",\n  \"mechanism\": \"resource_exhaustion\",\n  \"affected_components\": [\n    \"payments\",\n    \"orders\",\n    \"gateway\"\n  ],\n  \"confidence\": 0.95,\n  \"hypotheses\": [\n    {\n      \"component\": \"db\",\n      \"mechanism\": \"resource_exhaustion\",\n      \"likelihood\": 0.95,\n      \"supporting_eids\": [\n        \"L:db:1\",\n        \"L:db:119\",\n        \"L:db:177\",\n        \"L:db:178\",\n        \"L:payments:48\",\n        \"L:payments:58\",\n        \"L:payments:70\",\n        \"L:payments:83\",\n        \"L:payments:118\",\n        \"L:payments:142\"\n      ],\n      \"contradicting_eids\": [],\n      \"rationale\": \"Database operations such as automatic vacuuming and heavy updates (L:db:1, L:db:119, L:db:177, L:db:178) caused high contention and slow queries, leading to downstream connection timeouts and errors in payments, orders, and gateway.\"\n    }\n  ],\n  \"evidence\": [\n    {\n      \"eid\": \"L:db:119\",\n      \"claim\": \"Database slow query warning: UPDATE stock took 571ms\"\n    },\n    {\n      \"eid\": \"L:db:178\",\n      \"claim\": \"Database slow query warning: UPDATE stock took 350ms\"\n    },\n    {\n      \"eid\": \"L:payments:48\",\n      \"claim\": \"Payments service experienced timeouts calling the database\"\n    }\n  ],\n  \"uncertainties\": [\n    \"Exact concurrency limits and connection pool sizes on the database.\"\n  ],\n  \"additional_evidence_needed\": [\n    \"Database CPU and memory utilization metrics during the incident window.\"\n  ],\n  \"proposed_action\": {\n    \"description\": \"Inspect active database connections and slow query logs.\",\n    \"dry_run_command\": \"psql -c 'SELECT pid, query, state, age(clock_timestamp(), query_start) FROM pg_stat_activity WHERE state != '\"}\n}"
+  "{\n  \"abstain\": false,\n  \"abstain_reason\": null,\n  \"root_cause_component\": \"db\",\n  \"mechanism\": \"latency_injection\",\n  \"affected_components\": [\n    \"payments\",\n    \"orders\",\n    \"gateway\"\n  ],\n  \"confidence\": 0.95,\n  \"hypotheses\": [\n    {\n      \"component\": \"db\",\n      \"mechanism\": \"latency_injection\",\n      \"likelihood\": 0.95,\n      \"supporting_eids\": [\n        \"L:db:119\",\n        \"L:db:178\",\n        \"L:payments:45\",\n        \"L:payments:48\"\n      ],\n      \"contradicting_eids\": [],\n      \"rationale\": \"Database queries intermittently take hundreds of milliseconds (e.g. UPDATE stock took 571ms), causing downstream queries from the payments service to time out and trigger retries, eventually cascading to orders and gateway failures.\"\n    }\n  ],\n  \"evidence\": [\n    {\n      \"eid\": \"L:db:119\",\n      \"claim\": \"Database logs a slow query UPDATE stock taking 571ms.\"\n    },\n    {\n      \"eid\": \"L:db:178\",\n      \"claim\": \"Database logs a slow query UPDATE stock taking 350ms.\"\n    },\n    {\n      \"eid\": \"L:payments:48\",\n      \"claim\": \"Payments service reports timeouts calling the database.\"\n    }\n  ],\n  \"uncertainties\": [\n    \"Whether the database latency is caused by external locking or resource contention on storage.\"\n  ],\n  \"additional_evidence_needed\": [\n    \"Database CPU and IO utilization metrics during the incident window.\"\n  ],\n  \"proposed_action\": {\n    \"description\": \"Examine database query performance and active locks.\",\n    \"dry_run_command\": \"pg_stat_activity\"\n  }\n}"
  ],
  "config": {
   "client": "gemini",
@@ -133,6 +127,7 @@
    },
    "span_slow_factor": 3.0,
    "span_slow_floor_ms": 100.0,
+   "span_onset_time": "end",
    "silence_factor": 2.0,
    "default_interval_s": 15.0,
    "onset_tolerance_s": null,
@@ -146,13 +141,18 @@
    "max_traces": 3,
    "bundle_token_cap": 6000
   },
-  "params_sha256": "8ecbc189ad5ff6dfb0cd8fe250cbcb52a28697bb9667b4d134770154e2562b03",
+  "params_sha256": "3f895f125cc8409fda7dcfdd8d0104ab731df59e984706d7f19a7a187c28c661",
   "token_cap_A_B": 120000,
+  "token_spacing": {
+   "input_tokens_per_window": 150000,
+   "window_s": 65.0,
+   "est_chars_per_token": 2.0
+  },
   "call_cap_C": 4,
   "topology_sha256": "8c14aedf3c4672152e451b5cf72872edff04b68906d1be70fd52fdd6c177c4ac"
  },
- "commit": "ca11de79b527e485b8d75aeb183014e3d6abe3e6",
+ "commit": "c5479d769dc62f8e2a693fc5f73cad7734aee751",
  "dirty": false,
- "timestamp": "2026-11-26T20:54:33Z",
- "wall_s": 4.015
+ "timestamp": "2026-12-02T17:49:19Z",
+ "wall_s": 57.719
 }

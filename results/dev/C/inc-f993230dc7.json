@@ -22,61 +22,49 @@
   "affected_components": [
    "gateway"
   ],
-  "confidence": 0.95,
+  "confidence": 0.9,
   "hypotheses": [
    {
     "component": "orders",
     "mechanism": "error_injection",
-    "likelihood": 0.95,
+    "likelihood": 0.9,
     "supporting_eids": [
      "S:17873b4b600a",
      "L:orders:54",
      "L:orders:74",
      "M:orders:error_rate:207"
     ],
-    "contradicting_eids": [
-     "M:orders:cpu_pct:364",
-     "M:orders:mem_mb:365",
-     "M:orders:p95_latency_ms:363"
-    ],
-    "rationale": "The orders service directly generated unhandled errors (seen in logs L:orders:54 and L:orders:74) resulting in 500 error responses returned to the gateway, causing gateway to fail without any resource exhaustion or latency build-up in orders."
+    "contradicting_eids": [],
+    "rationale": "The service orders experienced internal unhandled errors (error_injection) returning HTTP 500 status codes, causing upstream gateway calls to fail as observed in S:17873b4b600a and L:orders:54."
    }
   ],
   "evidence": [
    {
-    "eid": "S:7b9037748150",
-    "claim": "gateway recorded span error for GET /api/catalog"
-   },
-   {
     "eid": "S:17873b4b600a",
-    "claim": "orders recorded span error for browse operation"
+    "claim": "orders service experienced first span anomaly with status error during browse operation"
    },
    {
     "eid": "L:orders:54",
-    "claim": "orders logged unhandled error while processing browse"
+    "claim": "orders service logged unhandled error while processing browse"
    },
    {
     "eid": "L:gateway:55",
-    "claim": "gateway logged that call to orders failed with 500"
-   },
-   {
-    "eid": "M:orders:error_rate:207",
-    "claim": "orders error rate increased to 0.333"
+    "claim": "gateway service logged failure due to orders returning 500"
    }
   ],
   "uncertainties": [],
   "additional_evidence_needed": [],
   "proposed_action": {
-   "description": "Inspect recent orders service deployment or configuration changes for code paths throwing unhandled exceptions.",
+   "description": "Inspect orders service configuration and recent logs for unhandled exception causes.",
    "dry_run_command": "kubectl logs deployment/orders --tail=100",
    "requires_approval": true
   },
   "usage": {
    "model": "gemini-3.5-flash-lite",
    "calls": 1,
-   "input_tokens": 3969,
-   "output_tokens": 571,
-   "latency_s": 2.093,
+   "input_tokens": 4111,
+   "output_tokens": 432,
+   "latency_s": 1.719,
    "thoughts_tokens": 0,
    "http_retries": 0,
    "cost_usd": 0.0,
@@ -91,13 +79,13 @@
  "usage": {
   "model": "gemini-3.5-flash-lite",
   "calls": 1,
-  "input_tokens": 3969,
-  "output_tokens": 571,
-  "latency_s": 2.093,
+  "input_tokens": 4111,
+  "output_tokens": 432,
+  "latency_s": 1.719,
   "http_retries": 0,
   "http_429": 0,
   "cache_hits": 0,
-  "spacing_wait_s": 1.407,
+  "spacing_wait_s": 0.563,
   "cost_usd": 0.0,
   "call_cap": 4,
   "budget_cap_hit": false
@@ -137,6 +125,7 @@
    },
    "span_slow_factor": 3.0,
    "span_slow_floor_ms": 100.0,
+   "span_onset_time": "end",
    "silence_factor": 2.0,
    "default_interval_s": 15.0,
    "onset_tolerance_s": null,
@@ -150,15 +139,20 @@
    "max_traces": 3,
    "bundle_token_cap": 6000
   },
-  "params_sha256": "8ecbc189ad5ff6dfb0cd8fe250cbcb52a28697bb9667b4d134770154e2562b03",
+  "params_sha256": "3f895f125cc8409fda7dcfdd8d0104ab731df59e984706d7f19a7a187c28c661",
   "token_cap_A_B": 120000,
+  "token_spacing": {
+   "input_tokens_per_window": 150000,
+   "window_s": 65.0,
+   "est_chars_per_token": 2.0
+  },
   "call_cap_C": 4,
   "topology_sha256": "8c14aedf3c4672152e451b5cf72872edff04b68906d1be70fd52fdd6c177c4ac"
  },
- "commit": "ca11de79b527e485b8d75aeb183014e3d6abe3e6",
+ "commit": "c5479d769dc62f8e2a693fc5f73cad7734aee751",
  "dirty": false,
- "timestamp": "2026-11-26T20:54:15Z",
- "wall_s": 3.734,
+ "timestamp": "2026-12-02T17:47:15Z",
+ "wall_s": 2.422,
  "pipeline": {
   "verifier": {
    "first_pass": [],
@@ -177,33 +171,33 @@
    "truncated_items": 0
   },
   "prompt": {
-   "version": "c-v1",
-   "sha256": "d2041ea61db0b72830d1d4f7f8501e0bc6e44952df0f2e01843779499a07fe1b"
+   "version": "c-v1-sd1.1",
+   "sha256": "9681369ce880fad3825a9db052dcdcd5a1800488b200738272f968bfcffc15cd"
   },
   "llm_calls": [
    {
     "kind": "diagnose",
     "ok": true,
     "model": "gemini-3.5-flash-lite",
-    "input_tokens": 3969,
-    "output_tokens": 571,
+    "input_tokens": 4111,
+    "output_tokens": 432,
     "thoughts_tokens": 0,
-    "latency_s": 2.093,
+    "latency_s": 1.719,
     "http_attempts": 1,
     "finish_reason": "STOP",
     "cached": false,
     "retry_log": [],
     "thinking_level": "(model default)",
-    "spacing_wait_s": 1.407,
-    "response_text": "{\n \"abstain\": false,\n \"abstain_reason\": null,\n \"root_cause_component\": \"orders\",\n \"mechanism\": \"error_injection\",\n \"affected_components\": [\n  \"gateway\"\n ],\n \"confidence\": 0.95,\n \"hypotheses\": [\n  {\n   \"component\": \"orders\",\n   \"mechanism\": \"error_injection\",\n   \"likelihood\": 0.95,\n   \"supporting_eids\": [\n    \"S:17873b4b600a\",\n    \"L:orders:54\",\n    \"L:orders:74\",\n    \"M:orders:error_rate:207\"\n   ],\n   \"contradicting_eids\": [\n    \"M:orders:cpu_pct:364\",\n    \"M:orders:mem_mb:365\",\n    \"M:orders:p95_latency_ms:363\"\n   ],\n   \"rationale\": \"The orders service directly generated unhandled errors (seen in logs L:orders:54 and L:orders:74) resulting in 500 error responses returned to the gateway, causing gateway to fail without any resource exhaustion or latency build-up in orders.\"\n  }\n ],\n \"evidence\": [\n  {\n   \"eid\": \"S:7b9037748150\",\n   \"claim\": \"gateway recorded span error for GET /api/catalog\"\n  },\n  {\n   \"eid\": \"S:17873b4b600a\",\n   \"claim\": \"orders recorded span error for browse operation\"\n  },\n  {\n   \"eid\": \"L:orders:54\",\n   \"claim\": \"orders logged unhandled error while processing browse\"\n  },\n  {\n   \"eid\": \"L:gateway:55\",\n   \"claim\": \"gateway logged that call to orders failed with 500\"\n  },\n  {\n   \"eid\": \"M:orders:error_rate:207\",\n   \"claim\": \"orders error rate increased to 0.333\"\n  }\n ],\n \"uncertainties\": [],\n \"additional_evidence_needed\": [],\n \"proposed_action\": {\n  \"description\": \"Inspect recent orders service deployment or configuration changes for code paths throwing unhandled exceptions.\",\n  \"dry_run_command\": \"kubectl logs deployment/orders --tail=100\"\n }\n}",
+    "spacing_wait_s": 0.563,
+    "response_text": "{\n \"abstain\": false,\n \"abstain_reason\": null,\n \"root_cause_component\": \"orders\",\n \"mechanism\": \"error_injection\",\n \"affected_components\": [\n  \"gateway\"\n ],\n \"confidence\": 0.9,\n \"hypotheses\": [\n  {\n   \"component\": \"orders\",\n   \"mechanism\": \"error_injection\",\n   \"likelihood\": 0.9,\n   \"supporting_eids\": [\n    \"S:17873b4b600a\",\n    \"L:orders:54\",\n    \"L:orders:74\",\n    \"M:orders:error_rate:207\"\n   ],\n   \"contradicting_eids\": [],\n   \"rationale\": \"The service orders experienced internal unhandled errors (error_injection) returning HTTP 500 status codes, causing upstream gateway calls to fail as observed in S:17873b4b600a and L:orders:54.\"\n  }\n ],\n \"evidence\": [\n  {\n   \"eid\": \"S:17873b4b600a\",\n   \"claim\": \"orders service experienced first span anomaly with status error during browse operation\"\n  },\n  {\n   \"eid\": \"L:orders:54\",\n   \"claim\": \"orders service logged unhandled error while processing browse\"\n  },\n  {\n   \"eid\": \"L:gateway:55\",\n   \"claim\": \"gateway service logged failure due to orders returning 500\"\n  }\n ],\n \"uncertainties\": [],\n \"additional_evidence_needed\": [],\n \"proposed_action\": {\n  \"description\": \"Inspect orders service configuration and recent logs for unhandled exception causes.\",\n  \"dry_run_command\": \"kubectl logs deployment/orders --tail=100\"\n }\n}",
     "raw_response": {
      "candidates": [
       {
        "content": {
         "parts": [
          {
-          "text": "{\n \"abstain\": false,\n \"abstain_reason\": null,\n \"root_cause_component\": \"orders\",\n \"mechanism\": \"error_injection\",\n \"affected_components\": [\n  \"gateway\"\n ],\n \"confidence\": 0.95,\n \"hypotheses\": [\n  {\n   \"component\": \"orders\",\n   \"mechanism\": \"error_injection\",\n   \"likelihood\": 0.95,\n   \"supporting_eids\": [\n    \"S:17873b4b600a\",\n    \"L:orders:54\",\n    \"L:orders:74\",\n    \"M:orders:error_rate:207\"\n   ],\n   \"contradicting_eids\": [\n    \"M:orders:cpu_pct:364\",\n    \"M:orders:mem_mb:365\",\n    \"M:orders:p95_latency_ms:363\"\n   ],\n   \"rationale\": \"The orders service directly generated unhandled errors (seen in logs L:orders:54 and L:orders:74) resulting in 500 error responses returned to the gateway, causing gateway to fail without any resource exhaustion or latency build-up in orders.\"\n  }\n ],\n \"evidence\": [\n  {\n   \"eid\": \"S:7b9037748150\",\n   \"claim\": \"gateway recorded span error for GET /api/catalog\"\n  },\n  {\n   \"eid\": \"S:17873b4b600a\",\n   \"claim\": \"orders recorded span error for browse operation\"\n  },\n  {\n   \"eid\": \"L:orders:54\",\n   \"claim\": \"orders logged unhandled error while processing browse\"\n  },\n  {\n   \"eid\": \"L:gateway:55\",\n   \"claim\": \"gateway logged that call to orders failed with 500\"\n  },\n  {\n   \"eid\": \"M:orders:error_rate:207\",\n   \"claim\": \"orders error rate increased to 0.333\"\n  }\n ],\n \"uncertainties\": [],\n \"additional_evidence_needed\": [],\n \"proposed_action\": {\n  \"description\": \"Inspect recent orders service deployment or configuration changes for code paths throwing unhandled exceptions.\",\n  \"dry_run_command\": \"kubectl logs deployment/orders --tail=100\"\n }\n}",
-          "thoughtSignature": "EpYBCpMBAWkUfRMJExW2/rks53lbCvhYO385XpfGNz3zqwPnkxZkmNVz/aSxTTdxtIwijr1fbqadxwDMtPJBZDgNMnqDJ5+j3zoyjHn2LxhlQnprdKR+TiVFPlOkPj3LhcnFxfyJxkyhEiZKy7kxoACLjE7pmDJm80Ans9xlx+ZVVhNnhMMhSJAQK8aR6EQhomXaaEqeYgdm"
+          "text": "{\n \"abstain\": false,\n \"abstain_reason\": null,\n \"root_cause_component\": \"orders\",\n \"mechanism\": \"error_injection\",\n \"affected_components\": [\n  \"gateway\"\n ],\n \"confidence\": 0.9,\n \"hypotheses\": [\n  {\n   \"component\": \"orders\",\n   \"mechanism\": \"error_injection\",\n   \"likelihood\": 0.9,\n   \"supporting_eids\": [\n    \"S:17873b4b600a\",\n    \"L:orders:54\",\n    \"L:orders:74\",\n    \"M:orders:error_rate:207\"\n   ],\n   \"contradicting_eids\": [],\n   \"rationale\": \"The service orders experienced internal unhandled errors (error_injection) returning HTTP 500 status codes, causing upstream gateway calls to fail as observed in S:17873b4b600a and L:orders:54.\"\n  }\n ],\n \"evidence\": [\n  {\n   \"eid\": \"S:17873b4b600a\",\n   \"claim\": \"orders service experienced first span anomaly with status error during browse operation\"\n  },\n  {\n   \"eid\": \"L:orders:54\",\n   \"claim\": \"orders service logged unhandled error while processing browse\"\n  },\n  {\n   \"eid\": \"L:gateway:55\",\n   \"claim\": \"gateway service logged failure due to orders returning 500\"\n  }\n ],\n \"uncertainties\": [],\n \"additional_evidence_needed\": [],\n \"proposed_action\": {\n  \"description\": \"Inspect orders service configuration and recent logs for unhandled exception causes.\",\n  \"dry_run_command\": \"kubectl logs deployment/orders --tail=100\"\n }\n}",
+          "thoughtSignature": "EqQBCqEBAVjVB3v4mumFktUEGnp0zMPGTZ/V48uhKJ546b8JoDeXHUsm+WDZPJY8x+xC42ndz85uXP3be2XUZCwvI+8ip9QcAwH/k88Oh0W0ONybRZcBK2ZwxTq0Xm94/5D4mFxgWJB3N9FWtj3MHlHaz4wzLIzTc/d/DDaLcl1dwRNd6wapWlc4b8DR/PmLdj1txm62KVO7xbNILw5dFL6BVujRmqY="
          }
         ],
         "role": "model"
@@ -213,19 +207,19 @@
       }
      ],
      "usageMetadata": {
-      "promptTokenCount": 3969,
-      "candidatesTokenCount": 571,
-      "totalTokenCount": 4540,
+      "promptTokenCount": 4111,
+      "candidatesTokenCount": 432,
+      "totalTokenCount": 4543,
       "promptTokensDetails": [
        {
         "modality": "TEXT",
-        "tokenCount": 3969
+        "tokenCount": 4111
        }
       ],
       "serviceTier": "standard"
      },
      "modelVersion": "gemini-3.5-flash-lite",
-     "responseId": "dZwIa7LJIcej694PpfT20Qs"
+     "responseId": "lFkQa_H8Jp-6juMPwNGa2QM"
     }
    }
   ],

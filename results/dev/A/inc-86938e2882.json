@@ -22,45 +22,47 @@
   "affected_components": [
    "gateway"
   ],
-  "confidence": 0.99,
+  "confidence": 0.98,
   "hypotheses": [
    {
     "component": "orders",
     "mechanism": "process_crash",
-    "likelihood": 0.99,
+    "likelihood": 0.98,
     "supporting_eids": [
-     "L:orders:3",
-     "L:gateway:45"
+     "L:gateway:45",
+     "L:gateway:46"
     ],
     "contradicting_eids": [],
-    "rationale": "An unhandled error occurred in the orders service followed by connection refused errors at the gateway, indicating the orders process crashed."
+    "rationale": "The orders service process abruptly terminated, resulting in subsequent connection refused errors when the gateway attempts to reach orders."
    }
   ],
   "evidence": [
    {
-    "eid": "L:orders:3",
-    "claim": "Orders service logged an unhandled error during browse processing."
+    "eid": "L:gateway:45",
+    "claim": "Gateway logs connection refused errors when calling orders."
    },
    {
-    "eid": "L:gateway:45",
-    "claim": "Gateway received connection refused when trying to reach the orders service."
+    "eid": "L:gateway:46",
+    "claim": "Gateway returns 502 status code for POST /api/checkout due to orders service unavailability."
    }
   ],
-  "uncertainties": [],
+  "uncertainties": [
+   "Exact operating system signal or internal exception causing the process termination in orders."
+  ],
   "additional_evidence_needed": [
-   "Process supervisor logs for the orders service"
+   "System kernel logs or container exit codes for the orders service deployment."
   ],
   "proposed_action": {
-   "description": "Check the status of the orders service container/process.",
-   "dry_run_command": "docker ps -a --filter name=orders",
+   "description": "Check the status and restart the orders service container.",
+   "dry_run_command": "kubectl get pods -l app=orders",
    "requires_approval": true
   },
   "usage": {
    "model": "gemini-3.5-flash-lite",
    "calls": 1,
-   "input_tokens": 18068,
-   "output_tokens": 349,
-   "latency_s": 30.0
+   "input_tokens": 18278,
+   "output_tokens": 377,
+   "latency_s": 1.843
   },
   "human_review": {
    "state": "pending"
@@ -69,13 +71,13 @@
  "usage": {
   "model": "gemini-3.5-flash-lite",
   "calls": 1,
-  "input_tokens": 18068,
-  "output_tokens": 349,
-  "latency_s": 30.0,
-  "http_retries": 1,
-  "http_429": 1,
+  "input_tokens": 18278,
+  "output_tokens": 377,
+  "latency_s": 1.843,
+  "http_retries": 0,
+  "http_429": 0,
   "cache_hits": 0,
-  "spacing_wait_s": 0.031,
+  "spacing_wait_s": 58.5,
   "cost_usd": 0.0
  },
  "truncation": {
@@ -84,11 +86,11 @@
   "records_dropped": 0,
   "truncated": false,
   "token_cap": 120000,
-  "prompt_tokens_est": 10306,
+  "prompt_tokens_est": 10630,
   "records_offered_all_files": 694
  },
  "raw_responses": [
-  "{\n  \"abstain\": false,\n  \"abstain_reason\": null,\n  \"root_cause_component\": \"orders\",\n  \"mechanism\": \"process_crash\",\n  \"affected_components\": [\n    \"gateway\"\n  ],\n  \"confidence\": 0.99,\n  \"hypotheses\": [\n    {\n      \"component\": \"orders\",\n      \"mechanism\": \"process_crash\",\n      \"likelihood\": 0.99,\n      \"supporting_eids\": [\n        \"L:orders:3\",\n        \"L:gateway:45\"\n      ],\n      \"contradicting_eids\": [],\n      \"rationale\": \"An unhandled error occurred in the orders service followed by connection refused errors at the gateway, indicating the orders process crashed.\"\n    }\n  ],\n  \"evidence\": [\n    {\n      \"eid\": \"L:orders:3\",\n      \"claim\": \"Orders service logged an unhandled error during browse processing.\"\n    },\n    {\n      \"eid\": \"L:gateway:45\",\n      \"claim\": \"Gateway received connection refused when trying to reach the orders service.\"\n    }\n  ],\n  \"uncertainties\": [],\n  \"additional_evidence_needed\": [\n    \"Process supervisor logs for the orders service\"\n  ],\n  \"proposed_action\": {\n    \"description\": \"Check the status of the orders service container/process.\",\n    \"dry_run_command\": \"docker ps -a --filter name=orders\"\n  }\n}"
+  "{\n  \"abstain\": false,\n  \"abstain_reason\": null,\n  \"root_cause_component\": \"orders\",\n  \"mechanism\": \"process_crash\",\n  \"affected_components\": [\n    \"gateway\"\n  ],\n  \"confidence\": 0.98,\n  \"hypotheses\": [\n    {\n      \"component\": \"orders\",\n      \"mechanism\": \"process_crash\",\n      \"likelihood\": 0.98,\n      \"supporting_eids\": [\n        \"L:gateway:45\",\n        \"L:gateway:46\"\n      ],\n      \"contradicting_eids\": [],\n      \"rationale\": \"The orders service process abruptly terminated, resulting in subsequent connection refused errors when the gateway attempts to reach orders.\"\n    }\n  ],\n  \"evidence\": [\n    {\n      \"eid\": \"L:gateway:45\",\n      \"claim\": \"Gateway logs connection refused errors when calling orders.\"\n    },\n    {\n      \"eid\": \"L:gateway:46\",\n      \"claim\": \"Gateway returns 502 status code for POST /api/checkout due to orders service unavailability.\"\n    }\n  ],\n  \"uncertainties\": [\n    \"Exact operating system signal or internal exception causing the process termination in orders.\"\n  ],\n  \"additional_evidence_needed\": [\n    \"System kernel logs or container exit codes for the orders service deployment.\"\n  ],\n  \"proposed_action\": {\n    \"description\": \"Check the status and restart the orders service container.\",\n    \"dry_run_command\": \"kubectl get pods -l app=orders\"\n  }\n}"
  ],
  "config": {
   "client": "gemini",
@@ -117,6 +119,7 @@
    },
    "span_slow_factor": 3.0,
    "span_slow_floor_ms": 100.0,
+   "span_onset_time": "end",
    "silence_factor": 2.0,
    "default_interval_s": 15.0,
    "onset_tolerance_s": null,
@@ -130,13 +133,18 @@
    "max_traces": 3,
    "bundle_token_cap": 6000
   },
-  "params_sha256": "8ecbc189ad5ff6dfb0cd8fe250cbcb52a28697bb9667b4d134770154e2562b03",
+  "params_sha256": "3f895f125cc8409fda7dcfdd8d0104ab731df59e984706d7f19a7a187c28c661",
   "token_cap_A_B": 120000,
+  "token_spacing": {
+   "input_tokens_per_window": 150000,
+   "window_s": 65.0,
+   "est_chars_per_token": 2.0
+  },
   "call_cap_C": 4,
   "topology_sha256": "8c14aedf3c4672152e451b5cf72872edff04b68906d1be70fd52fdd6c177c4ac"
  },
- "commit": "ca11de79b527e485b8d75aeb183014e3d6abe3e6",
+ "commit": "c5479d769dc62f8e2a693fc5f73cad7734aee751",
  "dirty": false,
- "timestamp": "2026-11-26T20:56:02Z",
- "wall_s": 30.172
+ "timestamp": "2026-12-02T17:53:42Z",
+ "wall_s": 60.468
 }

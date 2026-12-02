@@ -20,50 +20,61 @@
   "root_cause_component": "db",
   "mechanism": "process_crash",
   "affected_components": [
-   "gateway",
+   "inventory",
    "orders",
-   "inventory"
+   "gateway"
   ],
-  "confidence": 0.98,
+  "confidence": 0.95,
   "hypotheses": [
    {
     "component": "db",
     "mechanism": "process_crash",
-    "likelihood": 0.98,
+    "likelihood": 0.95,
     "supporting_eids": [
-     "L:db:43"
+     "L:db:43",
+     "S:e398538725a3",
+     "L:inventory:45",
+     "L:orders:47"
     ],
     "contradicting_eids": [],
-    "rationale": "The db service logged a fatal error causing its request worker process to exit at 20:14:02.944 (L:db:43), perfectly preceding the timeout propagation upstream to inventory, orders, and gateway."
+    "rationale": "The db service logged a fatal error in the request worker causing the process to exit (L:db:43) at 20:14:02.944, which immediately caused downstream timeouts in inventory (S:e398538725a3) and propagated upstream to orders and gateway."
    }
   ],
   "evidence": [
    {
     "eid": "L:db:43",
-    "claim": "db logged a critical fatal error in request worker causing the process to exit at 20:14:02.944"
+    "claim": "db logged fatal error in request worker and process exiting at 20:14:02.944"
    },
    {
     "eid": "S:e398538725a3",
-    "claim": "inventory span failed with timeout starting at 20:14:03.291"
+    "claim": "inventory reserve span timed out starting at 20:14:03.291"
+   },
+   {
+    "eid": "L:inventory:45",
+    "claim": "inventory logged warnings for failing to connect to db starting at 20:14:04.295"
+   },
+   {
+    "eid": "L:orders:47",
+    "claim": "orders logged warnings for timeout calling inventory starting at 20:14:04.788"
    }
   ],
   "uncertainties": [],
   "additional_evidence_needed": [],
   "proposed_action": {
-   "description": "Check the container or process status for the database service to verify the crash and review recent system logs.",
-   "dry_run_command": "kubectl describe pod -l app=db",
+   "description": "Inspect db service container logs and restart the db service if necessary.",
+   "dry_run_command": "kubectl logs deployment/db --tail=100",
    "requires_approval": true
   },
   "usage": {
    "model": "gemini-3.5-flash-lite",
    "calls": 1,
-   "input_tokens": 6186,
-   "output_tokens": 391,
-   "latency_s": 1.86,
+   "input_tokens": 6635,
+   "output_tokens": 539,
+   "latency_s": 2.313,
    "thoughts_tokens": 0,
    "http_retries": 0,
    "cost_usd": 0.0,
-   "bundle_tokens_est": 2605,
+   "bundle_tokens_est": 2772,
    "call_cap": 4,
    "failed": false
   },
@@ -74,13 +85,13 @@
  "usage": {
   "model": "gemini-3.5-flash-lite",
   "calls": 1,
-  "input_tokens": 6186,
-  "output_tokens": 391,
-  "latency_s": 1.86,
+  "input_tokens": 6635,
+  "output_tokens": 539,
+  "latency_s": 2.313,
   "http_retries": 0,
   "http_429": 0,
   "cache_hits": 0,
-  "spacing_wait_s": 1.203,
+  "spacing_wait_s": 0.015,
   "cost_usd": 0.0,
   "call_cap": 4,
   "budget_cap_hit": false
@@ -120,6 +131,7 @@
    },
    "span_slow_factor": 3.0,
    "span_slow_floor_ms": 100.0,
+   "span_onset_time": "end",
    "silence_factor": 2.0,
    "default_interval_s": 15.0,
    "onset_tolerance_s": null,
@@ -133,15 +145,20 @@
    "max_traces": 3,
    "bundle_token_cap": 6000
   },
-  "params_sha256": "8ecbc189ad5ff6dfb0cd8fe250cbcb52a28697bb9667b4d134770154e2562b03",
+  "params_sha256": "3f895f125cc8409fda7dcfdd8d0104ab731df59e984706d7f19a7a187c28c661",
   "token_cap_A_B": 120000,
+  "token_spacing": {
+   "input_tokens_per_window": 150000,
+   "window_s": 65.0,
+   "est_chars_per_token": 2.0
+  },
   "call_cap_C": 4,
   "topology_sha256": "8c14aedf3c4672152e451b5cf72872edff04b68906d1be70fd52fdd6c177c4ac"
  },
- "commit": "ca11de79b527e485b8d75aeb183014e3d6abe3e6",
+ "commit": "c5479d769dc62f8e2a693fc5f73cad7734aee751",
  "dirty": false,
- "timestamp": "2026-11-26T20:53:10Z",
- "wall_s": 3.203,
+ "timestamp": "2026-12-02T17:42:52Z",
+ "wall_s": 2.484,
  "pipeline": {
   "verifier": {
    "first_pass": [],
@@ -153,40 +170,40 @@
    "penalties": []
   },
   "bundle_stats": {
-   "tokens_est": 2605,
-   "eids": 49,
-   "evidence_items": 40,
+   "tokens_est": 2772,
+   "eids": 55,
+   "evidence_items": 44,
    "traces": 3,
    "truncated_items": 0
   },
   "prompt": {
-   "version": "c-v1",
-   "sha256": "d2041ea61db0b72830d1d4f7f8501e0bc6e44952df0f2e01843779499a07fe1b"
+   "version": "c-v1-sd1.1",
+   "sha256": "9681369ce880fad3825a9db052dcdcd5a1800488b200738272f968bfcffc15cd"
   },
   "llm_calls": [
    {
     "kind": "diagnose",
     "ok": true,
     "model": "gemini-3.5-flash-lite",
-    "input_tokens": 6186,
-    "output_tokens": 391,
+    "input_tokens": 6635,
+    "output_tokens": 539,
     "thoughts_tokens": 0,
-    "latency_s": 1.86,
+    "latency_s": 2.313,
     "http_attempts": 1,
     "finish_reason": "STOP",
     "cached": false,
     "retry_log": [],
     "thinking_level": "(model default)",
-    "spacing_wait_s": 1.203,
-    "response_text": "{\n \"abstain\": false,\n \"abstain_reason\": null,\n \"root_cause_component\": \"db\",\n \"mechanism\": \"process_crash\",\n \"affected_components\": [\n  \"gateway\",\n  \"orders\",\n  \"inventory\"\n ],\n \"confidence\": 0.98,\n \"hypotheses\": [\n  {\n   \"component\": \"db\",\n   \"mechanism\": \"process_crash\",\n   \"likelihood\": 0.98,\n   \"supporting_eids\": [\n    \"L:db:43\"\n   ],\n   \"contradicting_eids\": [],\n   \"rationale\": \"The db service logged a fatal error causing its request worker process to exit at 20:14:02.944 (L:db:43), perfectly preceding the timeout propagation upstream to inventory, orders, and gateway.\"\n  }\n ],\n \"evidence\": [\n  {\n   \"eid\": \"L:db:43\",\n   \"claim\": \"db logged a critical fatal error in request worker causing the process to exit at 20:14:02.944\"\n  },\n  {\n   \"eid\": \"S:e398538725a3\",\n   \"claim\": \"inventory span failed with timeout starting at 20:14:03.291\"\n  }\n ],\n \"uncertainties\": [],\n \"additional_evidence_needed\": [],\n \"proposed_action\": {\n  \"description\": \"Check the container or process status for the database service to verify the crash and review recent system logs.\",\n  \"dry_run_command\": \"kubectl describe pod -l app=db\"\n }\n}",
+    "spacing_wait_s": 0.015,
+    "response_text": "{\n \"abstain\": false,\n \"abstain_reason\": null,\n \"root_cause_component\": \"db\",\n \"mechanism\": \"process_crash\",\n \"affected_components\": [\n  \"inventory\",\n  \"orders\",\n  \"gateway\"\n ],\n \"confidence\": 0.95,\n \"hypotheses\": [\n  {\n   \"component\": \"db\",\n   \"mechanism\": \"process_crash\",\n   \"likelihood\": 0.95,\n   \"supporting_eids\": [\n    \"L:db:43\",\n    \"S:e398538725a3\",\n    \"L:inventory:45\",\n    \"L:orders:47\"\n   ],\n   \"contradicting_eids\": [],\n   \"rationale\": \"The db service logged a fatal error in the request worker causing the process to exit (L:db:43) at 20:14:02.944, which immediately caused downstream timeouts in inventory (S:e398538725a3) and propagated upstream to orders and gateway.\"\n  }\n ],\n \"evidence\": [\n  {\n   \"eid\": \"L:db:43\",\n   \"claim\": \"db logged fatal error in request worker and process exiting at 20:14:02.944\"\n  },\n  {\n   \"eid\": \"S:e398538725a3\",\n   \"claim\": \"inventory reserve span timed out starting at 20:14:03.291\"\n  },\n  {\n   \"eid\": \"L:inventory:45\",\n   \"claim\": \"inventory logged warnings for failing to connect to db starting at 20:14:04.295\"\n  },\n  {\n   \"eid\": \"L:orders:47\",\n   \"claim\": \"orders logged warnings for timeout calling inventory starting at 20:14:04.788\"\n  }\n ],\n \"uncertainties\": [],\n \"additional_evidence_needed\": [],\n \"proposed_action\": {\n  \"description\": \"Inspect db service container logs and restart the db service if necessary.\",\n  \"dry_run_command\": \"kubectl logs deployment/db --tail=100\"\n }\n}",
     "raw_response": {
      "candidates": [
       {
        "content": {
         "parts": [
          {
-          "text": "{\n \"abstain\": false,\n \"abstain_reason\": null,\n \"root_cause_component\": \"db\",\n \"mechanism\": \"process_crash\",\n \"affected_components\": [\n  \"gateway\",\n  \"orders\",\n  \"inventory\"\n ],\n \"confidence\": 0.98,\n \"hypotheses\": [\n  {\n   \"component\": \"db\",\n   \"mechanism\": \"process_crash\",\n   \"likelihood\": 0.98,\n   \"supporting_eids\": [\n    \"L:db:43\"\n   ],\n   \"contradicting_eids\": [],\n   \"rationale\": \"The db service logged a fatal error causing its request worker process to exit at 20:14:02.944 (L:db:43), perfectly preceding the timeout propagation upstream to inventory, orders, and gateway.\"\n  }\n ],\n \"evidence\": [\n  {\n   \"eid\": \"L:db:43\",\n   \"claim\": \"db logged a critical fatal error in request worker causing the process to exit at 20:14:02.944\"\n  },\n  {\n   \"eid\": \"S:e398538725a3\",\n   \"claim\": \"inventory span failed with timeout starting at 20:14:03.291\"\n  }\n ],\n \"uncertainties\": [],\n \"additional_evidence_needed\": [],\n \"proposed_action\": {\n  \"description\": \"Check the container or process status for the database service to verify the crash and review recent system logs.\",\n  \"dry_run_command\": \"kubectl describe pod -l app=db\"\n }\n}",
-          "thoughtSignature": "EpYBCpMBAWkUfRMaeBr4mrc1xDMKt4Si28FHj73Js7jByr7y5KOqUBO2vgjzt6Mh6p/YoJMiTdDBWBNT9NqLTKC+ZIq07J/9SOxnjH1Ru0cOelsIqO0kAkOZqegM89ky6JBOv4x7DyBomKec2uXMUBJzKNedGYoZKhjrirSnU58DY+MgBPjy+vUdGVXA4/3QNJWJxVFsGWyB"
+          "text": "{\n \"abstain\": false,\n \"abstain_reason\": null,\n \"root_cause_component\": \"db\",\n \"mechanism\": \"process_crash\",\n \"affected_components\": [\n  \"inventory\",\n  \"orders\",\n  \"gateway\"\n ],\n \"confidence\": 0.95,\n \"hypotheses\": [\n  {\n   \"component\": \"db\",\n   \"mechanism\": \"process_crash\",\n   \"likelihood\": 0.95,\n   \"supporting_eids\": [\n    \"L:db:43\",\n    \"S:e398538725a3\",\n    \"L:inventory:45\",\n    \"L:orders:47\"\n   ],\n   \"contradicting_eids\": [],\n   \"rationale\": \"The db service logged a fatal error in the request worker causing the process to exit (L:db:43) at 20:14:02.944, which immediately caused downstream timeouts in inventory (S:e398538725a3) and propagated upstream to orders and gateway.\"\n  }\n ],\n \"evidence\": [\n  {\n   \"eid\": \"L:db:43\",\n   \"claim\": \"db logged fatal error in request worker and process exiting at 20:14:02.944\"\n  },\n  {\n   \"eid\": \"S:e398538725a3\",\n   \"claim\": \"inventory reserve span timed out starting at 20:14:03.291\"\n  },\n  {\n   \"eid\": \"L:inventory:45\",\n   \"claim\": \"inventory logged warnings for failing to connect to db starting at 20:14:04.295\"\n  },\n  {\n   \"eid\": \"L:orders:47\",\n   \"claim\": \"orders logged warnings for timeout calling inventory starting at 20:14:04.788\"\n  }\n ],\n \"uncertainties\": [],\n \"additional_evidence_needed\": [],\n \"proposed_action\": {\n  \"description\": \"Inspect db service container logs and restart the db service if necessary.\",\n  \"dry_run_command\": \"kubectl logs deployment/db --tail=100\"\n }\n}",
+          "thoughtSignature": "EqQBCqEBAVjVB3uXMWgAsRq7QlTagn0RZ2Wb3Vq3gK6e3OIZy3s8gMr3O220ixBQ7DDrgYxALuSDs1toA0FxHCBSLAfHQTE6OkRDCbjvMbKHpA99xMm7OtKihBwmGmXW432gfMheDj7KqcgQBHrS8eyVFtitToHs72X2fsD/kkrRDlN23onoQ2hzNV7R7BKbnzDrzBcq4zngTA5cIJsjMdBUsr8242w="
          }
         ],
         "role": "model"
@@ -196,19 +213,19 @@
       }
      ],
      "usageMetadata": {
-      "promptTokenCount": 6186,
-      "candidatesTokenCount": 391,
-      "totalTokenCount": 6577,
+      "promptTokenCount": 6635,
+      "candidatesTokenCount": 539,
+      "totalTokenCount": 7174,
       "promptTokensDetails": [
        {
         "modality": "TEXT",
-        "tokenCount": 6186
+        "tokenCount": 6635
        }
       ],
       "serviceTier": "standard"
      },
      "modelVersion": "gemini-3.5-flash-lite",
-     "responseId": "NJwIa_PSIu7Qz7sPmd6E2QU"
+     "responseId": "jFgQa53tOd-q694P0JqRyQo"
     }
    }
   ],

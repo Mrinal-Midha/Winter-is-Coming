@@ -30,45 +30,46 @@
     "mechanism": "latency_injection",
     "likelihood": 0.95,
     "supporting_eids": [
-     "S:b4e96e704e6e",
      "M:payments:p95_latency_ms:151",
-     "L:payments:66"
+     "S:b4e96e704e6e",
+     "L:orders:44",
+     "L:orders:48"
     ],
     "contradicting_eids": [],
-    "rationale": "Service payments exhibited the earliest anomaly at 19:39:43.700 with a slow span duration (S:b4e96e704e6e) and rising p95 latency (M:payments:p95_latency_ms:151), propagating timeouts upstream to orders and gateway."
+    "rationale": "Payments service shows the earliest metric anomaly at 19:39:45.000 and slow charge spans (~1.7s) causing upstream orders and gateway calls to time out."
    }
   ],
   "evidence": [
    {
-    "eid": "S:b4e96e704e6e",
-    "claim": "payments service span showed the first latency anomaly at 19:39:43.700"
-   },
-   {
     "eid": "M:payments:p95_latency_ms:151",
-    "claim": "payments service p95 latency increased significantly at 19:39:45.000"
+    "claim": "payments service shows the first metric anomaly of p95 latency spike at 19:39:45.000"
    },
    {
-    "eid": "L:payments:66",
-    "claim": "payments service logged unhandled error while processing charge"
+    "eid": "S:b4e96e704e6e",
+    "claim": "payments service span charge is slow (1778.9ms)"
+   },
+   {
+    "eid": "L:orders:44",
+    "claim": "orders service logs timeouts calling payments starting at 19:39:45.207"
    }
   ],
   "uncertainties": [],
   "additional_evidence_needed": [],
   "proposed_action": {
-   "description": "Inspect payments service configuration and logs for performance degradation causes.",
-   "dry_run_command": "kubectl logs -l app=payments --tail=100",
+   "description": "Inspect payments service deployment configuration or injected latency settings.",
+   "dry_run_command": "kubectl describe deployment payments",
    "requires_approval": true
   },
   "usage": {
    "model": "gemini-3.5-flash-lite",
    "calls": 1,
-   "input_tokens": 7330,
-   "output_tokens": 481,
-   "latency_s": 2.141,
+   "input_tokens": 7477,
+   "output_tokens": 474,
+   "latency_s": 2.735,
    "thoughts_tokens": 0,
    "http_retries": 0,
    "cost_usd": 0.0,
-   "bundle_tokens_est": 3067,
+   "bundle_tokens_est": 3079,
    "call_cap": 4,
    "failed": false
   },
@@ -79,13 +80,13 @@
  "usage": {
   "model": "gemini-3.5-flash-lite",
   "calls": 1,
-  "input_tokens": 7330,
-  "output_tokens": 481,
-  "latency_s": 2.141,
+  "input_tokens": 7477,
+  "output_tokens": 474,
+  "latency_s": 2.735,
   "http_retries": 0,
   "http_429": 0,
-  "cache_hits": 1,
-  "spacing_wait_s": 0.172,
+  "cache_hits": 0,
+  "spacing_wait_s": 56.0,
   "cost_usd": 0.0,
   "call_cap": 4,
   "budget_cap_hit": false
@@ -125,6 +126,7 @@
    },
    "span_slow_factor": 3.0,
    "span_slow_floor_ms": 100.0,
+   "span_onset_time": "end",
    "silence_factor": 2.0,
    "default_interval_s": 15.0,
    "onset_tolerance_s": null,
@@ -138,15 +140,20 @@
    "max_traces": 3,
    "bundle_token_cap": 6000
   },
-  "params_sha256": "8ecbc189ad5ff6dfb0cd8fe250cbcb52a28697bb9667b4d134770154e2562b03",
+  "params_sha256": "3f895f125cc8409fda7dcfdd8d0104ab731df59e984706d7f19a7a187c28c661",
   "token_cap_A_B": 120000,
+  "token_spacing": {
+   "input_tokens_per_window": 150000,
+   "window_s": 65.0,
+   "est_chars_per_token": 2.0
+  },
   "call_cap_C": 4,
   "topology_sha256": "8c14aedf3c4672152e451b5cf72872edff04b68906d1be70fd52fdd6c177c4ac"
  },
- "commit": "ca11de79b527e485b8d75aeb183014e3d6abe3e6",
+ "commit": "c5479d769dc62f8e2a693fc5f73cad7734aee751",
  "dirty": false,
- "timestamp": "2026-11-26T20:51:26Z",
- "wall_s": 0.218,
+ "timestamp": "2026-12-02T17:39:25Z",
+ "wall_s": 58.938,
  "pipeline": {
   "verifier": {
    "first_pass": [],
@@ -158,40 +165,40 @@
    "penalties": []
   },
   "bundle_stats": {
-   "tokens_est": 3067,
+   "tokens_est": 3079,
    "eids": 63,
    "evidence_items": 42,
    "traces": 3,
    "truncated_items": 0
   },
   "prompt": {
-   "version": "c-v1",
-   "sha256": "d2041ea61db0b72830d1d4f7f8501e0bc6e44952df0f2e01843779499a07fe1b"
+   "version": "c-v1-sd1.1",
+   "sha256": "9681369ce880fad3825a9db052dcdcd5a1800488b200738272f968bfcffc15cd"
   },
   "llm_calls": [
    {
     "kind": "diagnose",
     "ok": true,
     "model": "gemini-3.5-flash-lite",
-    "input_tokens": 7330,
-    "output_tokens": 481,
+    "input_tokens": 7477,
+    "output_tokens": 474,
     "thoughts_tokens": 0,
-    "latency_s": 2.141,
+    "latency_s": 2.735,
     "http_attempts": 1,
     "finish_reason": "STOP",
-    "cached": true,
+    "cached": false,
     "retry_log": [],
     "thinking_level": "(model default)",
-    "spacing_wait_s": 0.172,
-    "response_text": "{\n \"abstain\": false,\n \"abstain_reason\": null,\n \"root_cause_component\": \"payments\",\n \"mechanism\": \"latency_injection\",\n \"affected_components\": [\n  \"gateway\",\n  \"orders\"\n ],\n \"confidence\": 0.95,\n \"hypotheses\": [\n  {\n   \"component\": \"payments\",\n   \"mechanism\": \"latency_injection\",\n   \"likelihood\": 0.95,\n   \"supporting_eids\": [\n    \"S:b4e96e704e6e\",\n    \"M:payments:p95_latency_ms:151\",\n    \"L:payments:66\"\n   ],\n   \"contradicting_eids\": [],\n   \"rationale\": \"Service payments exhibited the earliest anomaly at 19:39:43.700 with a slow span duration (S:b4e96e704e6e) and rising p95 latency (M:payments:p95_latency_ms:151), propagating timeouts upstream to orders and gateway.\"\n  }\n ],\n \"evidence\": [\n  {\n   \"eid\": \"S:b4e96e704e6e\",\n   \"claim\": \"payments service span showed the first latency anomaly at 19:39:43.700\"\n  },\n  {\n   \"eid\": \"M:payments:p95_latency_ms:151\",\n   \"claim\": \"payments service p95 latency increased significantly at 19:39:45.000\"\n  },\n  {\n   \"eid\": \"L:payments:66\",\n   \"claim\": \"payments service logged unhandled error while processing charge\"\n  }\n ],\n \"uncertainties\": [],\n \"additional_evidence_needed\": [],\n \"proposed_action\": {\n  \"description\": \"Inspect payments service configuration and logs for performance degradation causes.\",\n  \"dry_run_command\": \"kubectl logs -l app=payments --tail=100\"\n }\n}",
+    "spacing_wait_s": 56.0,
+    "response_text": "{\n  \"abstain\": false,\n  \"abstain_reason\": null,\n  \"root_cause_component\": \"payments\",\n  \"mechanism\": \"latency_injection\",\n  \"affected_components\": [\n    \"gateway\",\n    \"orders\"\n  ],\n  \"confidence\": 0.95,\n  \"hypotheses\": [\n    {\n      \"component\": \"payments\",\n      \"mechanism\": \"latency_injection\",\n      \"likelihood\": 0.95,\n      \"supporting_eids\": [\n        \"M:payments:p95_latency_ms:151\",\n        \"S:b4e96e704e6e\",\n        \"L:orders:44\",\n        \"L:orders:48\"\n      ],\n      \"contradicting_eids\": [],\n      \"rationale\": \"Payments service shows the earliest metric anomaly at 19:39:45.000 and slow charge spans (~1.7s) causing upstream orders and gateway calls to time out.\"\n    }\n  ],\n  \"evidence\": [\n    {\n      \"eid\": \"M:payments:p95_latency_ms:151\",\n      \"claim\": \"payments service shows the first metric anomaly of p95 latency spike at 19:39:45.000\"\n    },\n    {\n      \"eid\": \"S:b4e96e704e6e\",\n      \"claim\": \"payments service span charge is slow (1778.9ms)\"\n    },\n    {\n      \"eid\": \"L:orders:44\",\n      \"claim\": \"orders service logs timeouts calling payments starting at 19:39:45.207\"\n    }\n  ],\n  \"uncertainties\": [],\n  \"additional_evidence_needed\": [],\n  \"proposed_action\": {\n    \"description\": \"Inspect payments service deployment configuration or injected latency settings.\",\n    \"dry_run_command\": \"kubectl describe deployment payments\"\n  }\n}",
     "raw_response": {
      "candidates": [
       {
        "content": {
         "parts": [
          {
-          "text": "{\n \"abstain\": false,\n \"abstain_reason\": null,\n \"root_cause_component\": \"payments\",\n \"mechanism\": \"latency_injection\",\n \"affected_components\": [\n  \"gateway\",\n  \"orders\"\n ],\n \"confidence\": 0.95,\n \"hypotheses\": [\n  {\n   \"component\": \"payments\",\n   \"mechanism\": \"latency_injection\",\n   \"likelihood\": 0.95,\n   \"supporting_eids\": [\n    \"S:b4e96e704e6e\",\n    \"M:payments:p95_latency_ms:151\",\n    \"L:payments:66\"\n   ],\n   \"contradicting_eids\": [],\n   \"rationale\": \"Service payments exhibited the earliest anomaly at 19:39:43.700 with a slow span duration (S:b4e96e704e6e) and rising p95 latency (M:payments:p95_latency_ms:151), propagating timeouts upstream to orders and gateway.\"\n  }\n ],\n \"evidence\": [\n  {\n   \"eid\": \"S:b4e96e704e6e\",\n   \"claim\": \"payments service span showed the first latency anomaly at 19:39:43.700\"\n  },\n  {\n   \"eid\": \"M:payments:p95_latency_ms:151\",\n   \"claim\": \"payments service p95 latency increased significantly at 19:39:45.000\"\n  },\n  {\n   \"eid\": \"L:payments:66\",\n   \"claim\": \"payments service logged unhandled error while processing charge\"\n  }\n ],\n \"uncertainties\": [],\n \"additional_evidence_needed\": [],\n \"proposed_action\": {\n  \"description\": \"Inspect payments service configuration and logs for performance degradation causes.\",\n  \"dry_run_command\": \"kubectl logs -l app=payments --tail=100\"\n }\n}",
-          "thoughtSignature": "EpYBCpMBAWkUfROOlBKwWdcpA6qPFiZyY2si7rllKlu/WnuRtXpmgzrza7cCu+kjGWq3hEn/b5QskPauzZwYx56sZldukYT+Js1E191y8mWT+nS0pfIH7zWROlU/mom3cRmql/5OWCuiwzc6eRQ1LZvDDn/XFZTS5+xh5FoLOKaVbnTPu0/Bzl4yKK52YFWig1T/gc0Ijx9e"
+          "text": "{\n  \"abstain\": false,\n  \"abstain_reason\": null,\n  \"root_cause_component\": \"payments\",\n  \"mechanism\": \"latency_injection\",\n  \"affected_components\": [\n    \"gateway\",\n    \"orders\"\n  ],\n  \"confidence\": 0.95,\n  \"hypotheses\": [\n    {\n      \"component\": \"payments\",\n      \"mechanism\": \"latency_injection\",\n      \"likelihood\": 0.95,\n      \"supporting_eids\": [\n        \"M:payments:p95_latency_ms:151\",\n        \"S:b4e96e704e6e\",\n        \"L:orders:44\",\n        \"L:orders:48\"\n      ],\n      \"contradicting_eids\": [],\n      \"rationale\": \"Payments service shows the earliest metric anomaly at 19:39:45.000 and slow charge spans (~1.7s) causing upstream orders and gateway calls to time out.\"\n    }\n  ],\n  \"evidence\": [\n    {\n      \"eid\": \"M:payments:p95_latency_ms:151\",\n      \"claim\": \"payments service shows the first metric anomaly of p95 latency spike at 19:39:45.000\"\n    },\n    {\n      \"eid\": \"S:b4e96e704e6e\",\n      \"claim\": \"payments service span charge is slow (1778.9ms)\"\n    },\n    {\n      \"eid\": \"L:orders:44\",\n      \"claim\": \"orders service logs timeouts calling payments starting at 19:39:45.207\"\n    }\n  ],\n  \"uncertainties\": [],\n  \"additional_evidence_needed\": [],\n  \"proposed_action\": {\n    \"description\": \"Inspect payments service deployment configuration or injected latency settings.\",\n    \"dry_run_command\": \"kubectl describe deployment payments\"\n  }\n}",
+          "thoughtSignature": "EqQBCqEBAVjVB3uAN8CVU2Qtr5pKA3SBnJbiEtj24cdxhF3eXS1r7aAmFfjb7qwWDbi1eee/u6aSQp+oba0j/AXqrLG5ycXJEVWLMyOkxFOtB64/4FQ0MG4Gm0pyo9O9tWensphd7O3Wa8JxJAzldwdThi58Fq9EQkt2pw0pLm77oWxAA8el4FOJWqQ9q210tQSQFBf2rcelDo0haVwiY1r16yg1qaI="
          }
         ],
         "role": "model"
@@ -201,19 +208,19 @@
       }
      ],
      "usageMetadata": {
-      "promptTokenCount": 7330,
-      "candidatesTokenCount": 481,
-      "totalTokenCount": 7811,
+      "promptTokenCount": 7477,
+      "candidatesTokenCount": 474,
+      "totalTokenCount": 7951,
       "promptTokensDetails": [
        {
         "modality": "TEXT",
-        "tokenCount": 7330
+        "tokenCount": 7477
        }
       ],
       "serviceTier": "standard"
      },
      "modelVersion": "gemini-3.5-flash-lite",
-     "responseId": "V5oIa87COfnA3LUPmL_ZgQM"
+     "responseId": "vVcQa4fGJcyomNMP0LbToQw"
     }
    }
   ],
