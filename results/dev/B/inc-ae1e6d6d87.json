@@ -1,0 +1,168 @@
+{
+ "client": "gemini",
+ "llm_used": true,
+ "method": "B",
+ "incident_id": "inc-ae1e6d6d87",
+ "run_id": "S03-7",
+ "scenario_id": "S03",
+ "split": "dev",
+ "reserve": false,
+ "source": "benchmark",
+ "run_path": "benchmark/S03-7",
+ "telemetry_sha256": "9511d6e999775ae64ac04f7e911eaa3d4acf139c6277a7f0e244f4a50db5fd79",
+ "topology_sha256": "8c14aedf3c4672152e451b5cf72872edff04b68906d1be70fd52fdd6c177c4ac",
+ "status": "ok",
+ "failure": null,
+ "diagnosis": {
+  "run_id": "inc-ae1e6d6d87",
+  "abstain": false,
+  "abstain_reason": null,
+  "root_cause_component": "db",
+  "mechanism": "process_crash",
+  "affected_components": [
+   "inventory",
+   "orders",
+   "gateway"
+  ],
+  "confidence": 0.98,
+  "hypotheses": [
+   {
+    "component": "db",
+    "mechanism": "process_crash",
+    "likelihood": 0.98,
+    "supporting_eids": [
+     "L:db:43",
+     "L:inventory:45",
+     "L:inventory:68"
+    ],
+    "contradicting_eids": [],
+    "rationale": "The database process logged a fatal error and exited at 2026-11-26T20:14:02.944Z (L:db:43). Subsequently, the inventory service failed to connect to the database (L:inventory:45, L:inventory:68), causing timeouts across dependent services (orders and gateway)."
+   },
+   {
+    "component": "db",
+    "mechanism": "resource_exhaustion",
+    "likelihood": 0.02,
+    "supporting_eids": [
+     "L:inventory:45"
+    ],
+    "contradicting_eids": [
+     "L:db:43"
+    ],
+    "rationale": "While connection timeouts mimic resource exhaustion, the explicit process exiting log in the database explicitly contradicts a mere resource pool saturation."
+   }
+  ],
+  "evidence": [
+   {
+    "eid": "L:db:43",
+    "claim": "Database logs a fatal error in request worker and process exiting with exit code 1."
+   },
+   {
+    "eid": "L:inventory:45",
+    "claim": "Inventory service fails to connect to the database within the timeout limit."
+   },
+   {
+    "eid": "L:inventory:68",
+    "claim": "Inventory service reports call to db failed: could not connect to db."
+   }
+  ],
+  "uncertainties": [
+   "Exact cause of the event loop state corruption inside the database worker process."
+  ],
+  "additional_evidence_needed": [
+   "Database container/system error logs prior to process exit."
+  ],
+  "proposed_action": {
+   "description": "Restart or recover the database service instance and inspect node system logs.",
+   "dry_run_command": "systemctl status db-service",
+   "requires_approval": true
+  },
+  "usage": {
+   "model": "gemini-3.5-flash-lite",
+   "calls": 1,
+   "input_tokens": 106604,
+   "output_tokens": 606,
+   "latency_s": 3.563
+  },
+  "human_review": {
+   "state": "pending"
+  }
+ },
+ "usage": {
+  "model": "gemini-3.5-flash-lite",
+  "calls": 1,
+  "input_tokens": 106604,
+  "output_tokens": 606,
+  "latency_s": 3.563,
+  "http_retries": 0,
+  "http_429": 0,
+  "cache_hits": 0,
+  "spacing_wait_s": 61.906,
+  "cost_usd": 0.0
+ },
+ "truncation": {
+  "records_offered": 1077,
+  "records_included": 1077,
+  "records_dropped": 0,
+  "truncated": false,
+  "token_cap": 120000,
+  "prompt_tokens_est": 55013
+ },
+ "raw_responses": [
+  "{\n  \"abstain\": false,\n  \"abstain_reason\": null,\n  \"root_cause_component\": \"db\",\n  \"mechanism\": \"process_crash\",\n  \"affected_components\": [\n    \"inventory\",\n    \"orders\",\n    \"gateway\"\n  ],\n  \"confidence\": 0.98,\n  \"hypotheses\": [\n    {\n      \"component\": \"db\",\n      \"mechanism\": \"process_crash\",\n      \"likelihood\": 0.98,\n      \"supporting_eids\": [\n        \"L:db:43\",\n        \"L:inventory:45\",\n        \"L:inventory:68\"\n      ],\n      \"contradicting_eids\": [],\n      \"rationale\": \"The database process logged a fatal error and exited at 2026-11-26T20:14:02.944Z (L:db:43). Subsequently, the inventory service failed to connect to the database (L:inventory:45, L:inventory:68), causing timeouts across dependent services (orders and gateway).\"\n    },\n    {\n      \"component\": \"db\",\n      \"mechanism\": \"resource_exhaustion\",\n      \"likelihood\": 0.02,\n      \"supporting_eids\": [\n        \"L:inventory:45\"\n      ],\n      \"contradicting_eids\": [\n        \"L:db:43\"\n      ],\n      \"rationale\": \"While connection timeouts mimic resource exhaustion, the explicit process exiting log in the database explicitly contradicts a mere resource pool saturation.\"\n    }\n  ],\n  \"evidence\": [\n    {\n      \"eid\": \"L:db:43\",\n      \"claim\": \"Database logs a fatal error in request worker and process exiting with exit code 1.\"\n    },\n    {\n      \"eid\": \"L:inventory:45\",\n      \"claim\": \"Inventory service fails to connect to the database within the timeout limit.\"\n    },\n    {\n      \"eid\": \"L:inventory:68\",\n      \"claim\": \"Inventory service reports call to db failed: could not connect to db.\"\n    }\n  ],\n  \"uncertainties\": [\n    \"Exact cause of the event loop state corruption inside the database worker process.\"\n  ],\n  \"additional_evidence_needed\": [\n    \"Database container/system error logs prior to process exit.\"\n  ],\n  \"proposed_action\": {\n    \"description\": \"Restart or recover the database service instance and inspect node system logs.\",\n    \"dry_run_command\": \"systemctl status db-service\"\n  }\n}"
+ ],
+ "config": {
+  "client": "gemini",
+  "model": "gemini-3.5-flash-lite",
+  "price_input_per_1m": 0.0,
+  "price_output_per_1m": 0.0,
+  "max_calls": 4,
+  "max_http_retries": 4,
+  "min_call_interval_s": 4.5,
+  "request_timeout_s": 300.0,
+  "temperature": 0.0,
+  "thinking_level": "(model default)",
+  "max_output_tokens": 8192,
+  "params": {
+   "baseline_frac": 0.25,
+   "metric_k_sigma": 4.0,
+   "metric_rel": 0.5,
+   "metric_floor": {
+    "p95_latency_ms": 50.0,
+    "error_rate": 0.02,
+    "request_rate": 5.0,
+    "cpu_pct": 15.0,
+    "mem_mb": 50.0,
+    "pool_in_use": 2.0,
+    "pool_size": 0.5
+   },
+   "span_slow_factor": 3.0,
+   "span_slow_floor_ms": 100.0,
+   "span_onset_time": "end",
+   "silence_factor": 2.0,
+   "default_interval_s": 15.0,
+   "onset_tolerance_s": null,
+   "ambiguity_margin": 0.2,
+   "min_confidence": 0.5,
+   "abstain_confidence_cap": 0.4,
+   "verifier_penalty": 0.5,
+   "consistency_penalty": 0.7,
+   "max_suspects": 3,
+   "max_log_templates_per_service": 4,
+   "max_traces": 3,
+   "bundle_token_cap": 6000
+  },
+  "params_sha256": "3f895f125cc8409fda7dcfdd8d0104ab731df59e984706d7f19a7a187c28c661",
+  "token_cap_A_B": 120000,
+  "token_spacing": {
+   "input_tokens_per_window": 150000,
+   "window_s": 65.0,
+   "est_chars_per_token": 2.0
+  },
+  "call_cap_C": 4,
+  "topology_sha256": "8c14aedf3c4672152e451b5cf72872edff04b68906d1be70fd52fdd6c177c4ac"
+ },
+ "commit": "c5479d769dc62f8e2a693fc5f73cad7734aee751",
+ "dirty": false,
+ "timestamp": "2026-12-02T17:42:49Z",
+ "wall_s": 65.609
+}

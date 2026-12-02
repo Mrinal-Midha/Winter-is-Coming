@@ -1,0 +1,167 @@
+{
+ "client": "gemini",
+ "llm_used": true,
+ "method": "A",
+ "incident_id": "inc-f993ec3870",
+ "run_id": "S08-7",
+ "scenario_id": "S08",
+ "split": "dev",
+ "reserve": false,
+ "source": "benchmark",
+ "run_path": "benchmark/S08-7",
+ "telemetry_sha256": "f99378710da7b40596b3475a1fbec86c73311f931f4e9b25c75c24614f8a03a7",
+ "topology_sha256": "8c14aedf3c4672152e451b5cf72872edff04b68906d1be70fd52fdd6c177c4ac",
+ "status": "ok",
+ "failure": null,
+ "diagnosis": {
+  "run_id": "inc-f993ec3870",
+  "abstain": false,
+  "abstain_reason": null,
+  "root_cause_component": "inventory",
+  "mechanism": "latency_injection",
+  "affected_components": [
+   "gateway",
+   "orders"
+  ],
+  "confidence": 0.92,
+  "hypotheses": [
+   {
+    "component": "inventory",
+    "mechanism": "latency_injection",
+    "likelihood": 0.92,
+    "supporting_eids": [
+     "L:orders:41",
+     "L:orders:43",
+     "L:orders:56"
+    ],
+    "contradicting_eids": [],
+    "rationale": "Inventory service operations are taking too long to respond, causing timeout errors in the orders service which subsequently causes the gateway service to return 502/504 errors."
+   },
+   {
+    "component": "inventory",
+    "mechanism": "resource_exhaustion",
+    "likelihood": 0.08,
+    "supporting_eids": [
+     "L:orders:119"
+    ],
+    "contradicting_eids": [],
+    "rationale": "Occasional 'could not connect to inventory' errors could suggest resource exhaustion on inventory, though latency injection fits the prevailing timeout pattern better."
+   }
+  ],
+  "evidence": [
+   {
+    "eid": "L:orders:41",
+    "claim": "Orders service times out calling inventory after 21ms"
+   },
+   {
+    "eid": "L:orders:43",
+    "claim": "Call to inventory failed due to timeout"
+   },
+   {
+    "eid": "L:orders:56",
+    "claim": "Inventory reserve call timed out"
+   }
+  ],
+  "uncertainties": [
+   "Whether the latency injection is internal to inventory or caused by database query slowdowns."
+  ],
+  "additional_evidence_needed": [
+   "Inventory service CPU and memory utilization metrics",
+   "Inventory service internal span timings for database queries"
+  ],
+  "proposed_action": {
+   "description": "Inspect inventory service logs and check for artificial delays or performance anomalies.",
+   "dry_run_command": "kubectl logs deployment/inventory --tail=100",
+   "requires_approval": true
+  },
+  "usage": {
+   "model": "gemini-3.5-flash-lite",
+   "calls": 1,
+   "input_tokens": 24206,
+   "output_tokens": 547,
+   "latency_s": 2.547
+  },
+  "human_review": {
+   "state": "pending"
+  }
+ },
+ "usage": {
+  "model": "gemini-3.5-flash-lite",
+  "calls": 1,
+  "input_tokens": 24206,
+  "output_tokens": 547,
+  "latency_s": 2.547,
+  "http_retries": 0,
+  "http_429": 0,
+  "cache_hits": 0,
+  "spacing_wait_s": 57.063,
+  "cost_usd": 0.0
+ },
+ "truncation": {
+  "records_offered": 215,
+  "records_included": 215,
+  "records_dropped": 0,
+  "truncated": false,
+  "token_cap": 120000,
+  "prompt_tokens_est": 14096,
+  "records_offered_all_files": 1044
+ },
+ "raw_responses": [
+  "{\n  \"abstain\": false,\n  \"abstain_reason\": null,\n  \"root_cause_component\": \"inventory\",\n  \"mechanism\": \"latency_injection\",\n  \"affected_components\": [\n    \"gateway\",\n    \"orders\"\n  ],\n  \"confidence\": 0.92,\n  \"hypotheses\": [\n    {\n      \"component\": \"inventory\",\n      \"mechanism\": \"latency_injection\",\n      \"likelihood\": 0.92,\n      \"supporting_eids\": [\n        \"L:orders:41\",\n        \"L:orders:43\",\n        \"L:orders:56\"\n      ],\n      \"contradicting_eids\": [],\n      \"rationale\": \"Inventory service operations are taking too long to respond, causing timeout errors in the orders service which subsequently causes the gateway service to return 502/504 errors.\"\n    },\n    {\n      \"component\": \"inventory\",\n      \"mechanism\": \"resource_exhaustion\",\n      \"likelihood\": 0.08,\n      \"supporting_eids\": [\n        \"L:orders:119\"\n      ],\n      \"contradicting_eids\": [],\n      \"rationale\": \"Occasional 'could not connect to inventory' errors could suggest resource exhaustion on inventory, though latency injection fits the prevailing timeout pattern better.\"\n    }\n  ],\n  \"evidence\": [\n    {\n      \"eid\": \"L:orders:41\",\n      \"claim\": \"Orders service times out calling inventory after 21ms\"\n    },\n    {\n      \"eid\": \"L:orders:43\",\n      \"claim\": \"Call to inventory failed due to timeout\"\n    },\n    {\n      \"eid\": \"L:orders:56\",\n      \"claim\": \"Inventory reserve call timed out\"\n    }\n  ],\n  \"uncertainties\": [\n    \"Whether the latency injection is internal to inventory or caused by database query slowdowns.\"\n  ],\n  \"additional_evidence_needed\": [\n    \"Inventory service CPU and memory utilization metrics\",\n    \"Inventory service internal span timings for database queries\"\n  ],\n  \"proposed_action\": {\n    \"description\": \"Inspect inventory service logs and check for artificial delays or performance anomalies.\",\n    \"dry_run_command\": \"kubectl logs deployment/inventory --tail=100\"\n  }\n}"
+ ],
+ "config": {
+  "client": "gemini",
+  "model": "gemini-3.5-flash-lite",
+  "price_input_per_1m": 0.0,
+  "price_output_per_1m": 0.0,
+  "max_calls": 4,
+  "max_http_retries": 4,
+  "min_call_interval_s": 4.5,
+  "request_timeout_s": 300.0,
+  "temperature": 0.0,
+  "thinking_level": "(model default)",
+  "max_output_tokens": 8192,
+  "params": {
+   "baseline_frac": 0.25,
+   "metric_k_sigma": 4.0,
+   "metric_rel": 0.5,
+   "metric_floor": {
+    "p95_latency_ms": 50.0,
+    "error_rate": 0.02,
+    "request_rate": 5.0,
+    "cpu_pct": 15.0,
+    "mem_mb": 50.0,
+    "pool_in_use": 2.0,
+    "pool_size": 0.5
+   },
+   "span_slow_factor": 3.0,
+   "span_slow_floor_ms": 100.0,
+   "span_onset_time": "end",
+   "silence_factor": 2.0,
+   "default_interval_s": 15.0,
+   "onset_tolerance_s": null,
+   "ambiguity_margin": 0.2,
+   "min_confidence": 0.5,
+   "abstain_confidence_cap": 0.4,
+   "verifier_penalty": 0.5,
+   "consistency_penalty": 0.7,
+   "max_suspects": 3,
+   "max_log_templates_per_service": 4,
+   "max_traces": 3,
+   "bundle_token_cap": 6000
+  },
+  "params_sha256": "3f895f125cc8409fda7dcfdd8d0104ab731df59e984706d7f19a7a187c28c661",
+  "token_cap_A_B": 120000,
+  "token_spacing": {
+   "input_tokens_per_window": 150000,
+   "window_s": 65.0,
+   "est_chars_per_token": 2.0
+  },
+  "call_cap_C": 4,
+  "topology_sha256": "8c14aedf3c4672152e451b5cf72872edff04b68906d1be70fd52fdd6c177c4ac"
+ },
+ "commit": "c5479d769dc62f8e2a693fc5f73cad7734aee751",
+ "dirty": false,
+ "timestamp": "2026-12-02T17:51:28Z",
+ "wall_s": 59.75
+}

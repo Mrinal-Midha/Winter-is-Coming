@@ -1,0 +1,254 @@
+{
+ "client": "gemini",
+ "llm_used": true,
+ "method": "C",
+ "incident_id": "inc-18a56a86f7",
+ "run_id": "S02-7",
+ "scenario_id": "S02",
+ "split": "dev",
+ "reserve": false,
+ "source": "benchmark",
+ "run_path": "benchmark/S02-7",
+ "telemetry_sha256": "82c1fe90acce5d11a8082daabab99ca1641a31f55344743ead2ba3e654411201",
+ "topology_sha256": "8c14aedf3c4672152e451b5cf72872edff04b68906d1be70fd52fdd6c177c4ac",
+ "status": "ok",
+ "failure": null,
+ "diagnosis": {
+  "run_id": "inc-18a56a86f7",
+  "abstain": false,
+  "abstain_reason": null,
+  "root_cause_component": "db",
+  "mechanism": "latency_injection",
+  "affected_components": [
+   "gateway",
+   "orders",
+   "inventory"
+  ],
+  "confidence": 0.9,
+  "hypotheses": [
+   {
+    "component": "db",
+    "mechanism": "latency_injection",
+    "likelihood": 0.9,
+    "supporting_eids": [
+     "S:c840392448ec",
+     "L:db:46",
+     "L:db:63",
+     "M:db:pool_in_use:161"
+    ],
+    "contradicting_eids": [
+     "M:db:cpu_pct:345",
+     "M:db:mem_mb:346"
+    ],
+    "rationale": "The db service exhibited slowed query executions (UPDATE stock and SELECT stock taking over 1000ms compared to baseline medians of 18.1ms), causing downstream queries to timeout. Since CPU and memory usage stayed within normal baseline bands, this points to latency injection rather than resource exhaustion."
+   },
+   {
+    "component": "db",
+    "mechanism": "resource_exhaustion",
+    "likelihood": 0.1,
+    "supporting_eids": [
+     "M:db:pool_in_use:161"
+    ],
+    "contradicting_eids": [
+     "M:db:cpu_pct:345",
+     "M:db:mem_mb:346",
+     "M:db:pool_size:348"
+    ],
+    "rationale": "Although db pool_in_use increased, CPU and memory remained completely stable, contradicting actual resource exhaustion."
+   }
+  ],
+  "evidence": [
+   {
+    "eid": "S:c840392448ec",
+    "claim": "db service recorded slow span for UPDATE stock taking 1216.3ms"
+   },
+   {
+    "eid": "L:db:46",
+    "claim": "db service logged slow query warning for UPDATE stock taking 1217ms"
+   },
+   {
+    "eid": "L:db:63",
+    "claim": "db service logged slow query warning for SELECT stock taking 1128ms"
+   },
+   {
+    "eid": "M:db:pool_in_use:161",
+    "claim": "db service connection pool in use increased to 13"
+   }
+  ],
+  "uncertainties": [
+   "Exact cause of query latency injection within the database is not exposed via telemetry metrics."
+  ],
+  "additional_evidence_needed": [],
+  "proposed_action": {
+   "description": "Inspect database execution plans and query performance logs to diagnose query latency.",
+   "dry_run_command": "EXPLAIN ANALYZE UPDATE stock;",
+   "requires_approval": true
+  },
+  "usage": {
+   "model": "gemini-3.5-flash-lite",
+   "calls": 1,
+   "input_tokens": 8141,
+   "output_tokens": 711,
+   "latency_s": 2.75,
+   "thoughts_tokens": 0,
+   "http_retries": 0,
+   "cost_usd": 0.0,
+   "bundle_tokens_est": 3361,
+   "call_cap": 4,
+   "failed": false
+  },
+  "human_review": {
+   "state": "pending"
+  }
+ },
+ "usage": {
+  "model": "gemini-3.5-flash-lite",
+  "calls": 1,
+  "input_tokens": 8141,
+  "output_tokens": 711,
+  "latency_s": 2.75,
+  "http_retries": 0,
+  "http_429": 0,
+  "cache_hits": 0,
+  "spacing_wait_s": 58.484,
+  "cost_usd": 0.0,
+  "call_cap": 4,
+  "budget_cap_hit": false
+ },
+ "truncation": {
+  "records_offered": 1477,
+  "records_included": 1477,
+  "records_dropped": 0,
+  "truncated": false,
+  "bundle_items_dropped": 0
+ },
+ "raw_responses": [],
+ "config": {
+  "client": "gemini",
+  "model": "gemini-3.5-flash-lite",
+  "price_input_per_1m": 0.0,
+  "price_output_per_1m": 0.0,
+  "max_calls": 4,
+  "max_http_retries": 4,
+  "min_call_interval_s": 4.5,
+  "request_timeout_s": 300.0,
+  "temperature": 0.0,
+  "thinking_level": "(model default)",
+  "max_output_tokens": 8192,
+  "params": {
+   "baseline_frac": 0.25,
+   "metric_k_sigma": 4.0,
+   "metric_rel": 0.5,
+   "metric_floor": {
+    "p95_latency_ms": 50.0,
+    "error_rate": 0.02,
+    "request_rate": 5.0,
+    "cpu_pct": 15.0,
+    "mem_mb": 50.0,
+    "pool_in_use": 2.0,
+    "pool_size": 0.5
+   },
+   "span_slow_factor": 3.0,
+   "span_slow_floor_ms": 100.0,
+   "span_onset_time": "end",
+   "silence_factor": 2.0,
+   "default_interval_s": 15.0,
+   "onset_tolerance_s": null,
+   "ambiguity_margin": 0.2,
+   "min_confidence": 0.5,
+   "abstain_confidence_cap": 0.4,
+   "verifier_penalty": 0.5,
+   "consistency_penalty": 0.7,
+   "max_suspects": 3,
+   "max_log_templates_per_service": 4,
+   "max_traces": 3,
+   "bundle_token_cap": 6000
+  },
+  "params_sha256": "3f895f125cc8409fda7dcfdd8d0104ab731df59e984706d7f19a7a187c28c661",
+  "token_cap_A_B": 120000,
+  "token_spacing": {
+   "input_tokens_per_window": 150000,
+   "window_s": 65.0,
+   "est_chars_per_token": 2.0
+  },
+  "call_cap_C": 4,
+  "topology_sha256": "8c14aedf3c4672152e451b5cf72872edff04b68906d1be70fd52fdd6c177c4ac"
+ },
+ "commit": "c5479d769dc62f8e2a693fc5f73cad7734aee751",
+ "dirty": false,
+ "timestamp": "2026-12-02T17:41:39Z",
+ "wall_s": 61.407,
+ "pipeline": {
+  "verifier": {
+   "first_pass": [],
+   "final": [],
+   "repaired": false,
+   "dropped": [],
+   "consistency": [],
+   "gates_fired": [],
+   "penalties": []
+  },
+  "bundle_stats": {
+   "tokens_est": 3361,
+   "eids": 74,
+   "evidence_items": 48,
+   "traces": 3,
+   "truncated_items": 0
+  },
+  "prompt": {
+   "version": "c-v1-sd1.1",
+   "sha256": "9681369ce880fad3825a9db052dcdcd5a1800488b200738272f968bfcffc15cd"
+  },
+  "llm_calls": [
+   {
+    "kind": "diagnose",
+    "ok": true,
+    "model": "gemini-3.5-flash-lite",
+    "input_tokens": 8141,
+    "output_tokens": 711,
+    "thoughts_tokens": 0,
+    "latency_s": 2.75,
+    "http_attempts": 1,
+    "finish_reason": "STOP",
+    "cached": false,
+    "retry_log": [],
+    "thinking_level": "(model default)",
+    "spacing_wait_s": 58.484,
+    "response_text": "{\n \"abstain\": false,\n \"abstain_reason\": null,\n \"root_cause_component\": \"db\",\n \"mechanism\": \"latency_injection\",\n \"affected_components\": [\n  \"gateway\",\n  \"orders\",\n  \"inventory\"\n ],\n \"confidence\": 0.9,\n \"hypotheses\": [\n  {\n   \"component\": \"db\",\n   \"mechanism\": \"latency_injection\",\n   \"likelihood\": 0.9,\n   \"supporting_eids\": [\n    \"S:c840392448ec\",\n    \"L:db:46\",\n    \"L:db:63\",\n    \"M:db:pool_in_use:161\"\n   ],\n   \"contradicting_eids\": [\n    \"M:db:cpu_pct:345\",\n    \"M:db:mem_mb:346\"\n   ],\n   \"rationale\": \"The db service exhibited slowed query executions (UPDATE stock and SELECT stock taking over 1000ms compared to baseline medians of 18.1ms), causing downstream queries to timeout. Since CPU and memory usage stayed within normal baseline bands, this points to latency injection rather than resource exhaustion.\"\n  },\n  {\n   \"component\": \"db\",\n   \"mechanism\": \"resource_exhaustion\",\n   \"likelihood\": 0.1,\n   \"supporting_eids\": [\n    \"M:db:pool_in_use:161\"\n   ],\n   \"contradicting_eids\": [\n    \"M:db:cpu_pct:345\",\n    \"M:db:mem_mb:346\",\n    \"M:db:pool_size:348\"\n   ],\n   \"rationale\": \"Although db pool_in_use increased, CPU and memory remained completely stable, contradicting actual resource exhaustion.\"\n  }\n ],\n \"evidence\": [\n  {\n   \"eid\": \"S:c840392448ec\",\n   \"claim\": \"db service recorded slow span for UPDATE stock taking 1216.3ms\"\n  },\n  {\n   \"eid\": \"L:db:46\",\n   \"claim\": \"db service logged slow query warning for UPDATE stock taking 1217ms\"\n  },\n  {\n   \"eid\": \"L:db:63\",\n   \"claim\": \"db service logged slow query warning for SELECT stock taking 1128ms\"\n  },\n  {\n   \"eid\": \"M:db:pool_in_use:161\",\n   \"claim\": \"db service connection pool in use increased to 13\"\n  }\n ],\n \"uncertainties\": [\n  \"Exact cause of query latency injection within the database is not exposed via telemetry metrics.\"\n ],\n \"additional_evidence_needed\": [],\n \"proposed_action\": {\n  \"description\": \"Inspect database execution plans and query performance logs to diagnose query latency.\",\n  \"dry_run_command\": \"EXPLAIN ANALYZE UPDATE stock;\"\n }\n}",
+    "raw_response": {
+     "candidates": [
+      {
+       "content": {
+        "parts": [
+         {
+          "text": "{\n \"abstain\": false,\n \"abstain_reason\": null,\n \"root_cause_component\": \"db\",\n \"mechanism\": \"latency_injection\",\n \"affected_components\": [\n  \"gateway\",\n  \"orders\",\n  \"inventory\"\n ],\n \"confidence\": 0.9,\n \"hypotheses\": [\n  {\n   \"component\": \"db\",\n   \"mechanism\": \"latency_injection\",\n   \"likelihood\": 0.9,\n   \"supporting_eids\": [\n    \"S:c840392448ec\",\n    \"L:db:46\",\n    \"L:db:63\",\n    \"M:db:pool_in_use:161\"\n   ],\n   \"contradicting_eids\": [\n    \"M:db:cpu_pct:345\",\n    \"M:db:mem_mb:346\"\n   ],\n   \"rationale\": \"The db service exhibited slowed query executions (UPDATE stock and SELECT stock taking over 1000ms compared to baseline medians of 18.1ms), causing downstream queries to timeout. Since CPU and memory usage stayed within normal baseline bands, this points to latency injection rather than resource exhaustion.\"\n  },\n  {\n   \"component\": \"db\",\n   \"mechanism\": \"resource_exhaustion\",\n   \"likelihood\": 0.1,\n   \"supporting_eids\": [\n    \"M:db:pool_in_use:161\"\n   ],\n   \"contradicting_eids\": [\n    \"M:db:cpu_pct:345\",\n    \"M:db:mem_mb:346\",\n    \"M:db:pool_size:348\"\n   ],\n   \"rationale\": \"Although db pool_in_use increased, CPU and memory remained completely stable, contradicting actual resource exhaustion.\"\n  }\n ],\n \"evidence\": [\n  {\n   \"eid\": \"S:c840392448ec\",\n   \"claim\": \"db service recorded slow span for UPDATE stock taking 1216.3ms\"\n  },\n  {\n   \"eid\": \"L:db:46\",\n   \"claim\": \"db service logged slow query warning for UPDATE stock taking 1217ms\"\n  },\n  {\n   \"eid\": \"L:db:63\",\n   \"claim\": \"db service logged slow query warning for SELECT stock taking 1128ms\"\n  },\n  {\n   \"eid\": \"M:db:pool_in_use:161\",\n   \"claim\": \"db service connection pool in use increased to 13\"\n  }\n ],\n \"uncertainties\": [\n  \"Exact cause of query latency injection within the database is not exposed via telemetry metrics.\"\n ],\n \"additional_evidence_needed\": [],\n \"proposed_action\": {\n  \"description\": \"Inspect database execution plans and query performance logs to diagnose query latency.\",\n  \"dry_run_command\": \"EXPLAIN ANALYZE UPDATE stock;\"\n }\n}",
+          "thoughtSignature": "EqMBCqABAVjVB3vo2qeLxaWA2qngyjI8FwUsntS9/2MiCVLcV7zfSJWX/SdLKmtFm3Q00eudKe4ybgjzcTbrqYod/VgD/rRa/bra8vcyRpwIDALYfEEjz3b8cqnFTYM1t+HNOdho3pnrLm1RXBUsQ9CpcuANfsOO0UO5IZPk76lS5T4hSnYp2kR5jz0ML79X6sxn1n/YGZVAyY7pFb0OasxaW2oqKQ=="
+         }
+        ],
+        "role": "model"
+       },
+       "finishReason": "STOP",
+       "index": 0
+      }
+     ],
+     "usageMetadata": {
+      "promptTokenCount": 8141,
+      "candidatesTokenCount": 711,
+      "totalTokenCount": 8852,
+      "promptTokensDetails": [
+       {
+        "modality": "TEXT",
+        "tokenCount": 8141
+       }
+      ],
+      "serviceTier": "standard"
+     },
+     "modelVersion": "gemini-3.5-flash-lite",
+     "responseId": "RFgQa7KSDKvHjuMPk5zB-A8"
+    }
+   }
+  ],
+  "schema_errors": [],
+  "budget_cap_hit": false
+ }
+}

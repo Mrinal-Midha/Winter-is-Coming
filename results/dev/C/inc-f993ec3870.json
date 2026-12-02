@@ -1,0 +1,260 @@
+{
+ "client": "gemini",
+ "llm_used": true,
+ "method": "C",
+ "incident_id": "inc-f993ec3870",
+ "run_id": "S08-7",
+ "scenario_id": "S08",
+ "split": "dev",
+ "reserve": false,
+ "source": "benchmark",
+ "run_path": "benchmark/S08-7",
+ "telemetry_sha256": "f99378710da7b40596b3475a1fbec86c73311f931f4e9b25c75c24614f8a03a7",
+ "topology_sha256": "8c14aedf3c4672152e451b5cf72872edff04b68906d1be70fd52fdd6c177c4ac",
+ "status": "ok",
+ "failure": null,
+ "diagnosis": {
+  "run_id": "inc-f993ec3870",
+  "abstain": false,
+  "abstain_reason": null,
+  "root_cause_component": "payments",
+  "mechanism": "error_injection",
+  "affected_components": [
+   "gateway",
+   "orders"
+  ],
+  "confidence": 0.595,
+  "hypotheses": [
+   {
+    "component": "payments",
+    "mechanism": "error_injection",
+    "likelihood": 0.85,
+    "supporting_eids": [
+     "L:payments:210",
+     "S:1a207fb8d3ec",
+     "L:orders:211"
+    ],
+    "contradicting_eids": [],
+    "rationale": "Payments logged an unhandled error while processing a charge and returned 500 status code as seen in orders logs, causing upstream failures."
+   },
+   {
+    "component": "inventory",
+    "mechanism": "error_injection",
+    "likelihood": 0.15,
+    "supporting_eids": [
+     "L:orders:41",
+     "L:orders:43"
+    ],
+    "contradicting_eids": [],
+    "rationale": "Orders experienced inventory timeouts earlier in the incident window, but inventory service itself showed no direct anomalies in spans or logs."
+   }
+  ],
+  "evidence": [
+   {
+    "eid": "L:payments:210",
+    "claim": "Payments service logged an unhandled error while processing a charge."
+   },
+   {
+    "eid": "S:1a207fb8d3ec",
+    "claim": "Payments span charge returned an error status."
+   },
+   {
+    "eid": "L:orders:211",
+    "claim": "Orders service logged a failure because payments returned 500."
+   }
+  ],
+  "uncertainties": [
+   "The exact cause of the unhandled error in payments is not directly exposed in metrics.",
+   "consistency check: onset_after_affected (payments onset is 38.8s after gateway's (tolerance 5s))",
+   "consistency check: onset_after_affected (payments onset is 38.9s after orders's (tolerance 5s))",
+   "note: the model's top cause (payments) differs from the time-aware ranking's top suspect (orders)"
+  ],
+  "additional_evidence_needed": [],
+  "proposed_action": {
+   "description": "Inspect payments service error logs and recent deployments or exception stack traces.",
+   "dry_run_command": "kubectl logs -l service=payments --tail=100",
+   "requires_approval": true
+  },
+  "usage": {
+   "model": "gemini-3.5-flash-lite",
+   "calls": 1,
+   "input_tokens": 7026,
+   "output_tokens": 544,
+   "latency_s": 2.031,
+   "thoughts_tokens": 0,
+   "http_retries": 0,
+   "cost_usd": 0.0,
+   "bundle_tokens_est": 2954,
+   "call_cap": 4,
+   "failed": false
+  },
+  "human_review": {
+   "state": "pending"
+  }
+ },
+ "usage": {
+  "model": "gemini-3.5-flash-lite",
+  "calls": 1,
+  "input_tokens": 7026,
+  "output_tokens": 544,
+  "latency_s": 2.031,
+  "http_retries": 0,
+  "http_429": 0,
+  "cache_hits": 0,
+  "spacing_wait_s": 0.031,
+  "cost_usd": 0.0,
+  "call_cap": 4,
+  "budget_cap_hit": false
+ },
+ "truncation": {
+  "records_offered": 1044,
+  "records_included": 1044,
+  "records_dropped": 0,
+  "truncated": false,
+  "bundle_items_dropped": 0
+ },
+ "raw_responses": [],
+ "config": {
+  "client": "gemini",
+  "model": "gemini-3.5-flash-lite",
+  "price_input_per_1m": 0.0,
+  "price_output_per_1m": 0.0,
+  "max_calls": 4,
+  "max_http_retries": 4,
+  "min_call_interval_s": 4.5,
+  "request_timeout_s": 300.0,
+  "temperature": 0.0,
+  "thinking_level": "(model default)",
+  "max_output_tokens": 8192,
+  "params": {
+   "baseline_frac": 0.25,
+   "metric_k_sigma": 4.0,
+   "metric_rel": 0.5,
+   "metric_floor": {
+    "p95_latency_ms": 50.0,
+    "error_rate": 0.02,
+    "request_rate": 5.0,
+    "cpu_pct": 15.0,
+    "mem_mb": 50.0,
+    "pool_in_use": 2.0,
+    "pool_size": 0.5
+   },
+   "span_slow_factor": 3.0,
+   "span_slow_floor_ms": 100.0,
+   "span_onset_time": "end",
+   "silence_factor": 2.0,
+   "default_interval_s": 15.0,
+   "onset_tolerance_s": null,
+   "ambiguity_margin": 0.2,
+   "min_confidence": 0.5,
+   "abstain_confidence_cap": 0.4,
+   "verifier_penalty": 0.5,
+   "consistency_penalty": 0.7,
+   "max_suspects": 3,
+   "max_log_templates_per_service": 4,
+   "max_traces": 3,
+   "bundle_token_cap": 6000
+  },
+  "params_sha256": "3f895f125cc8409fda7dcfdd8d0104ab731df59e984706d7f19a7a187c28c661",
+  "token_cap_A_B": 120000,
+  "token_spacing": {
+   "input_tokens_per_window": 150000,
+   "window_s": 65.0,
+   "est_chars_per_token": 2.0
+  },
+  "call_cap_C": 4,
+  "topology_sha256": "8c14aedf3c4672152e451b5cf72872edff04b68906d1be70fd52fdd6c177c4ac"
+ },
+ "commit": "c5479d769dc62f8e2a693fc5f73cad7734aee751",
+ "dirty": false,
+ "timestamp": "2026-12-02T17:52:41Z",
+ "wall_s": 2.218,
+ "pipeline": {
+  "verifier": {
+   "first_pass": [],
+   "final": [],
+   "repaired": false,
+   "dropped": [],
+   "consistency": [
+    {
+     "kind": "onset_after_affected",
+     "where": "root_cause_component",
+     "detail": "payments onset is 38.8s after gateway's (tolerance 5s)",
+     "eid": null
+    },
+    {
+     "kind": "onset_after_affected",
+     "where": "root_cause_component",
+     "detail": "payments onset is 38.9s after orders's (tolerance 5s)",
+     "eid": null
+    }
+   ],
+   "gates_fired": [],
+   "penalties": [
+    "consistency: onset_after_affected"
+   ]
+  },
+  "bundle_stats": {
+   "tokens_est": 2954,
+   "eids": 66,
+   "evidence_items": 46,
+   "traces": 3,
+   "truncated_items": 0
+  },
+  "prompt": {
+   "version": "c-v1-sd1.1",
+   "sha256": "9681369ce880fad3825a9db052dcdcd5a1800488b200738272f968bfcffc15cd"
+  },
+  "llm_calls": [
+   {
+    "kind": "diagnose",
+    "ok": true,
+    "model": "gemini-3.5-flash-lite",
+    "input_tokens": 7026,
+    "output_tokens": 544,
+    "thoughts_tokens": 0,
+    "latency_s": 2.031,
+    "http_attempts": 1,
+    "finish_reason": "STOP",
+    "cached": false,
+    "retry_log": [],
+    "thinking_level": "(model default)",
+    "spacing_wait_s": 0.031,
+    "response_text": "{\n  \"abstain\": false,\n  \"abstain_reason\": null,\n  \"root_cause_component\": \"payments\",\n  \"mechanism\": \"error_injection\",\n  \"affected_components\": [\n    \"gateway\",\n    \"orders\"\n  ],\n  \"confidence\": 0.85,\n  \"hypotheses\": [\n    {\n      \"component\": \"payments\",\n      \"mechanism\": \"error_injection\",\n      \"likelihood\": 0.85,\n      \"supporting_eids\": [\n        \"L:payments:210\",\n        \"S:1a207fb8d3ec\",\n        \"L:orders:211\"\n      ],\n      \"contradicting_eids\": [],\n      \"rationale\": \"Payments logged an unhandled error while processing a charge and returned 500 status code as seen in orders logs, causing upstream failures.\"\n    },\n    {\n      \"component\": \"inventory\",\n      \"mechanism\": \"error_injection\",\n      \"likelihood\": 0.15,\n      \"supporting_eids\": [\n        \"L:orders:41\",\n        \"L:orders:43\"\n      ],\n      \"contradicting_eids\": [],\n      \"rationale\": \"Orders experienced inventory timeouts earlier in the incident window, but inventory service itself showed no direct anomalies in spans or logs.\"\n    }\n  ],\n  \"evidence\": [\n    {\n      \"eid\": \"L:payments:210\",\n      \"claim\": \"Payments service logged an unhandled error while processing a charge.\"\n    },\n    {\n      \"eid\": \"S:1a207fb8d3ec\",\n      \"claim\": \"Payments span charge returned an error status.\"\n    },\n    {\n      \"eid\": \"L:orders:211\",\n      \"claim\": \"Orders service logged a failure because payments returned 500.\"\n    }\n  ],\n  \"uncertainties\": [\n    \"The exact cause of the unhandled error in payments is not directly exposed in metrics.\"\n  ],\n  \"additional_evidence_needed\": [],\n  \"proposed_action\": {\n    \"description\": \"Inspect payments service error logs and recent deployments or exception stack traces.\",\n    \"dry_run_command\": \"kubectl logs -l service=payments --tail=100\"\n  }\n}",
+    "raw_response": {
+     "candidates": [
+      {
+       "content": {
+        "parts": [
+         {
+          "text": "{\n  \"abstain\": false,\n  \"abstain_reason\": null,\n  \"root_cause_component\": \"payments\",\n  \"mechanism\": \"error_injection\",\n  \"affected_components\": [\n    \"gateway\",\n    \"orders\"\n  ],\n  \"confidence\": 0.85,\n  \"hypotheses\": [\n    {\n      \"component\": \"payments\",\n      \"mechanism\": \"error_injection\",\n      \"likelihood\": 0.85,\n      \"supporting_eids\": [\n        \"L:payments:210\",\n        \"S:1a207fb8d3ec\",\n        \"L:orders:211\"\n      ],\n      \"contradicting_eids\": [],\n      \"rationale\": \"Payments logged an unhandled error while processing a charge and returned 500 status code as seen in orders logs, causing upstream failures.\"\n    },\n    {\n      \"component\": \"inventory\",\n      \"mechanism\": \"error_injection\",\n      \"likelihood\": 0.15,\n      \"supporting_eids\": [\n        \"L:orders:41\",\n        \"L:orders:43\"\n      ],\n      \"contradicting_eids\": [],\n      \"rationale\": \"Orders experienced inventory timeouts earlier in the incident window, but inventory service itself showed no direct anomalies in spans or logs.\"\n    }\n  ],\n  \"evidence\": [\n    {\n      \"eid\": \"L:payments:210\",\n      \"claim\": \"Payments service logged an unhandled error while processing a charge.\"\n    },\n    {\n      \"eid\": \"S:1a207fb8d3ec\",\n      \"claim\": \"Payments span charge returned an error status.\"\n    },\n    {\n      \"eid\": \"L:orders:211\",\n      \"claim\": \"Orders service logged a failure because payments returned 500.\"\n    }\n  ],\n  \"uncertainties\": [\n    \"The exact cause of the unhandled error in payments is not directly exposed in metrics.\"\n  ],\n  \"additional_evidence_needed\": [],\n  \"proposed_action\": {\n    \"description\": \"Inspect payments service error logs and recent deployments or exception stack traces.\",\n    \"dry_run_command\": \"kubectl logs -l service=payments --tail=100\"\n  }\n}",
+          "thoughtSignature": "EqMBCqABAVjVB3teYEovkkuyCYqhvYxEXb+HJus4QHVqdSEIDMUwssgJgttrLSqqt+m500zSTt6eHjJuBmR3iq48ibmfdC7k2ewT4wjnC6Xrxh9oDFzNAbqYt0m/hSNiyK9/38JOKAzR1OxgjpMdBaG0tkijbItVKvw0Ekv4MolnjCnFDmDYk3GCzBdLvY66WKFFI/C6Frp3DELVawPhC16htCBlqA=="
+         }
+        ],
+        "role": "model"
+       },
+       "finishReason": "STOP",
+       "index": 0
+      }
+     ],
+     "usageMetadata": {
+      "promptTokenCount": 7026,
+      "candidatesTokenCount": 544,
+      "totalTokenCount": 7570,
+      "promptTokensDetails": [
+       {
+        "modality": "TEXT",
+        "tokenCount": 7026
+       }
+      ],
+      "serviceTier": "standard"
+     },
+     "modelVersion": "gemini-3.5-flash-lite",
+     "responseId": "2loQa_uWD7W93LUPwtyS2AI"
+    }
+   }
+  ],
+  "schema_errors": [],
+  "budget_cap_hit": false
+ }
+}

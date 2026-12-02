@@ -1,0 +1,169 @@
+{
+ "client": "gemini",
+ "llm_used": true,
+ "method": "A",
+ "incident_id": "inc-ae1e6d6d87",
+ "run_id": "S03-7",
+ "scenario_id": "S03",
+ "split": "dev",
+ "reserve": false,
+ "source": "benchmark",
+ "run_path": "benchmark/S03-7",
+ "telemetry_sha256": "9511d6e999775ae64ac04f7e911eaa3d4acf139c6277a7f0e244f4a50db5fd79",
+ "topology_sha256": "8c14aedf3c4672152e451b5cf72872edff04b68906d1be70fd52fdd6c177c4ac",
+ "status": "ok",
+ "failure": null,
+ "diagnosis": {
+  "run_id": "inc-ae1e6d6d87",
+  "abstain": false,
+  "abstain_reason": null,
+  "root_cause_component": "db",
+  "mechanism": "process_crash",
+  "affected_components": [
+   "inventory",
+   "orders",
+   "gateway"
+  ],
+  "confidence": 0.98,
+  "hypotheses": [
+   {
+    "component": "db",
+    "mechanism": "process_crash",
+    "likelihood": 0.98,
+    "supporting_eids": [
+     "L:db:43"
+    ],
+    "contradicting_eids": [],
+    "rationale": "Database log L:db:43 explicitly indicates a critical fatal error in the request worker, causing the process to exit with exit code 1. This directly explains subsequent connection failures from inventory and timeout cascades across orders and gateway."
+   },
+   {
+    "component": "db",
+    "mechanism": "resource_exhaustion",
+    "likelihood": 0.02,
+    "supporting_eids": [],
+    "contradicting_eids": [
+     "L:db:43"
+    ],
+    "rationale": "Resource exhaustion could cause connection failures, but L:db:43 explicitly states a process exit due to a corrupted event loop rather than gradual resource starvation."
+   }
+  ],
+  "evidence": [
+   {
+    "eid": "L:db:43",
+    "claim": "Database worker process crashed with a fatal SystemError and exited."
+   },
+   {
+    "eid": "L:inventory:45",
+    "claim": "Inventory service starts failing to connect to the database."
+   },
+   {
+    "eid": "L:orders:47",
+    "claim": "Orders service times out waiting for inventory as a cascading effect."
+   },
+   {
+    "eid": "L:gateway:63",
+    "claim": "Gateway experiences 504 Gateway Timeouts due to downstream propagation."
+   }
+  ],
+  "uncertainties": [
+   "Whether the corrupted event loop in the database worker was triggered by a specific malformed query or an internal runtime bug."
+  ],
+  "additional_evidence_needed": [
+   "Database container restart logs or core dump analysis"
+  ],
+  "proposed_action": {
+   "description": "Verify database service status and restart if necessary.",
+   "dry_run_command": "systemctl status db-service",
+   "requires_approval": true
+  },
+  "usage": {
+   "model": "gemini-3.5-flash-lite",
+   "calls": 1,
+   "input_tokens": 45688,
+   "output_tokens": 580,
+   "latency_s": 2.812
+  },
+  "human_review": {
+   "state": "pending"
+  }
+ },
+ "usage": {
+  "model": "gemini-3.5-flash-lite",
+  "calls": 1,
+  "input_tokens": 45688,
+  "output_tokens": 580,
+  "latency_s": 2.812,
+  "http_retries": 0,
+  "http_429": 0,
+  "cache_hits": 0,
+  "spacing_wait_s": 0.016,
+  "cost_usd": 0.0
+ },
+ "truncation": {
+  "records_offered": 400,
+  "records_included": 400,
+  "records_dropped": 0,
+  "truncated": false,
+  "token_cap": 120000,
+  "prompt_tokens_est": 26155,
+  "records_offered_all_files": 1077
+ },
+ "raw_responses": [
+  "{\n  \"abstain\": false,\n  \"abstain_reason\": null,\n  \"root_cause_component\": \"db\",\n  \"mechanism\": \"process_crash\",\n  \"affected_components\": [\n    \"inventory\",\n    \"orders\",\n    \"gateway\"\n  ],\n  \"confidence\": 0.98,\n  \"hypotheses\": [\n    {\n      \"component\": \"db\",\n      \"mechanism\": \"process_crash\",\n      \"likelihood\": 0.98,\n      \"supporting_eids\": [\n        \"L:db:43\"\n      ],\n      \"contradicting_eids\": [],\n      \"rationale\": \"Database log L:db:43 explicitly indicates a critical fatal error in the request worker, causing the process to exit with exit code 1. This directly explains subsequent connection failures from inventory and timeout cascades across orders and gateway.\"\n    },\n    {\n      \"component\": \"db\",\n      \"mechanism\": \"resource_exhaustion\",\n      \"likelihood\": 0.02,\n      \"supporting_eids\": [],\n      \"contradicting_eids\": [\n        \"L:db:43\"\n      ],\n      \"rationale\": \"Resource exhaustion could cause connection failures, but L:db:43 explicitly states a process exit due to a corrupted event loop rather than gradual resource starvation.\"\n    }\n  ],\n  \"evidence\": [\n    {\n      \"eid\": \"L:db:43\",\n      \"claim\": \"Database worker process crashed with a fatal SystemError and exited.\"\n    },\n    {\n      \"eid\": \"L:inventory:45\",\n      \"claim\": \"Inventory service starts failing to connect to the database.\"\n    },\n    {\n      \"eid\": \"L:orders:47\",\n      \"claim\": \"Orders service times out waiting for inventory as a cascading effect.\"\n    },\n    {\n      \"eid\": \"L:gateway:63\",\n      \"claim\": \"Gateway experiences 504 Gateway Timeouts due to downstream propagation.\"\n    }\n  ],\n  \"uncertainties\": [\n    \"Whether the corrupted event loop in the database worker was triggered by a specific malformed query or an internal runtime bug.\"\n  ],\n  \"additional_evidence_needed\": [\n    \"Database container restart logs or core dump analysis\"\n  ],\n  \"proposed_action\": {\n    \"description\": \"Verify database service status and restart if necessary.\",\n    \"dry_run_command\": \"systemctl status db-service\"\n  }\n}"
+ ],
+ "config": {
+  "client": "gemini",
+  "model": "gemini-3.5-flash-lite",
+  "price_input_per_1m": 0.0,
+  "price_output_per_1m": 0.0,
+  "max_calls": 4,
+  "max_http_retries": 4,
+  "min_call_interval_s": 4.5,
+  "request_timeout_s": 300.0,
+  "temperature": 0.0,
+  "thinking_level": "(model default)",
+  "max_output_tokens": 8192,
+  "params": {
+   "baseline_frac": 0.25,
+   "metric_k_sigma": 4.0,
+   "metric_rel": 0.5,
+   "metric_floor": {
+    "p95_latency_ms": 50.0,
+    "error_rate": 0.02,
+    "request_rate": 5.0,
+    "cpu_pct": 15.0,
+    "mem_mb": 50.0,
+    "pool_in_use": 2.0,
+    "pool_size": 0.5
+   },
+   "span_slow_factor": 3.0,
+   "span_slow_floor_ms": 100.0,
+   "span_onset_time": "end",
+   "silence_factor": 2.0,
+   "default_interval_s": 15.0,
+   "onset_tolerance_s": null,
+   "ambiguity_margin": 0.2,
+   "min_confidence": 0.5,
+   "abstain_confidence_cap": 0.4,
+   "verifier_penalty": 0.5,
+   "consistency_penalty": 0.7,
+   "max_suspects": 3,
+   "max_log_templates_per_service": 4,
+   "max_traces": 3,
+   "bundle_token_cap": 6000
+  },
+  "params_sha256": "3f895f125cc8409fda7dcfdd8d0104ab731df59e984706d7f19a7a187c28c661",
+  "token_cap_A_B": 120000,
+  "token_spacing": {
+   "input_tokens_per_window": 150000,
+   "window_s": 65.0,
+   "est_chars_per_token": 2.0
+  },
+  "call_cap_C": 4,
+  "topology_sha256": "8c14aedf3c4672152e451b5cf72872edff04b68906d1be70fd52fdd6c177c4ac"
+ },
+ "commit": "c5479d769dc62f8e2a693fc5f73cad7734aee751",
+ "dirty": false,
+ "timestamp": "2026-12-02T17:41:43Z",
+ "wall_s": 2.984
+}

@@ -1,0 +1,133 @@
+{
+ "client": "gemini",
+ "llm_used": false,
+ "method": "R",
+ "incident_id": "inc-f993ec3870",
+ "run_id": "S08-7",
+ "scenario_id": "S08",
+ "split": "dev",
+ "reserve": false,
+ "source": "benchmark",
+ "run_path": "benchmark/S08-7",
+ "telemetry_sha256": "f99378710da7b40596b3475a1fbec86c73311f931f4e9b25c75c24614f8a03a7",
+ "topology_sha256": "8c14aedf3c4672152e451b5cf72872edff04b68906d1be70fd52fdd6c177c4ac",
+ "status": "ok",
+ "failure": null,
+ "diagnosis": {
+  "run_id": "inc-f993ec3870",
+  "abstain": false,
+  "abstain_reason": null,
+  "root_cause_component": "gateway",
+  "mechanism": null,
+  "affected_components": [],
+  "confidence": 0.659,
+  "hypotheses": [],
+  "evidence": [
+   {
+    "eid": "L:gateway:44",
+    "claim": "gateway ERROR log line"
+   },
+   {
+    "eid": "L:gateway:45",
+    "claim": "gateway ERROR log line"
+   },
+   {
+    "eid": "L:gateway:51",
+    "claim": "gateway ERROR log line"
+   }
+  ],
+  "uncertainties": [
+   "error log counts: gateway=60, orders=30, payments=1"
+  ],
+  "additional_evidence_needed": [],
+  "proposed_action": {
+   "description": "none (rule-based reference)",
+   "dry_run_command": "",
+   "requires_approval": true
+  },
+  "usage": {
+   "model": "none",
+   "calls": 0,
+   "input_tokens": 0,
+   "output_tokens": 0,
+   "latency_s": 0.0
+  },
+  "human_review": {
+   "state": "pending"
+  }
+ },
+ "usage": {
+  "model": "none",
+  "calls": 0,
+  "input_tokens": 0,
+  "output_tokens": 0,
+  "latency_s": 0.0,
+  "http_retries": 0,
+  "http_429": 0,
+  "cache_hits": 0,
+  "spacing_wait_s": 0.0,
+  "cost_usd": 0.0
+ },
+ "truncation": {
+  "records_offered": 1044,
+  "records_included": 1044,
+  "records_dropped": 0,
+  "truncated": false
+ },
+ "raw_responses": [],
+ "config": {
+  "client": "gemini",
+  "model": "gemini-3.5-flash-lite",
+  "price_input_per_1m": 0.0,
+  "price_output_per_1m": 0.0,
+  "max_calls": 4,
+  "max_http_retries": 4,
+  "min_call_interval_s": 4.5,
+  "request_timeout_s": 300.0,
+  "temperature": 0.0,
+  "thinking_level": "(model default)",
+  "max_output_tokens": 8192,
+  "params": {
+   "baseline_frac": 0.25,
+   "metric_k_sigma": 4.0,
+   "metric_rel": 0.5,
+   "metric_floor": {
+    "p95_latency_ms": 50.0,
+    "error_rate": 0.02,
+    "request_rate": 5.0,
+    "cpu_pct": 15.0,
+    "mem_mb": 50.0,
+    "pool_in_use": 2.0,
+    "pool_size": 0.5
+   },
+   "span_slow_factor": 3.0,
+   "span_slow_floor_ms": 100.0,
+   "span_onset_time": "end",
+   "silence_factor": 2.0,
+   "default_interval_s": 15.0,
+   "onset_tolerance_s": null,
+   "ambiguity_margin": 0.2,
+   "min_confidence": 0.5,
+   "abstain_confidence_cap": 0.4,
+   "verifier_penalty": 0.5,
+   "consistency_penalty": 0.7,
+   "max_suspects": 3,
+   "max_log_templates_per_service": 4,
+   "max_traces": 3,
+   "bundle_token_cap": 6000
+  },
+  "params_sha256": "3f895f125cc8409fda7dcfdd8d0104ab731df59e984706d7f19a7a187c28c661",
+  "token_cap_A_B": 120000,
+  "token_spacing": {
+   "input_tokens_per_window": 150000,
+   "window_s": 65.0,
+   "est_chars_per_token": 2.0
+  },
+  "call_cap_C": 4,
+  "topology_sha256": "8c14aedf3c4672152e451b5cf72872edff04b68906d1be70fd52fdd6c177c4ac"
+ },
+ "commit": "c5479d769dc62f8e2a693fc5f73cad7734aee751",
+ "dirty": false,
+ "timestamp": "2026-12-02T17:52:41Z",
+ "wall_s": 0.125
+}

@@ -1,0 +1,166 @@
+{
+ "client": "gemini",
+ "llm_used": true,
+ "method": "B+",
+ "incident_id": "inc-eac16ce2cf",
+ "run_id": "S10-7",
+ "scenario_id": "S10",
+ "split": "dev",
+ "reserve": false,
+ "source": "benchmark",
+ "run_path": "benchmark/S10-7",
+ "telemetry_sha256": "22931d81354765cff51d82f4fcdd788b4b09c89eb72634b505ffd914ea805857",
+ "topology_sha256": "8c14aedf3c4672152e451b5cf72872edff04b68906d1be70fd52fdd6c177c4ac",
+ "status": "ok",
+ "failure": null,
+ "diagnosis": {
+  "run_id": "inc-eac16ce2cf",
+  "abstain": false,
+  "abstain_reason": null,
+  "root_cause_component": "inventory",
+  "mechanism": "latency_injection",
+  "affected_components": [
+   "gateway",
+   "orders"
+  ],
+  "confidence": 0.95,
+  "hypotheses": [
+   {
+    "component": "inventory",
+    "mechanism": "latency_injection",
+    "likelihood": 0.95,
+    "supporting_eids": [
+     "L:orders:38",
+     "L:orders:39",
+     "L:orders:40",
+     "L:orders:43"
+    ],
+    "contradicting_eids": [],
+    "rationale": "Orders service experiences persistent timeouts calling the inventory service across multiple trace IDs (e.g., L:orders:38, L:orders:43), indicating that inventory operations are suffering from severe artificial delay. Gateway and orders show cascading failures and timeouts as a direct consequence."
+   },
+   {
+    "component": "inventory",
+    "mechanism": "resource_exhaustion",
+    "likelihood": 0.05,
+    "supporting_eids": [],
+    "contradicting_eids": [],
+    "rationale": "Resource exhaustion could theoretically cause slow responses from inventory, but the clean timeouts and stable metrics elsewhere make latency injection more probable."
+   }
+  ],
+  "evidence": [
+   {
+    "eid": "L:orders:38",
+    "claim": "Orders service logs timeout calling inventory after 1495ms."
+   },
+   {
+    "eid": "L:orders:43",
+    "claim": "Orders service logs timeout calling inventory after 1509ms on /reserve."
+   }
+  ],
+  "uncertainties": [
+   "Exact internal resource metrics for the inventory service are not exposed in the provided metrics block."
+  ],
+  "additional_evidence_needed": [
+   "Inventory service internal CPU and memory utilization metrics."
+  ],
+  "proposed_action": {
+   "description": "Check inventory service logs and inspect endpoint latency distributions.",
+   "dry_run_command": "curl -s http://inventory/health",
+   "requires_approval": true
+  },
+  "usage": {
+   "model": "gemini-3.5-flash-lite",
+   "calls": 1,
+   "input_tokens": 80929,
+   "output_tokens": 525,
+   "latency_s": 3.094
+  },
+  "human_review": {
+   "state": "pending"
+  }
+ },
+ "usage": {
+  "model": "gemini-3.5-flash-lite",
+  "calls": 1,
+  "input_tokens": 80929,
+  "output_tokens": 525,
+  "latency_s": 3.094,
+  "http_retries": 0,
+  "http_429": 0,
+  "cache_hits": 0,
+  "spacing_wait_s": 54.484,
+  "cost_usd": 0.0
+ },
+ "truncation": {
+  "records_offered": 838,
+  "records_included": 838,
+  "records_dropped": 0,
+  "truncated": false,
+  "token_cap": 120000,
+  "prompt_tokens_est": 41132
+ },
+ "raw_responses": [
+  "{\n  \"abstain\": false,\n  \"abstain_reason\": null,\n  \"root_cause_component\": \"inventory\",\n  \"mechanism\": \"latency_injection\",\n  \"affected_components\": [\n    \"gateway\",\n    \"orders\"\n  ],\n  \"confidence\": 0.95,\n  \"hypotheses\": [\n    {\n      \"component\": \"inventory\",\n      \"mechanism\": \"latency_injection\",\n      \"likelihood\": 0.95,\n      \"supporting_eids\": [\n        \"L:orders:38\",\n        \"L:orders:39\",\n        \"L:orders:40\",\n        \"L:orders:43\"\n      ],\n      \"contradicting_eids\": [],\n      \"rationale\": \"Orders service experiences persistent timeouts calling the inventory service across multiple trace IDs (e.g., L:orders:38, L:orders:43), indicating that inventory operations are suffering from severe artificial delay. Gateway and orders show cascading failures and timeouts as a direct consequence.\"\n    },\n    {\n      \"component\": \"inventory\",\n      \"mechanism\": \"resource_exhaustion\",\n      \"likelihood\": 0.05,\n      \"supporting_eids\": [],\n      \"contradicting_eids\": [],\n      \"rationale\": \"Resource exhaustion could theoretically cause slow responses from inventory, but the clean timeouts and stable metrics elsewhere make latency injection more probable.\"\n    }\n  ],\n  \"evidence\": [\n    {\n      \"eid\": \"L:orders:38\",\n      \"claim\": \"Orders service logs timeout calling inventory after 1495ms.\"\n    },\n    {\n      \"eid\": \"L:orders:43\",\n      \"claim\": \"Orders service logs timeout calling inventory after 1509ms on /reserve.\"\n    }\n  ],\n  \"uncertainties\": [\n    \"Exact internal resource metrics for the inventory service are not exposed in the provided metrics block.\"\n  ],\n  \"additional_evidence_needed\": [\n    \"Inventory service internal CPU and memory utilization metrics.\"\n  ],\n  \"proposed_action\": {\n    \"description\": \"Check inventory service logs and inspect endpoint latency distributions.\",\n    \"dry_run_command\": \"curl -s http://inventory/health\"\n  }\n}"
+ ],
+ "config": {
+  "client": "gemini",
+  "model": "gemini-3.5-flash-lite",
+  "price_input_per_1m": 0.0,
+  "price_output_per_1m": 0.0,
+  "max_calls": 4,
+  "max_http_retries": 4,
+  "min_call_interval_s": 4.5,
+  "request_timeout_s": 300.0,
+  "temperature": 0.0,
+  "thinking_level": "(model default)",
+  "max_output_tokens": 8192,
+  "params": {
+   "baseline_frac": 0.25,
+   "metric_k_sigma": 4.0,
+   "metric_rel": 0.5,
+   "metric_floor": {
+    "p95_latency_ms": 50.0,
+    "error_rate": 0.02,
+    "request_rate": 5.0,
+    "cpu_pct": 15.0,
+    "mem_mb": 50.0,
+    "pool_in_use": 2.0,
+    "pool_size": 0.5
+   },
+   "span_slow_factor": 3.0,
+   "span_slow_floor_ms": 100.0,
+   "span_onset_time": "end",
+   "silence_factor": 2.0,
+   "default_interval_s": 15.0,
+   "onset_tolerance_s": null,
+   "ambiguity_margin": 0.2,
+   "min_confidence": 0.5,
+   "abstain_confidence_cap": 0.4,
+   "verifier_penalty": 0.5,
+   "consistency_penalty": 0.7,
+   "max_suspects": 3,
+   "max_log_templates_per_service": 4,
+   "max_traces": 3,
+   "bundle_token_cap": 6000
+  },
+  "params_sha256": "3f895f125cc8409fda7dcfdd8d0104ab731df59e984706d7f19a7a187c28c661",
+  "token_cap_A_B": 120000,
+  "token_spacing": {
+   "input_tokens_per_window": 150000,
+   "window_s": 65.0,
+   "est_chars_per_token": 2.0
+  },
+  "call_cap_C": 4,
+  "topology_sha256": "8c14aedf3c4672152e451b5cf72872edff04b68906d1be70fd52fdd6c177c4ac"
+ },
+ "commit": "c5479d769dc62f8e2a693fc5f73cad7734aee751",
+ "dirty": false,
+ "timestamp": "2026-12-02T17:55:54Z",
+ "wall_s": 0.109,
+ "derived_from": "B",
+ "bplus": {
+  "attempted": false,
+  "reason": "B passed validation: B+ is B's output, no repair call",
+  "b_source": "this run"
+ }
+}
