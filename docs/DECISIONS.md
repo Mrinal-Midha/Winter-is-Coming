@@ -828,3 +828,11 @@ E39. **The fixture `_reserve_doc` in `tests/test_contract.py` copied a reserve s
     - **The replacement:** a synthetic id, a different pattern, component and mechanism, different timings and params, and placeholder texts; the two tests that use it (`test_reserve_scenario_rules`, `test_reserve_location_runs_and_exclusion`) use the synthetic id and an eid of the synthetic component. With five services and five mechanisms, a (component, mechanism) pair can coincide with some scenario by chance; the rest of the document is artificial.
     - **Unchanged:** every validator definition (the 16 definitions `validate_diagnosis` depends on hash identically before and after) and every module-level statement; only those three test-only functions changed. `pytest --collect-only`: 568 test ids before and after, identical. Because the freeze hashes this file under `scorer_code` (E37), its hash in a future manifest changes; no freeze exists yet.
     - **Other scenario-shaped test documents** in `tests/test_contract.py` (in `test_scenario_validator_catches_violations`, `_scenario`, `test_pattern_rules`, `test_split_composition_checks_catch_violations`): checked by the scenario author on 2026-12-03: coarse-field overlaps only (up to four coarse fields); none copies timing, params, consistent_set or evidence text; no action needed.
+
+## 2026-11-30: author documents move out of docs/audit/ (env chat, dev-env)
+
+82. **`docs/audit/` is reserved for the reviewer's pinned files (#80).** The scenario author's response to the dev comparison and the S04 erratum (Option D) moved from `docs/audit/` to `docs/author/` (`dev_author_response.md`, `dev_s04_erratum.md`), unchanged. `docs/LABELING_CONVENTIONS.md` (Option A, labeling document only) stays in `docs/`. None of these files is hashed dataset content, and no scenario or benchmark file changed.
+
+## 2026-12-03: numbering of the dev-env docs-move entry (integrator, on main)
+
+90. **Correction (numbering only):** the docs-move entry stays #82; ignore the earlier suggestion to read it as #83.
