@@ -1453,14 +1453,16 @@ def test_reserve_scenarios_have_no_telemetry():
 
 
 def _reserve_doc(**over):
-    sc = {"scenario_id": "S23", "split": "test", "pattern": "P5", "initiating_component": "db",
-          "mechanism": "latency_injection", "affected_services": ["payments", "inventory"],
+    # A purely synthetic reserve-shaped document for the reserve-rule tests (DECISIONS E39). Its values are made up
+    # for this test only and do not come from any scenario file.
+    sc = {"scenario_id": "SYN90", "split": "test", "pattern": "P9", "initiating_component": "orders",
+          "mechanism": "bad_config_value", "affected_services": ["gateway"],
           "diagnosability": "diagnosable", "reviewed_by": None,
-          "consistent_set": [{"component": "db", "mechanism": "latency_injection"}],
-          "distinguishing_evidence": ["db spans slow for both callers while db cpu and memory stay flat"],
-          "expected_evidence": ["db query spans slow for both payments and inventory"],
-          "timing": {"warmup_s": 20, "inject_at_s": 20, "duration_s": 40}, "params": {"delay_ms": 1500},
-          "evaluator_only": {"canary": "CANARY-GT-0e0e0e"}, "reserve": True, "eids_pending": True}
+          "consistent_set": [{"component": "orders", "mechanism": "bad_config_value"}],
+          "distinguishing_evidence": ["synthetic test text: placeholder distinguishing evidence"],
+          "expected_evidence": ["synthetic test text: placeholder expected evidence"],
+          "timing": {"warmup_s": 7, "inject_at_s": 11, "duration_s": 13}, "params": {"synthetic_value": 42},
+          "evaluator_only": {"canary": "CANARY-GT-abcdef"}, "reserve": True, "eids_pending": True}
     sc.update(over)
     return sc
 
@@ -1482,23 +1484,23 @@ def test_reserve_scenario_rules():
     doc = _reserve_doc(); del doc["reserve"]; del doc["eids_pending"]
     assert "marker" in "\n".join(validate_scenario(doc, reserve=True))
     # the reserve flags are not allowed outside scenarios/reserve/
-    msgs = "\n".join(validate_scenario(_reserve_doc(distinguishing_evidence=["M:db:p95_latency_ms:3 rises first"])))
+    msgs = "\n".join(validate_scenario(_reserve_doc(distinguishing_evidence=["M:orders:error_rate:5 changes first (synthetic)"])))
     assert "only allowed for files under scenarios/reserve/" in msgs and "only allowed for reserve scenarios" in msgs
 
 
 def test_reserve_location_runs_and_exclusion(tmp_path):
     (tmp_path / "scenarios" / "reserve").mkdir(parents=True)
     (tmp_path / "scenarios" / "S01.json").write_text(json.dumps({"scenario_id": "S01", "split": "dev"}), encoding="utf-8")
-    (tmp_path / "scenarios" / "reserve" / "S23.json").write_text(json.dumps(_reserve_doc()), encoding="utf-8")
-    assert is_reserve_path(tmp_path / "scenarios" / "reserve" / "S23.json", tmp_path)
+    (tmp_path / "scenarios" / "reserve" / "SYN90.json").write_text(json.dumps(_reserve_doc()), encoding="utf-8")
+    assert is_reserve_path(tmp_path / "scenarios" / "reserve" / "SYN90.json", tmp_path)
     assert not is_reserve_path(tmp_path / "scenarios" / "S01.json", tmp_path)
     # excluded from the dev/test composition checks and the 70% rule (both use _benchmark_scenarios)
     assert [s["scenario_id"] for s in _benchmark_scenarios(tmp_path)] == ["S01"]
     ids = reserve_ids(tmp_path)
-    assert ids == {"S23"}
-    runs = [tmp_path / "runs" / "S01-7", tmp_path / "runs" / "S23-7", tmp_path / "benchmark" / "S23-7"]
+    assert ids == {"SYN90"}
+    runs = [tmp_path / "runs" / "S01-7", tmp_path / "runs" / "SYN90-7", tmp_path / "benchmark" / "SYN90-7"]
     msgs = reserve_run_errors(ids, runs)
-    assert len(msgs) == 2 and msgs[0].startswith("runs/S23-7") and msgs[1].startswith("benchmark/S23-7")
+    assert len(msgs) == 2 and msgs[0].startswith("runs/SYN90-7") and msgs[1].startswith("benchmark/SYN90-7")
 
 
 # ---------------------------------------------------------------- CLI
