@@ -968,7 +968,14 @@ def _diagnosable_cases() -> list[tuple[Path, list[Path]]]:
     return out
 
 
-@pytest.mark.parametrize("path,runs", _diagnosable_cases(), ids=lambda x: _rel(x) if isinstance(x, Path) else "")
+def pytest_generate_tests(metafunc):
+    """Builds the cases of test_diagnosable_distinguishing_evidence_resolves at pytest collection time only (same
+    cases and ids as the former module-level parametrize), so importing this module, as the scorer does for
+    validate_diagnosis, reads no scenario file (DECISIONS E36)."""
+    if metafunc.function.__name__ == "test_diagnosable_distinguishing_evidence_resolves":
+        metafunc.parametrize("path,runs", _diagnosable_cases(), ids=lambda x: _rel(x) if isinstance(x, Path) else "")
+
+
 def test_diagnosable_distinguishing_evidence_resolves(path, runs):
     sc = _load(path)
     cited = [x for entry in sc.get("distinguishing_evidence", []) for x in eids_in_text(entry)]

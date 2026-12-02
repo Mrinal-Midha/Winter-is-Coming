@@ -262,11 +262,12 @@ def select_runs(mode: str, source: str = "benchmark", scenarios: list[str] | Non
                 reserve: bool = False) -> list[RunRef]:
     if mode == "fixtures":
         refs = fixture_runs()
+    elif mode == "dev":                 # opens only the scenarios in eval/dev_scenarios.json (DECISIONS E36)
+        from .dev_split import dev_benchmark_runs
+        refs = dev_benchmark_runs(source)
     else:
         refs = benchmark_runs(source)
-        if mode == "dev":
-            refs = [r for r in refs if r.split == "dev" and not r.reserve]
-        elif mode == "final":
+        if mode == "final":
             refs = [r for r in refs if r.reserve] if reserve else [r for r in refs if not r.reserve]
     if scenarios:
         refs = [r for r in refs if r.scenario_id in scenarios]
