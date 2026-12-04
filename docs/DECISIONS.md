@@ -848,3 +848,13 @@ E39. **The fixture `_reserve_doc` in `tests/test_contract.py` copied a reserve s
       - Any other failing test blocks the freeze.
     - **Known limitation, disclosed before the freeze and not to be corrected after it:** C's uncertainty-margin gate compares two hypotheses only when at least two survive.
     - **Documents now on main, to be listed in the final report:** `docs/LABELING_CONVENTIONS.md`, `docs/author/dev_author_response.md` and `docs/author/dev_s04_erratum.md` (integrated with dev-env, #82 and #90).
+
+## 2026-12-04: reserve scenario S23 exposed through a test fixture (integrator, on main)
+
+92. **The design of reserve scenario S23 was exposed to developers through a test fixture before commit 6ecc45b (E39).**
+    - **How:** the fixture `_reserve_doc` in `tests/test_contract.py` was introduced by the integrator in commit 8a0ebdf (2026-11-27, the reserve-scenario rules). It copied fields of S23's design. Because it was in a test file merged across branches, it was readable by the development chats until 6ecc45b.
+    - **Fixed, not erased:** 6ecc45b replaced the fixture with a purely synthetic reserve-shaped document, and that change is on main. The earlier fixture remains in git history; the exposure is not erased.
+    - **Consequence:**
+      - The reserve set is not part of the final run.
+      - S23 will not be presented as an unseen scenario in any report.
+    - This entry deliberately quotes no value of the fixture or of S23.
