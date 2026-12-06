@@ -183,9 +183,34 @@ def _telemetry(run_dir: str):
     return load_run(Path(run_dir))
 
 
-def raw_record(run_dir: Path, eid: str) -> dict:
+def cited_locations(diagnosis: dict | None) -> dict[str, list[dict]]:
+    """eid -> where the diagnosis cites it (evidence item, or a hypothesis as supporting / contradicting)."""
+    out: dict[str, list[dict]] = {}
+    d = diagnosis or {}
+    for i, e in enumerate(d.get("evidence") or []):
+        out.setdefault(e.get("eid"), []).append({"where": f"evidence[{i}]", "role": "evidence", "claim": e.get("claim")})
+    for i, h in enumerate(d.get("hypotheses") or []):
+        for role in ("supporting", "contradicting"):
+            for eid in h.get(f"{role}_eids") or []:
+                out.setdefault(eid, []).append({"where": f"hypotheses[{i}]", "role": role,
+                                                "hypothesis": f"{h.get('component')} / {h.get('mechanism')}"})
+    return out
+
+
+def evidence_check(run_dir: Path | None, diagnosis: dict | None) -> dict | None:
+    """How many of the diagnosis' cited eids resolve to a record in this incident's telemetry."""
+    if run_dir is None or not diagnosis:
+        return None
+    cited = sorted(e for e in cited_locations(diagnosis) if e)
+    index = _telemetry(str(Path(run_dir).resolve())).index
+    unresolved = [e for e in cited if e not in index]
+    return {"cited": len(cited), "resolve": len(cited) - len(unresolved), "unresolved": unresolved}
+
+
+def raw_record(run_dir: Path, eid: str, diagnosis: dict | None = None) -> dict:
     """eid -> record via collector.load_run (index), then the VERBATIM original line n of the right jsonl file
-    (the indexed record may be redacted; the raw line is read from the file) plus describe()."""
+    (the indexed record may be redacted; the raw line is read from the file) plus describe(), the log level, and
+    where the diagnosis cites this eid."""
     if not EID_RE.match(eid or ""):
         raise HTTPException(404, "not found")
     tel = _telemetry(str(Path(run_dir).resolve()))
@@ -194,9 +219,14 @@ def raw_record(run_dir: Path, eid: str) -> dict:
         raise HTTPException(404, "not found")
     fname = TELEMETRY_FILES[eid[0]]
     raw = (telemetry_dir(run_dir) / fname).read_bytes().split(b"\n")[int(rec["n"]) - 1].rstrip(b"\r").decode("utf-8")
-    redacted = eid.startswith("L:") and rec.get("msg") != json.loads(raw).get("msg")
+    parsed = json.loads(raw)
+    redacted = eid.startswith("L:") and rec.get("msg") != parsed.get("msg")
     return {"eid": eid, "file": f"telemetry/{fname}", "line": int(rec["n"]), "raw_line": raw,
-            "description": describe(rec), "service": rec.get("service"), "redacted_in_engine": redacted}
+            "description": describe(rec), "service": rec.get("service"), "redacted_in_engine": redacted,
+            "kind": {"L": "log", "M": "metric", "S": "span"}[eid[0]],
+            "level": parsed.get("level") if eid.startswith("L:") else None,
+            "span_status": parsed.get("status") if eid.startswith("S:") else None,
+            "cited_by": cited_locations(diagnosis).get(eid, [])}
 
 
 # ---------------------------------------------------------------- execution-mode fields
@@ -253,13 +283,14 @@ def causal_layers(analysis: dict, bundle: dict, diagnosis: dict) -> dict:
 
 
 def _view(source, key, run, status, client, alert, diagnosis, cache_hits, llm_calls, failure, verifier, analysis,
-          bundle, extra=None) -> dict:
+          bundle, extra=None, run_dir: Path | None = None, bundle_stats=None, prompt=None) -> dict:
     calls = call_summary(llm_calls)
     v = {"key": key, "source": source, "run": run, "status": status, "client": client, "alert": alert,
          "extra_context_used": bool(alert), "execution": {"status": status, "client": client, "cache_hits": cache_hits,
                                                          **calls},
          "mode": mode_of(source, status, client, cache_hits, calls), "failure": failure, "diagnosis": diagnosis,
-         "verifier": verifier, "approve_block_note": APPROVE_BLOCK_NOTE}
+         "verifier": verifier, "approve_block_note": APPROVE_BLOCK_NOTE,
+         "bundle_stats": bundle_stats, "prompt": prompt, "evidence_check": evidence_check(run_dir, diagnosis)}
     if diagnosis and analysis and bundle:
         v["causal"] = causal_layers(analysis, bundle, diagnosis)
         v["evidence_records"] = {it["eid"]: it["record"] for it in bundle.get("evidence", [])}
@@ -276,15 +307,21 @@ def saved_view(r: dict) -> dict:
                  {"analysis_source": "recomputed from telemetry with the saved run's analysis parameters",
                   "saved_meta": {"file": f"results/dev/C/{r['incident_id']}.json", "commit": r.get("commit"),
                                  "prompt": p.get("prompt"), "model": r["config"].get("model"),
-                                 "timestamp": r.get("timestamp")}})
+                                 "timestamp": r.get("timestamp")}},
+                 run_dir=REPO / r["run_path"], bundle_stats=p.get("bundle_stats"), prompt=p.get("prompt"))
 
 
 def live_view(rec: dict) -> dict:
+    try:
+        run_dir = resolve_allowed(rec.get("demo_run", ""))
+    except HTTPException:                          # e.g. a created incident whose folder was removed
+        run_dir = None
     return _view("live", rec["id"], rec.get("demo_run"), rec.get("status"), rec.get("client"), rec.get("alert"),
                  rec.get("diagnosis"), rec.get("cache_hits"), rec.get("llm_calls"), rec.get("failure"),
                  rec.get("verifier"), rec.get("analysis"), rec.get("bundle"),
                  {"analysis_source": "computed during this investigation", "created_at": rec.get("created_at"),
-                  "actions": rec.get("actions", [])})
+                  "actions": rec.get("actions", [])},
+                 run_dir=run_dir, bundle_stats=rec.get("bundle_stats"), prompt=rec.get("prompt"))
 
 
 # ---------------------------------------------------------------- store and app
@@ -396,7 +433,9 @@ def create_demo_app(settings_factory=demo_settings, client_factory=demo_client) 
 
     @app.get("/demo/incidents/{key}/records/{eid}")
     def record(key: str, eid: str):
-        return raw_record(run_dir_for(key), eid)
+        m = SAVED_KEY_RE.match(key or "")
+        diagnosis = get_saved(m.group(1))["diagnosis"] if m else store.get(key).get("diagnosis")
+        return raw_record(run_dir_for(key), eid, diagnosis)
 
     return app
 

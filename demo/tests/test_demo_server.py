@@ -271,3 +271,47 @@ def test_demo_launches_only_through_demo_server_and_never_imports_pipeline_api()
         assert p not in out, p
     readme = (REPO / "demo" / "README.md").read_text(encoding="utf-8")
     assert "demo.server:app" in readme and "pipeline.api:app" not in readme
+
+
+# ---------------------------------------------------------------- fields the mockup needs (from existing routes)
+
+def test_saved_view_carries_bundle_stats_prompt_and_evidence_check(env):
+    from demo import server
+    from pipeline.bundle import bundle_eids
+    from pipeline.collector import load_run
+    v = make_app().get(f"/demo/incidents/{SAVED_S06}").json()
+    saved = json.loads((REPO / "results/dev/C/inc-12fe5d25ab.json").read_text(encoding="utf-8"))
+    _, bundle = server.recompute(REPO / "benchmark/S06-7", saved["config"]["params"])
+    assert v["bundle_stats"]["eids"] == len(bundle_eids(bundle, load_run(REPO / "benchmark/S06-7")))
+    assert v["prompt"]["version"] == saved["pipeline"]["prompt"]["version"]
+    assert v["evidence_check"] == {"cited": 3, "resolve": 3, "unresolved": []}
+
+
+@pytest.mark.skipif(not any(DEMO_CACHE.glob("d06f0fd0f001*.json")), reason="no local S06 cache entry (git-ignored)")
+def test_live_cached_view_carries_the_same_fields(env):
+    v = start(make_app("gemini", DEMO_CACHE), "S06-7").json()
+    assert v["bundle_stats"]["eids"] > 0 and v["prompt"]["version"] and v["evidence_check"]["resolve"] == 3
+
+
+def test_record_reports_level_and_where_it_is_cited(env):
+    c = make_app()
+    v = c.get(f"/demo/incidents/{SAVED_S06}").json()
+    root_eid = v["diagnosis"]["hypotheses"][0]["supporting_eids"][0]
+    r = c.get(f"/demo/incidents/{SAVED_S06}/records/{root_eid}").json()
+    assert r["kind"] == "log" and r["level"] == json.loads(r["raw_line"])["level"]
+    roles = {(x["where"], x["role"]) for x in r["cited_by"]}
+    assert ("hypotheses[0]", "supporting") in roles
+    span = v["causal"]["symptoms"]["error_span_chains"][0][0]["eid"]
+    rs = c.get(f"/demo/incidents/{SAVED_S06}/records/{span}").json()
+    assert rs["kind"] == "span" and rs["span_status"] == json.loads(rs["raw_line"])["status"] and rs["level"] is None
+
+
+def test_error_count_contrast_equals_an_independent_count_of_the_log_file(env):
+    import collections
+    counts = collections.Counter()
+    for line in (REPO / "benchmark/S06-7/telemetry/logs.jsonl").read_text(encoding="utf-8").splitlines():
+        r = json.loads(line)
+        if r["level"] in ("ERROR", "CRITICAL"):
+            counts[r["service"]] += 1
+    v = make_app().get(f"/demo/incidents/{SAVED_S06}").json()
+    assert dict(v["causal"]["symptoms"]["error_count_ranking"]) == dict(counts)
