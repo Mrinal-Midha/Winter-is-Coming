@@ -1,0 +1,404 @@
+"""Round 2 demo backend (adapter only; the engine in pipeline/ is used unchanged).
+
+  set PIPELINE_CLIENT=mock      deterministic mock client, or leave unset to replay the local response cache
+  python -m uvicorn demo.server:app --port 8010
+
+Isolation (all enforced server-side):
+  - pipeline.api is NOT imported or mounted: its routes accept any run folder. This app has only the routes below.
+  - Runs: the dev benchmark folders S01-S10 (eval/dev_scenarios.json intersected with S01-S10) and fresh
+    incidents that THIS server registered (register_created_incident). Everything else is 404: S11-S22, reserve
+    ids, fixtures/, runs/, any path, traversal, unknown keys.
+  - No live model calls: the real Gemini client always gets api_key=None unless DEMO_ALLOW_LIVE=1, so it can
+    only replay the local response cache (.pipeline/cache); a miss fails with a config error and sends nothing.
+  - No /docs, /redoc or /openapi.json.
+
+Routes:
+  GET  /demo/incidents                       allowlisted runs that can be started, saved dev results, live ones
+  POST /demo/investigate                     start an investigation of an allowlisted run (alert fields optional)
+  GET  /demo/incidents/{key}                 one incident: execution fields + mode, diagnosis, causal layers
+  GET  /demo/incidents/{key}/records/{eid}   verbatim original line n of the right jsonl + describe()
+key = "saved-<incident_id>" for a stored dev result, or a 12-hex id of an investigation started here.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import threading
+import time
+import uuid
+from functools import lru_cache
+from pathlib import Path
+
+from fastapi import BackgroundTasks, FastAPI, HTTPException
+from pydantic import BaseModel
+
+from pipeline.bundle import build_bundle
+from pipeline.collector import describe, fmt_ts, load_run, telemetry_dir
+from pipeline.config import STATE_DIR, Settings, load_topology
+from pipeline.gemini import GeminiClient
+from pipeline.graph import build_graph
+from pipeline.investigate import investigate, opaque_incident_id
+from pipeline.mock_client import MockClient
+from pipeline.onset import analyze
+from pipeline.ranking import error_count_ranking, missing_data_gate, rank_candidates
+from pipeline.verifier import EID_RE
+
+REPO = Path(__file__).resolve().parents[1]
+BENCHMARK = REPO / "benchmark"
+SAVED_DIR = REPO / "results" / "dev" / "C"
+DEFAULT_MODEL = "gemini-3.5-flash-lite"         # the saved dev results' model; used only to form cache keys
+DEV_RANGE = frozenset(f"S{i:02d}" for i in range(1, 11))
+DEV_RUN_RE = re.compile(r"^(S(?:0[1-9]|10))-(\d+)$")
+LIVE_ID_RE = re.compile(r"^[0-9a-f]{12}$")
+SAVED_KEY_RE = re.compile(r"^saved-(inc-[0-9a-f]{10})$")
+CREATED_PREFIX = "created-"
+TELEMETRY_FILES = {"L": "logs.jsonl", "M": "metrics.jsonl", "S": "spans.jsonl"}
+APPROVE_BLOCK_NOTE = "records a local review decision only; nothing is executed"
+
+
+def state_dir() -> Path:
+    return Path(os.environ.get("DEMO_STATE_DIR") or STATE_DIR / "demo")
+
+
+# ---------------------------------------------------------------- allowlist
+
+def dev_ids() -> frozenset[str]:
+    p = REPO / "eval" / "dev_scenarios.json"
+    listed = set(json.loads(p.read_text(encoding="utf-8"))) if p.is_file() else set()
+    return frozenset(listed & DEV_RANGE)
+
+
+def _created_registry() -> dict[str, str]:
+    p = state_dir() / "created_incidents.json"
+    return json.loads(p.read_text(encoding="utf-8")) if p.is_file() else {}
+
+
+def register_created_incident(folder: Path) -> str:
+    """Register a fresh incident folder created by this server (it must contain telemetry/). Returns its run name
+    ("created-<12 hex>"). Only registered folders are ever opened; the client never supplies a path."""
+    folder = Path(folder).resolve()
+    if not (folder / "telemetry").is_dir():
+        raise ValueError(f"{folder} has no telemetry/ folder")
+    reg = _created_registry()
+    cid = uuid.uuid4().hex[:12]
+    reg[cid] = str(folder)
+    state_dir().mkdir(parents=True, exist_ok=True)
+    (state_dir() / "created_incidents.json").write_text(json.dumps(reg, indent=1), encoding="utf-8")
+    return CREATED_PREFIX + cid
+
+
+def resolve_allowed(run: str) -> Path:
+    """Allowlisted run name -> folder. Anything else is 404; the name is never used as a path."""
+    m = DEV_RUN_RE.match(run or "")
+    if m and m.group(1) in dev_ids():
+        p = BENCHMARK / run
+        if (p / "telemetry").is_dir():
+            return p
+    if (run or "").startswith(CREATED_PREFIX):
+        cid = run[len(CREATED_PREFIX):]
+        folder = _created_registry().get(cid) if LIVE_ID_RE.match(cid) else None
+        if folder and (Path(folder) / "telemetry").is_dir():
+            return Path(folder)
+    raise HTTPException(404, "not found")
+
+
+def allowed_runs() -> list[dict]:
+    out = []
+    for sid in sorted(dev_ids()):
+        for p in sorted(BENCHMARK.glob(f"{sid}-*")) if BENCHMARK.is_dir() else []:
+            if DEV_RUN_RE.match(p.name) and (p / "telemetry").is_dir():
+                out.append({"run": p.name, "kind": "dev benchmark"})
+    for cid in sorted(_created_registry()):
+        try:
+            resolve_allowed(CREATED_PREFIX + cid)
+            out.append({"run": CREATED_PREFIX + cid, "kind": "fresh incident created by this server"})
+        except HTTPException:
+            pass
+    return out
+
+
+# ---------------------------------------------------------------- saved dev results
+
+@lru_cache(maxsize=64)
+def _load_json(path: str) -> dict:
+    return json.loads(Path(path).read_text(encoding="utf-8"))
+
+
+def saved_results() -> list[dict]:
+    """results/dev/C restricted to dev, non-reserve, real-client results of allowlisted runs."""
+    out = []
+    for f in sorted(SAVED_DIR.glob("inc-*.json")) if SAVED_DIR.is_dir() else []:
+        r = _load_json(str(f))
+        m = DEV_RUN_RE.match(str(r.get("run_id", "")))
+        if r.get("split") != "dev" or r.get("reserve") or r.get("client") != "gemini" or not m or m.group(1) not in dev_ids():
+            continue
+        if r.get("run_path") != f"benchmark/{r['run_id']}":
+            continue
+        out.append(r)
+    return out
+
+
+def get_saved(incident_id: str) -> dict:
+    for r in saved_results():
+        if r["incident_id"] == incident_id:
+            return r
+    raise HTTPException(404, "not found")
+
+
+# ---------------------------------------------------------------- deterministic recompute (no model)
+
+def _analysis(tel, g, an, cands, gate) -> dict:
+    """The same shape as investigate()'s record["analysis"]."""
+    return {"baseline_until": fmt_ts(an.baseline_end), "onset_tolerance_s": an.tolerance_s,
+            "onsets": [so.to_dict() for so in sorted(an.services.values(), key=lambda x: x.onset_t)],
+            "ranking": [c.to_dict() for c in cands], "error_count_ranking": error_count_ranking(tel),
+            "graph": g.summary(), "gate": gate.to_dict(), "redactions": tel.redactions,
+            "parse_errors": tel.parse_errors, "missing_files": tel.missing_files}
+
+
+@lru_cache(maxsize=32)
+def _recompute(run_dir: str, params_json: str) -> tuple[str, str]:
+    params = json.loads(params_json)
+    rd = Path(run_dir)
+    tel = load_run(rd)
+    g = build_graph(tel, load_topology(Settings.load().topology_path))
+    an = analyze(tel, params)
+    cands = rank_candidates(an, g)
+    gate = missing_data_gate(cands, an, g)
+    bundle = build_bundle(tel, an, g, cands, gate, params, opaque_incident_id(rd), None)
+    return json.dumps(_analysis(tel, g, an, cands, gate)), json.dumps(bundle)
+
+
+def recompute(run_dir: Path, params: dict) -> tuple[dict, dict]:
+    """Recompute analysis and bundle from telemetry with the given analysis parameters (deterministic)."""
+    a, b = _recompute(str(Path(run_dir).resolve()), json.dumps(params, sort_keys=True))
+    return json.loads(a), json.loads(b)
+
+
+# ---------------------------------------------------------------- raw records
+
+@lru_cache(maxsize=16)
+def _telemetry(run_dir: str):
+    return load_run(Path(run_dir))
+
+
+def raw_record(run_dir: Path, eid: str) -> dict:
+    """eid -> record via collector.load_run (index), then the VERBATIM original line n of the right jsonl file
+    (the indexed record may be redacted; the raw line is read from the file) plus describe()."""
+    if not EID_RE.match(eid or ""):
+        raise HTTPException(404, "not found")
+    tel = _telemetry(str(Path(run_dir).resolve()))
+    rec = tel.index.get(eid)
+    if rec is None:
+        raise HTTPException(404, "not found")
+    fname = TELEMETRY_FILES[eid[0]]
+    raw = (telemetry_dir(run_dir) / fname).read_bytes().split(b"\n")[int(rec["n"]) - 1].rstrip(b"\r").decode("utf-8")
+    redacted = eid.startswith("L:") and rec.get("msg") != json.loads(raw).get("msg")
+    return {"eid": eid, "file": f"telemetry/{fname}", "line": int(rec["n"]), "raw_line": raw,
+            "description": describe(rec), "service": rec.get("service"), "redacted_in_engine": redacted}
+
+
+# ---------------------------------------------------------------- execution-mode fields
+
+def call_summary(llm_calls: list[dict] | None) -> dict:
+    """True call picture from the record: calls attempted, responses, cache replays, HTTP requests sent."""
+    calls = llm_calls or []
+    ok = [c for c in calls if c.get("ok")]
+    failed = [c for c in calls if not c.get("ok")]
+    sent = sum(int(c.get("http_attempts") or 0) for c in ok if not c.get("cached"))
+    sent += sum(int((c.get("error") or {}).get("attempts") or 0) for c in failed)
+    return {"calls_attempted": len(calls), "responses_received": len(ok),
+            "cached_responses": sum(1 for c in ok if c.get("cached")), "http_requests_sent": sent,
+            "failed_calls": len(failed), "failure_kinds": [(c.get("error") or {}).get("kind") for c in failed]}
+
+
+def mode_of(source: str, status: str | None, client: str | None, cache_hits, calls: dict) -> dict:
+    """Fresh / Cached / Saved replay / No model response / Mock / Unknown, established only from the record."""
+    if source == "saved":
+        return {"key": "saved", "label": "Saved investigation replay",
+                "detail": "stored result opened from results/dev/C; no model call was made now"}
+    if status == "running":
+        return {"key": "running", "label": "Running", "detail": ""}
+    if client == "mock":
+        return {"key": "mock", "label": "Mock client (no model)", "detail": "canned answer; never used in metrics"}
+    if status == "failed":
+        return {"key": "failed", "label": "No model response", "detail": "the model call failed"}
+    if isinstance(cache_hits, int) and cache_hits >= 1:
+        return {"key": "cached", "label": "Cached model response",
+                "detail": f"{cache_hits} response(s) replayed from the local cache; no request sent"}
+    if status == "completed" and calls.get("calls_attempted", 0) > 0 and cache_hits == 0:
+        return {"key": "fresh", "label": "Fresh model execution", "detail": f"{calls['calls_attempted']} model call(s)"}
+    return {"key": "unknown", "label": "Unknown", "detail": "the record does not establish how the answer was produced"}
+
+
+def causal_layers(analysis: dict, bundle: dict, diagnosis: dict) -> dict:
+    g = analysis.get("graph") or {}
+    return {
+        "topology": {"edges": g.get("edges", []), "observed_edges": g.get("observed_edges", {}),
+                     "unobserved_services": g.get("unobserved_services", []),
+                     "services_without_spans": g.get("services_without_spans", []),
+                     "orphan_spans": g.get("orphan_spans", [])},
+        "symptoms": {"baseline_until": analysis.get("baseline_until"),
+                     "onset_tolerance_s": analysis.get("onset_tolerance_s"),
+                     "onsets": analysis.get("onsets", []), "ranking": analysis.get("ranking", []),
+                     "error_span_chains": bundle.get("error_span_chains", []),
+                     "services_without_anomaly": bundle.get("services_without_anomaly", []),
+                     "data_coverage": bundle.get("data_coverage", {}), "gate": analysis.get("gate", {}),
+                     "error_count_ranking": analysis.get("error_count_ranking", [])},
+        "inferred": {k: diagnosis.get(k) for k in ("abstain", "abstain_reason", "root_cause_component", "mechanism",
+                                                    "affected_components", "confidence", "hypotheses",
+                                                    "uncertainties", "additional_evidence_needed")},
+    }
+
+
+def _view(source, key, run, status, client, alert, diagnosis, cache_hits, llm_calls, failure, verifier, analysis,
+          bundle, extra=None) -> dict:
+    calls = call_summary(llm_calls)
+    v = {"key": key, "source": source, "run": run, "status": status, "client": client, "alert": alert,
+         "extra_context_used": bool(alert), "execution": {"status": status, "client": client, "cache_hits": cache_hits,
+                                                         **calls},
+         "mode": mode_of(source, status, client, cache_hits, calls), "failure": failure, "diagnosis": diagnosis,
+         "verifier": verifier, "approve_block_note": APPROVE_BLOCK_NOTE}
+    if diagnosis and analysis and bundle:
+        v["causal"] = causal_layers(analysis, bundle, diagnosis)
+        v["evidence_records"] = {it["eid"]: it["record"] for it in bundle.get("evidence", [])}
+    v.update(extra or {})
+    return v
+
+
+def saved_view(r: dict) -> dict:
+    p = r.get("pipeline") or {}
+    analysis, bundle = recompute(REPO / r["run_path"], r["config"]["params"])
+    return _view("saved", "saved-" + r["incident_id"], r["run_id"], r["status"], r["client"], None, r["diagnosis"],
+                 (r.get("usage") or {}).get("cache_hits"), p.get("llm_calls"), r.get("failure"), p.get("verifier"),
+                 analysis, bundle,
+                 {"analysis_source": "recomputed from telemetry with the saved run's analysis parameters",
+                  "saved_meta": {"file": f"results/dev/C/{r['incident_id']}.json", "commit": r.get("commit"),
+                                 "prompt": p.get("prompt"), "model": r["config"].get("model"),
+                                 "timestamp": r.get("timestamp")}})
+
+
+def live_view(rec: dict) -> dict:
+    return _view("live", rec["id"], rec.get("demo_run"), rec.get("status"), rec.get("client"), rec.get("alert"),
+                 rec.get("diagnosis"), rec.get("cache_hits"), rec.get("llm_calls"), rec.get("failure"),
+                 rec.get("verifier"), rec.get("analysis"), rec.get("bundle"),
+                 {"analysis_source": "computed during this investigation", "created_at": rec.get("created_at"),
+                  "actions": rec.get("actions", [])})
+
+
+# ---------------------------------------------------------------- store and app
+
+class LiveStore:
+    """Investigations started through this server only (JSON files under DEMO_STATE_DIR/investigations)."""
+
+    def __init__(self):
+        self.dir = state_dir() / "investigations"
+        self.dir.mkdir(parents=True, exist_ok=True)
+        self.lock = threading.Lock()
+
+    def save(self, rec: dict):
+        with self.lock:
+            (self.dir / f"{rec['id']}.json").write_text(json.dumps(rec, indent=1, ensure_ascii=False), encoding="utf-8")
+
+    def get(self, iid: str) -> dict:
+        p = self.dir / f"{iid}.json"
+        if not LIVE_ID_RE.match(iid or "") or not p.is_file():
+            raise HTTPException(404, "not found")
+        return json.loads(p.read_text(encoding="utf-8"))
+
+    def all(self) -> list[dict]:
+        return [json.loads(p.read_text(encoding="utf-8")) for p in sorted(self.dir.glob("*.json"))]
+
+
+class InvestigateRequest(BaseModel):
+    run: str
+    alert_service: str = ""
+    alert_summary: str = ""
+    use_cache: bool = True
+    sync: bool = False
+
+
+def demo_settings() -> Settings:
+    s = Settings.load()
+    if not s.model:
+        s.model = os.environ.get("DEMO_MODEL", DEFAULT_MODEL)
+    if os.environ.get("DEMO_ALLOW_LIVE") != "1":
+        s.api_key = None
+    return s
+
+
+def demo_client(s: Settings):
+    return MockClient(max_http_retries=s.max_http_retries) if s.client == "mock" else GeminiClient(s)
+
+
+def create_demo_app(settings_factory=demo_settings, client_factory=demo_client) -> FastAPI:
+    app = FastAPI(title="Incident investigator demo backend", docs_url=None, redoc_url=None, openapi_url=None)
+    store = LiveStore()
+
+    def run_dir_for(key: str) -> Path:
+        m = SAVED_KEY_RE.match(key or "")
+        if m:
+            return REPO / get_saved(m.group(1))["run_path"]
+        return resolve_allowed(store.get(key).get("demo_run", ""))
+
+    def job(iid: str, run: str, alert: dict | None, use_cache: bool):
+        run_dir = resolve_allowed(run)
+        try:
+            s = settings_factory()
+            s.use_cache = use_cache
+            rec = investigate(run_dir, settings=s, client=client_factory(s), alert=alert,
+                              run_id=run_dir.name, investigation_id=iid)
+        except Exception as e:                       # clear failure state, never a silent crash
+            rec = {**store.get(iid), "status": "failed", "failure": {"kind": "pipeline_error", "message": str(e)[:500]}}
+        stub = store.get(iid)
+        rec.update(demo_run=run, created_at=stub["created_at"], alert=alert)
+        store.save(rec)
+
+    @app.get("/demo/incidents")
+    def incidents():
+        live = []
+        for rec in sorted(store.all(), key=lambda r: r.get("created_at", ""), reverse=True):
+            v = live_view(rec) if rec.get("status") != "running" else None
+            live.append({"key": rec["id"], "run": rec.get("demo_run"), "status": rec.get("status"),
+                         "mode": v["mode"]["label"] if v else "Running", "created_at": rec.get("created_at"),
+                         "extra_context_used": bool(rec.get("alert"))})
+        return {"startable": allowed_runs(),
+                "saved": [{"key": "saved-" + r["incident_id"], "run": r["run_id"], "status": r["status"],
+                           "mode": "Saved investigation replay", "timestamp": r.get("timestamp")} for r in saved_results()],
+                "live": live}
+
+    @app.post("/demo/investigate", status_code=202)
+    def start(req: InvestigateRequest, bg: BackgroundTasks):
+        resolve_allowed(req.run)                     # 404 for anything outside the allowlist
+        svc, summ = req.alert_service.strip(), req.alert_summary.strip()
+        alert = {"service": svc, "summary": summ} if (svc or summ) else None   # empty: prompt == benchmark prompt
+        iid = uuid.uuid4().hex[:12]
+        store.save({"id": iid, "status": "running", "demo_run": req.run, "alert": alert,
+                    "created_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())})
+        if req.sync:
+            job(iid, req.run, alert, req.use_cache)
+            return live_view(store.get(iid))
+        bg.add_task(job, iid, req.run, alert, req.use_cache)
+        return {"key": iid, "status": "running"}
+
+    @app.get("/demo/incidents/{key}")
+    def incident(key: str):
+        m = SAVED_KEY_RE.match(key or "")
+        if m:
+            return saved_view(get_saved(m.group(1)))
+        rec = store.get(key)
+        if rec.get("status") == "running":
+            return {"key": key, "source": "live", "run": rec.get("demo_run"), "status": "running",
+                    "alert": rec.get("alert"), "extra_context_used": bool(rec.get("alert")),
+                    "mode": mode_of("live", "running", None, None, {})}
+        return live_view(rec)
+
+    @app.get("/demo/incidents/{key}/records/{eid}")
+    def record(key: str, eid: str):
+        return raw_record(run_dir_for(key), eid)
+
+    return app
+
+
+app = create_demo_app()
