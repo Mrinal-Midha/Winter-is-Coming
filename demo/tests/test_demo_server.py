@@ -207,3 +207,67 @@ def test_no_live_calls_even_if_a_key_is_in_the_environment(env, monkeypatch):
     assert demo_settings().api_key is None
     monkeypatch.setenv("DEMO_ALLOW_LIVE", "1")
     assert demo_settings().api_key == "not-a-real-key"
+
+
+# ---------------------------------------------------------------- addendum: original routes, direct URLs, launch path
+
+def _original_pipeline_api_routes():
+    """Every route of the original pipeline.api app, read from its route table (not a hand-written list)."""
+    from pipeline.api import create_app
+    out = []
+    for r in create_app().router.routes:
+        path = getattr(r, "path", None)
+        for m in sorted(getattr(r, "methods", None) or []):
+            if path and m in ("GET", "POST", "PUT", "DELETE", "PATCH"):
+                out.append((m, path.replace("{iid}", "abc123def456").replace("{aid}", "a1")))
+    return out
+
+
+def test_every_original_pipeline_api_route_is_404_on_the_demo_app(env):
+    routes = _original_pipeline_api_routes()
+    paths = {p for _, p in routes}
+    assert {"/", "/runs", "/investigate", "/investigations", "/investigations/abc123def456",
+            "/investigations/abc123def456/review", "/investigations/abc123def456/actions/a1/decision"} <= paths
+    c = make_app()
+    for method, path in routes:
+        for body in ({"run": "S06-7"}, {"run": "S11-7", "sync": True}):
+            r = c.request(method, path, json=body)
+            assert r.status_code == 404, (method, path, r.status_code)
+
+
+TEST_SPLIT = [f"S{i}-7" for i in range(11, 23)]
+RESERVE = [f"S{i}-7" for i in range(23, 29)] + ["S23-1", "S28-3"]
+FIXTURES = ["fixture_cascade", "fixture_missing"]
+
+
+@pytest.mark.parametrize("run", TEST_SPLIT + RESERVE + FIXTURES)
+def test_direct_urls_for_test_split_reserve_and_fixtures_are_404(env, run):
+    c = make_app()
+    assert c.post("/demo/investigate", json={"run": run, "sync": True}).status_code == 404
+    for path in (f"/demo/incidents/{run}", f"/demo/incidents/{run}/records/L:gateway:1",
+                 f"/demo/incidents/saved-{run}", f"/runs/{run}", f"/investigations/{run}",
+                 f"/demo/incidents/..%2F..%2Fbenchmark%2F{run}", f"/demo/incidents/..%2F..%2Ffixtures%2F{run}/records/L:gateway:1",
+                 f"/demo/incidents/{SAVED_S06}/records/..%2F..%2F{run}%2Ftelemetry%2Flogs.jsonl",
+                 f"/benchmark/{run}/telemetry/logs.jsonl", f"/fixtures/{run}/telemetry/logs.jsonl"):
+        assert c.get(path).status_code == 404, path
+    for traversal in (f"../benchmark/{run}", f"S06-7/../{run}", f"./{run}", f"{run}/", f"%2e%2e/{run}",
+                      "benchmark\\" + run, "..\\..\\fixtures\\" + run):
+        assert c.post("/demo/investigate", json={"run": traversal, "sync": True}).status_code == 404, traversal
+    # and nothing about these runs leaks into the listing
+    assert run not in json.dumps(c.get("/demo/incidents").json())
+
+
+def test_demo_launches_only_through_demo_server_and_never_imports_pipeline_api():
+    import subprocess
+    import sys
+    code = ("import sys; import demo.server as s; "
+            "print('pipeline.api' in sys.modules, s.app.title, "
+            "sorted(r.path for r in s.app.router.routes if hasattr(r, 'path')))")
+    out = subprocess.run([sys.executable, "-c", code], cwd=REPO, capture_output=True, text=True, check=True,
+                         env={**__import__("os").environ, "PIPELINE_CLIENT": "mock", "PYTHONDONTWRITEBYTECODE": "1"}).stdout
+    assert out.startswith("False "), out                        # pipeline.api never imported by the demo
+    assert "Incident investigator demo backend" in out
+    for p in ("'/runs'", "'/investigate'", "'/investigations'", "'/'"):
+        assert p not in out, p
+    readme = (REPO / "demo" / "README.md").read_text(encoding="utf-8")
+    assert "demo.server:app" in readme and "pipeline.api:app" not in readme
