@@ -25,6 +25,9 @@ $env:PIPELINE_CLIENT = "mock"; python -m uvicorn demo.server:app --port 8011
   - http://127.0.0.1:8010/demo/benchmark
 - Check once: on 8010 pick `S06-7 (dev)`, press **Investigate**, and confirm the badge reads **Cached model
   response**. If it reads **Failed** with "Configuration failure", the cache is missing: stop and copy it back.
+- The script quotes the S06 cached answer in the main checkout: likelihood 0.95, 5 of 5 cited IDs. If S06 shows
+  0.98 and 3 of 3, you are running a checkout with the older cache entry. Both are real answers from the same model
+  to the same prompt, from different calls. Quote whatever is on screen.
 - About 5 minutes before the session, on 8011 press **Generate fresh incident** in the sidebar, pick a service and a
   mechanism, and let it finish (about 2 minutes). Never generate one during the 4-minute slot.
 
@@ -32,8 +35,8 @@ $env:PIPELINE_CLIENT = "mock"; python -m uvicorn demo.server:app --port 8011
 
 | Time | Click | Say |
 |---|---|---|
-| 0:00 | On 8010, pick **S06-7 (dev)** and press **Investigate**. Point at the badge (**Cached model response**, "0 HTTP requests sent"), the hero (**payments**, `process_crash`, likelihood 0.98 "not calibrated"), then the line under the timeline: "ERROR/CRITICAL log counts … gateway 54, orders 27, payments 2". | "An alert fired. The investigator reads the logs, metrics and spans, finds the first anomaly per service, ranks suspects by time, and asks the model for a diagnosis. This answer is replayed from a saved response: no model call happens here, and the page says so. Why payments, when gateway and orders show far more errors? Payments failed first, and they call it. Their errors are the knock-on effect. The likelihood is what the model reported, not a calibrated probability." |
-| 0:40 | In the evidence timeline, click **L:payments:43**, then **L:orders:44**. | "Every claim links to a real record. This is line 43 of payments' log file, verbatim, with its timestamp, its level, and which part of the diagnosis cites it. 3 of 3 cited IDs resolve. The server checks that, not the model." Close the drawer. |
+| 0:00 | On 8010, pick **S06-7 (dev)** and press **Investigate**. Point at the badge (**Cached model response**, "0 HTTP requests sent"), the hero (**payments**, `process_crash`, likelihood 0.95 "not calibrated"), then the line under the timeline: "ERROR/CRITICAL log counts … gateway 54, orders 27, payments 2". | "An alert fired. The investigator reads the logs, metrics and spans, finds the first anomaly per service, ranks suspects by time, and asks the model for a diagnosis. This answer is replayed from a saved response: no model call happens here, and the page says so. Why payments, when gateway and orders show far more errors? Payments failed first, and they call it. Their errors are the knock-on effect. The likelihood is what the model reported, not a calibrated probability." |
+| 0:40 | In the evidence timeline, click **L:payments:43**, then **L:orders:44**. | "Every claim links to a real record. This is line 43 of payments' log file, verbatim, with its timestamp, its level, and which part of the diagnosis cites it. 5 of 5 cited IDs resolve. The server checks that, not the model." Close the drawer. |
 | 1:00 | In the dependency view, untick **Inferred root cause**, then tick it again. | "Three layers, kept apart on purpose. Grey: topology facts. Amber: what the telemetry showed, in order. Dashed red: the model's inference. That one is not a fact, and you can switch it off." |
 | 1:15 | Pick **S05-7 (dev)**, press **Investigate**. | "A different service and a different mechanism: **orders**, `error_injection`, gateway affected, 5 of 5 IDs resolve. Same page, same checks." |
 | 1:35 | Pick **S10-7 (dev)**, press **Investigate**. | "Here inventory sent no telemetry at all. The investigator **abstains**: the summary says what was missing and why no diagnosis is given. Under **Technical reasoning** are the verifier gates that fired and two equally likely hypotheses. The graph has no inferred layer, because nothing is claimed. Abstaining is an answer, not an error." |
@@ -106,6 +109,11 @@ For the demo itself, use the mock-labelled fresh incident. A live call can be sl
   - **Abstention.** Correct on 2/2 insufficient-evidence test cases. It did not abstain on the 2 ambiguous cases.
 - **Does this generalise beyond S06?** The page does: all ten dev incidents replay and render, every cited ID
   resolves, and none shows Unknown (a test checks this). Accuracy is the benchmark's question, answered above.
+- **The stored S06 replay in the sidebar says 0.98 and 3 cited IDs. Why does the cached run say 0.95 and 5?**
+  They are two separate calls of the same model on the same prompt. The stored replay is the dev result saved in
+  results/dev/C. The cached run replays the newer answer in this machine's local cache. Both name payments /
+  process_crash with gateway and orders affected, and every cited ID resolves in both. The model's wording,
+  likelihood and number of citations vary between calls.
 - **Is the likelihood a confidence score?** No. It is what the model reported, and it is not calibrated.
 - **What happens without a key?** It reads "Configuration failure: no API key is set. No model call was made."
   The telemetry layers and the ranking still show, because they don't need the model.
