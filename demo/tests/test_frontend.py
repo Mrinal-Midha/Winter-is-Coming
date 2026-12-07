@@ -65,7 +65,7 @@ def test_every_page_state_is_derived_from_the_backend_record(samples, tmp_path):
     assert f["action"] is None and f["timelineTitle"] == "First anomalies (from telemetry)" and f["timelineEids"]
     assert f["calls"] == "Calls attempted 1 · responses received 0 · from cache 0 · HTTP requests sent 0"
     assert "0 model calls completed" not in f["banner"] and "Calls attempted 1" in f["banner"]
-    assert "Failure: config (GEMINI_API_KEY is not set)" in f["banner"]          # the record's own failure message
+    assert f["banner"].startswith("Configuration failure: no API key is set. No model call was made.")   # from failure.kind
     assert f["contrast"].startswith("ERROR/CRITICAL") and f["ranking"].startswith("Time-aware ranking")
     # Mock: its own label, never Fresh
     assert r["mock"]["badge"] == "Mock client (no model)"

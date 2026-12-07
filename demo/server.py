@@ -18,13 +18,25 @@ Routes:
   POST /demo/investigate                     start an investigation of an allowlisted run (alert fields optional)
   GET  /demo/incidents/{key}                 one incident: execution fields + mode, diagnosis, causal layers
   GET  /demo/incidents/{key}/records/{eid}   verbatim original line n of the right jsonl + describe()
+  GET  /demo/generator                       what a fresh synthetic incident can be made of (env.run_scenario)
+  POST /demo/generate                        generate one fresh incident (component + mechanism), registered here
+  GET  /demo/generate/{gen_id}               generation status; when done, the new run name (created-<12 hex>)
 key = "saved-<incident_id>" for a stored dev result, or a 12-hex id of an investigation started here.
+
+Fresh incidents: env.run_scenario is run unchanged on a spec written to DEMO_STATE_DIR/created_specs (the fault is
+kept there and never sent to the model); its output folder is moved out of runs/ into DEMO_STATE_DIR/created and
+registered. A fresh incident is never in the response cache, so with a key its investigation is a live model call:
+the server refuses it unless the request carries confirm_live=true.
 """
 from __future__ import annotations
 
 import json
 import os
 import re
+import secrets
+import shutil
+import subprocess
+import sys
 import threading
 import time
 import uuid
@@ -34,6 +46,8 @@ from pathlib import Path
 from fastapi import BackgroundTasks, FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
+
+from env.config import SERVICES as ENV_SERVICES
 
 from pipeline.bundle import build_bundle
 from pipeline.collector import describe, fmt_ts, load_run, telemetry_dir
@@ -58,6 +72,31 @@ CREATED_PREFIX = "created-"
 TELEMETRY_FILES = {"L": "logs.jsonl", "M": "metrics.jsonl", "S": "spans.jsonl"}
 APPROVE_BLOCK_NOTE = "records a local review decision only; nothing is executed"
 PAGE = Path(__file__).resolve().parent / "static" / "index.html"
+
+
+GEN_ID_RE = re.compile(r"^[0-9a-f]{12}$")
+FRESH_TIMING = {"inject_at_s": 30, "duration_s": 60}     # baseline = first 25% of the 90 s window, before the fault
+# Mechanisms env.run_scenario / env.injector support, each with one fixed parameter set, and the services it applies
+# to (config keys exist only on some services: env/service.py CONFIG).
+GENERATOR_MECHANISMS = {
+    "latency_injection": {"params": {"delay_ms": 800}, "services": list(ENV_SERVICES)},
+    "error_injection": {"params": {"rate": 0.5}, "services": list(ENV_SERVICES)},
+    "process_crash": {"params": {"mode": "logged"}, "services": list(ENV_SERVICES)},
+    "resource_exhaustion": {"params": {"kind": "memory", "mb_per_s": 8.0}, "services": list(ENV_SERVICES)},
+    "bad_config_value": {"params_by_service": {"gateway": {"key": "call_timeout_ms", "value": 5},
+                                                 "orders": {"key": "call_timeout_ms", "value": 5},
+                                                 "payments": {"key": "db_timeout_ms", "value": 5},
+                                                 "inventory": {"key": "db_timeout_ms", "value": 5},
+                                                 "db": {"key": "statement_timeout_ms", "value": 1}},
+                         "services": list(ENV_SERVICES)},
+}
+
+
+def generator_params(component: str, mechanism: str) -> dict:
+    m = GENERATOR_MECHANISMS.get(mechanism)
+    if not m or component not in m["services"]:
+        raise HTTPException(404, "not found")
+    return dict(m["params_by_service"][component] if "params_by_service" in m else m["params"])
 
 
 def state_dir() -> Path:
@@ -119,6 +158,75 @@ def allowed_runs() -> list[dict]:
         except HTTPException:
             pass
     return out
+
+
+def incident_set(run: str | None) -> dict:
+    """Which set an incident belongs to, from its run name (dev split, or a fresh incident made here)."""
+    if (run or "").startswith(CREATED_PREFIX):
+        return {"key": "fresh", "label": "Fresh synthetic incident (generated on this machine; not a benchmark incident)"}
+    m = DEV_RUN_RE.match(run or "")
+    if m and m.group(1) in DEV_RANGE:
+        return {"key": "dev", "label": f"Dev incident {m.group(1)} (development split; not held-out evaluation)"}
+    return {"key": "unknown", "label": "Unknown incident set"}
+
+
+def injected_fault(run: str | None) -> dict | None:
+    """For a fresh incident: the fault the generator injected (kept server-side; never sent to the model)."""
+    if not (run or "").startswith(CREATED_PREFIX):
+        return None
+    for g in generations():
+        if g.get("run") == run:
+            return {"component": g["component"], "mechanism": g["mechanism"], "params": g["params"]}
+    return None
+
+
+# ---------------------------------------------------------------- fresh incident generation (env.run_scenario)
+
+def _gen_dir() -> Path:
+    return state_dir() / "generations"
+
+
+def save_generation(g: dict):
+    _gen_dir().mkdir(parents=True, exist_ok=True)
+    (_gen_dir() / f"{g['id']}.json").write_text(json.dumps(g, indent=1), encoding="utf-8")
+
+
+def get_generation(gen_id: str) -> dict:
+    p = _gen_dir() / f"{gen_id}.json"
+    if not GEN_ID_RE.match(gen_id or "") or not p.is_file():
+        raise HTTPException(404, "not found")
+    return json.loads(p.read_text(encoding="utf-8"))
+
+
+def generations() -> list[dict]:
+    d = _gen_dir()
+    return [json.loads(p.read_text(encoding="utf-8")) for p in sorted(d.glob("*.json"))] if d.is_dir() else []
+
+
+def env_generator(gen_id: str, spec: dict, seed: int) -> Path:
+    """Run env.run_scenario (unchanged) on a spec kept in the demo state folder; move its output folder out of
+    runs/ into DEMO_STATE_DIR/created/<gen_id>. Returns the new incident folder (telemetry/ + run_meta.json)."""
+    specs = state_dir() / "created_specs"
+    specs.mkdir(parents=True, exist_ok=True)
+    spec_path = specs / f"{gen_id}.json"
+    spec_path.write_text(json.dumps(spec, indent=1), encoding="utf-8")
+    runs = REPO / "runs"
+    runs_existed = runs.exists()
+    out = subprocess.run([sys.executable, "-m", "env.run_scenario", str(spec_path), "--seed", str(seed)], cwd=REPO,
+                         capture_output=True, text=True, timeout=900)
+    src = runs / f"{spec['scenario_id']}-{seed}"
+    try:
+        if out.returncode != 0 or not (src / "telemetry").is_dir():
+            raise RuntimeError(f"env.run_scenario exited {out.returncode}: {(out.stderr or out.stdout)[-400:]}")
+        dest = state_dir() / "created" / gen_id
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(src), str(dest))
+        return dest
+    finally:
+        if src.exists():
+            shutil.rmtree(src, ignore_errors=True)
+        if not runs_existed and runs.is_dir() and not any(runs.iterdir()):
+            runs.rmdir()
 
 
 # ---------------------------------------------------------------- saved dev results
@@ -330,7 +438,8 @@ def _view(source, key, run, status, client, alert, diagnosis, cache_hits, llm_ca
          "mode": mode_of(source, status, client, cache_hits, calls), "failure": failure, "diagnosis": diagnosis,
          "verifier": verifier, "approve_block_note": APPROVE_BLOCK_NOTE,
          "bundle_stats": bundle_stats, "prompt": prompt, "evidence_check": evidence_check(run_dir, diagnosis),
-         "evidence_items": evidence_items(run_dir, diagnosis)}
+         "evidence_items": evidence_items(run_dir, diagnosis), "incident_set": incident_set(run),
+         "injected_fault": injected_fault(run)}
     if diagnosis and analysis and bundle:
         v["causal"] = causal_layers(analysis, bundle, diagnosis)
         v["evidence_records"] = {it["eid"]: it["record"] for it in bundle.get("evidence", [])}
@@ -394,6 +503,13 @@ class InvestigateRequest(BaseModel):
     alert_summary: str = ""
     use_cache: bool = True
     sync: bool = False
+    confirm_live: bool = False
+
+
+class GenerateRequest(BaseModel):
+    component: str
+    mechanism: str
+    sync: bool = False
 
 
 def demo_settings() -> Settings:
@@ -409,9 +525,29 @@ def demo_client(s: Settings):
     return MockClient(max_http_retries=s.max_http_retries) if s.client == "mock" else GeminiClient(s)
 
 
-def create_demo_app(settings_factory=demo_settings, client_factory=demo_client) -> FastAPI:
+def live_calls_possible(s: Settings) -> bool:
+    """True only when this server could send a request to the model: the real client with a key."""
+    return s.client == "gemini" and bool(s.api_key)
+
+
+def create_demo_app(settings_factory=demo_settings, client_factory=demo_client, generator=env_generator) -> FastAPI:
     app = FastAPI(title="Incident investigator demo backend", docs_url=None, redoc_url=None, openapi_url=None)
     store = LiveStore()
+    gen_lock = threading.Lock()
+
+    def gen_job(g: dict):
+        try:
+            folder = generator(g["id"], g["spec"], g["seed"])
+            g.update(status="completed", run=register_created_incident(folder))
+        except Exception as e:                        # clear failure state, never a silent crash
+            g.update(status="failed", error=str(e)[:500])
+        g["finished_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        save_generation(g)
+        gen_lock.release()
+
+    def gen_public(g: dict) -> dict:
+        return {k: g.get(k) for k in ("id", "status", "component", "mechanism", "params", "run", "error",
+                                      "started_at", "finished_at")}
 
     def run_dir_for(key: str) -> Path:
         m = SAVED_KEY_RE.match(key or "")
@@ -445,7 +581,10 @@ def create_demo_app(settings_factory=demo_settings, client_factory=demo_client) 
             live.append({"key": rec["id"], "run": rec.get("demo_run"), "status": rec.get("status"),
                          "mode": v["mode"]["label"] if v else "Running", "created_at": rec.get("created_at"),
                          "extra_context_used": bool(rec.get("alert"))})
-        return {"startable": allowed_runs(),
+        s = settings_factory()
+        return {"server": {"client": s.client, "live_calls_possible": live_calls_possible(s)},
+                "startable": [{**r, "incident_set": incident_set(r["run"]), "injected_fault": injected_fault(r["run"])}
+                              for r in allowed_runs()],
                 "saved": [{"key": "saved-" + r["incident_id"], "run": r["run_id"], "status": r["status"],
                            "mode": "Saved investigation replay", "timestamp": r.get("timestamp")} for r in saved_results()],
                 "live": live}
@@ -453,6 +592,10 @@ def create_demo_app(settings_factory=demo_settings, client_factory=demo_client) 
     @app.post("/demo/investigate", status_code=202)
     def start(req: InvestigateRequest, bg: BackgroundTasks):
         resolve_allowed(req.run)                     # 404 for anything outside the allowlist
+        s = settings_factory()
+        # a fresh incident is never in the cache, and use_cache=false skips it: with a key either is a live call
+        if live_calls_possible(s) and (req.run.startswith(CREATED_PREFIX) or not req.use_cache) and not req.confirm_live:
+            raise HTTPException(409, "This will make one live model call; confirm_live is required")
         svc, summ = req.alert_service.strip(), req.alert_summary.strip()
         alert = {"service": svc, "summary": summ} if (svc or summ) else None   # empty: prompt == benchmark prompt
         iid = uuid.uuid4().hex[:12]
@@ -464,6 +607,35 @@ def create_demo_app(settings_factory=demo_settings, client_factory=demo_client) 
         bg.add_task(job, iid, req.run, alert, req.use_cache)
         return {"key": iid, "status": "running"}
 
+    @app.get("/demo/generator")
+    def generator_options():
+        return {"topology": "the fixed five-service system of env/ (config/topology), the only one env.run_scenario runs",
+                "services": list(ENV_SERVICES),
+                "mechanisms": {k: {"services": v["services"],
+                                   "params": v.get("params") or v["params_by_service"]} for k, v in GENERATOR_MECHANISMS.items()},
+                "timing": FRESH_TIMING, "running": gen_lock.locked()}
+
+    @app.post("/demo/generate", status_code=202)
+    def generate(req: GenerateRequest, bg: BackgroundTasks):
+        params = generator_params(req.component, req.mechanism)     # 404 for anything the generator does not offer
+        if not gen_lock.acquire(blocking=False):
+            raise HTTPException(409, "a fresh incident is already being generated")
+        gid = uuid.uuid4().hex[:12]
+        g = {"id": gid, "status": "running", "component": req.component, "mechanism": req.mechanism, "params": params,
+             "seed": 1 + secrets.randbelow(9999), "started_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+             "spec": {"scenario_id": f"demo-{gid}", "initiating_component": req.component, "mechanism": req.mechanism,
+                      "params": params, "timing": dict(FRESH_TIMING)}}
+        save_generation(g)
+        if req.sync:
+            gen_job(g)
+            return gen_public(get_generation(gid))
+        bg.add_task(gen_job, g)
+        return gen_public(g)
+
+    @app.get("/demo/generate/{gen_id}")
+    def generation(gen_id: str):
+        return gen_public(get_generation(gen_id))
+
     @app.get("/demo/incidents/{key}")
     def incident(key: str):
         m = SAVED_KEY_RE.match(key or "")
@@ -472,6 +644,7 @@ def create_demo_app(settings_factory=demo_settings, client_factory=demo_client) 
         rec = store.get(key)
         if rec.get("status") == "running":
             return {"key": key, "source": "live", "run": rec.get("demo_run"), "status": "running",
+                    "incident_set": incident_set(rec.get("demo_run")),
                     "alert": rec.get("alert"), "extra_context_used": bool(rec.get("alert")),
                     "mode": mode_of("live", "running", None, None, {})}
         return live_view(rec)

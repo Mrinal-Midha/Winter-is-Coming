@@ -114,7 +114,18 @@ pre{background:#080c14;border:1px solid var(--line);border-radius:10px;padding:1
 @keyframes sh{0%{background-position:100% 50%}100%{background-position:0 50%}}
 .emptybox{border:1px dashed var(--line2);border-radius:var(--r);padding:80px 20px;text-align:center;color:var(--muted);font-size:15px}
 .emptybox b{display:block;font-size:20px;color:var(--text);margin-bottom:8px}
+.modal{position:fixed;inset:0;background:rgba(3,6,12,.72);display:flex;align-items:center;justify-content:center;z-index:40}
+.dialog{background:var(--panel);border:1px solid var(--line2);border-radius:14px;padding:22px 24px;width:520px;max-width:calc(100% - 32px);box-shadow:0 30px 80px rgba(0,0,0,.6)}
+.dialog h2{font-size:19px;margin-bottom:10px}
+.dialog p{color:#c3cee2;font-size:15px;margin-bottom:12px}
+.dialog .row{display:flex;gap:12px;margin:12px 0}
+.dialog .row label{flex:1;display:flex;flex-direction:column;gap:5px;font-size:14px;color:var(--muted)}
+.dialog select{background:var(--panel2);border:1px solid var(--line2);border-radius:8px;padding:7px 9px;font-size:15px}
+.dialog .btns{display:flex;justify-content:flex-end;gap:10px;margin-top:16px}
+.gate{display:inline-block;border:1px solid #5a4410;background:#2a2008;color:#ffcf6b;border-radius:7px;padding:2px 9px;font-size:14px;margin:0 6px 4px 0;font-family:var(--mono)}
+.setline{color:var(--muted);font-size:14px;margin:-6px 0 14px 2px}
 [hidden]{display:none !important}
+@media (max-width:1500px){.logo small{display:none}.picker select{max-width:230px}header{gap:10px}}
 @media (max-width:1200px){.c-hero,.c-unc,.c-evid,.c-side{grid-column:span 12}}
 @media (max-width:900px){.layout{grid-template-columns:1fr}nav{display:none}header{flex-wrap:wrap;height:auto;padding:10px}}
 </style>
@@ -136,12 +147,14 @@ pre{background:#080c14;border:1px solid var(--line);border-radius:10px;padding:1
   <div id="savedList"></div>
   <h6 style="margin-top:16px">This session</h6>
   <div id="liveList"></div>
+  <button class="btn ghost" id="genOpen" style="width:100%;margin-top:10px;font-size:14px;padding:8px 10px">Generate fresh incident</button>
   <div class="note">Dependency graph, first anomalies and ranking are computed from telemetry. Only the root-cause diagnosis comes from the model.</div>
 </nav>
 
 <main>
   <div id="banner" class="banner" hidden></div>
   <div id="ctxBanner" class="banner" hidden style="color:#ffcf6b;background:#2a2008;border-color:#5a4410"></div>
+  <div id="setLine" class="setline" hidden></div>
 
   <div id="skeleton" hidden>
     <div class="grid">
@@ -195,6 +208,27 @@ pre{background:#080c14;border:1px solid var(--line);border-radius:10px;padding:1
   <div id="drawerBody"></div>
 </aside>
 
+<div class="modal" id="genModal" hidden role="dialog" aria-modal="true" aria-labelledby="genTitle">
+  <div class="dialog">
+    <h2 id="genTitle">Generate a fresh incident</h2>
+    <p>Starts the five local services, injects one fault into one service with env.run_scenario, and records 90 s of
+      telemetry (about 2 minutes). The fault you pick is stored by the server and is never sent to the model.</p>
+    <div class="row"><label>Service<select id="genComp"></select></label><label>Mechanism<select id="genMech"></select></label></div>
+    <p class="hint" id="genTopo"></p>
+    <p class="hint" id="genNote"></p>
+    <p id="genStatus" style="font-size:15px" hidden></p>
+    <div class="btns"><button class="btn ghost" id="genCancel">Close</button><button class="btn" id="genGo">Generate</button></div>
+  </div>
+</div>
+
+<div class="modal" id="liveModal" hidden role="dialog" aria-modal="true" aria-labelledby="liveTitle">
+  <div class="dialog">
+    <h2 id="liveTitle">This will make one live model call</h2>
+    <p id="liveText"></p>
+    <div class="btns"><button class="btn ghost" id="liveCancel">Cancel</button><button class="btn" id="liveGo">Make the live call</button></div>
+  </div>
+</div>
+
 <script id="view-logic">
 // Pure functions: everything the page shows is derived here from the API's view object (GET /demo/incidents/{key}).
 // No DOM access, so tests run them under Node against real API responses. Nothing is invented: a field the
@@ -226,6 +260,25 @@ var VL = (function () {
     return `Calls attempted ${e.calls_attempted} · responses received ${e.responses_received ?? 0} · ` +
       `from cache ${e.cached_responses ?? 0} · HTTP requests sent ${e.http_requests_sent ?? 0}`;
   }
+  const PROVIDER_KINDS = { http: "the model API rejected the request", retries_exhausted: "the model API kept failing and the retries were used up",
+    quota_exhausted: "the model API quota is exhausted", blocked: "the model API blocked the prompt" };
+  function failureFor(view) {                     // why there is no diagnosis, from the record's own failure fields
+    if (stateOf(view) !== "failed") return null;
+    const e = view.execution || {}, f = view.failure || {}, kinds = (e.failure_kinds || []).filter(Boolean);
+    const kind = f.kind || kinds[0] || null, sent = e.http_requests_sent ?? 0;
+    if (kind === "config") {
+      const what = /API_KEY/.test(f.message || "") ? "no API key is set" : /MODEL/.test(f.message || "") ? "no model is set" : (f.message || "the model client is not configured");
+      return { kind: "config", headline: "Configuration failure",
+        sentence: `Configuration failure: ${what}.${sent === 0 ? " No model call was made." : ""}` };
+    }
+    if (kind && PROVIDER_KINDS[kind]) {
+      const att = f.attempts ?? null;
+      return { kind: "provider", headline: "Provider error",
+        sentence: `Provider error (${kind}${f.status ? ", HTTP " + f.status : ""}): ${PROVIDER_KINDS[kind]}${att != null ? ` after ${att} attempt${att === 1 ? "" : "s"}` : ""}. No diagnosis was produced.` };
+    }
+    return { kind: "pipeline", headline: "Investigation failed",
+      sentence: `Investigation failed${kind ? " (" + kind + ")" : ""}${f.message ? ": " + f.message : ""}. No diagnosis was produced.` };
+  }
   function bannerFor(view) {
     const s = stateOf(view), e = (view && view.execution) || {};
     if (s === "empty") return null;
@@ -236,10 +289,7 @@ var VL = (function () {
       const m = view.saved_meta || {};
       return `Saved investigation replay: this is a stored record${m.file ? " (" + m.file + ")" : ""}. No model was called this session; the analysis was recomputed from the saved telemetry.`;
     }
-    if (s === "failed") {
-      const kinds = (e.failure_kinds || []).filter(Boolean), msg = view.failure && view.failure.message;
-      return `Failed: no diagnosis was produced. ${callNumbers(view) || ""}${kinds.length ? ". Failure: " + kinds.join(", ") : ""}${msg ? " (" + msg + ")" : ""}.`;
-    }
+    if (s === "failed") return `${failureFor(view).sentence} ${callNumbers(view) || ""}.`;
     if (s === "mock") return "Mock client: a canned answer for plumbing tests, not a model result. Never used in metrics.";
     return "Unknown execution mode: the record does not prove whether this answer came from a fresh model call or the cache.";
   }
@@ -249,20 +299,30 @@ var VL = (function () {
     return `Extra context used: the alert (${[a.service, a.summary].filter(Boolean).join(": ")}) was sent to the model, so this prompt differs from the benchmark prompt.`;
   }
   function hasDiagnosis(view) { return !!(view && view.diagnosis && stateOf(view) !== "failed"); }
+  function abstained(view) { return hasDiagnosis(view) && !!view.diagnosis.abstain; }
+  function outcomeOf(view) {                     // what the investigation concluded (separate from execution mode)
+    const s = stateOf(view);
+    if (s === "empty" || s === "loading") return null;
+    if (s === "failed") return "failed";
+    if (!hasDiagnosis(view)) return null;
+    return view.diagnosis.abstain ? "abstained" : "diagnosis";
+  }
   function heroFor(view) {
     const s = stateOf(view);
-    if (s === "failed") return { kind: "failed", calls: callNumbers(view) };
+    if (s === "failed") { const f = failureFor(view); return { kind: "failed", failure: f.kind, headline: f.headline, sentence: f.sentence, calls: callNumbers(view) }; }
     if (!hasDiagnosis(view)) return null;
     const d = view.diagnosis, h = (d.hypotheses || [])[0] || null, ec = view.evidence_check;
     const base = { likelihood: d.confidence, affected: d.affected_components || [], nHyp: (d.hypotheses || []).length,
       resolves: ec ? `${ec.resolve} of ${ec.cited} cited IDs resolve to raw telemetry` : null };
-    if (d.abstain) return { kind: "abstained", reason: d.abstain_reason, ...base };
+    if (d.abstain) return { kind: "abstained", reason: d.abstain_reason, gates: ((view.verifier || {}).gates_fired) || [],
+      hypotheses: (d.hypotheses || []).map(x => ({ component: x.component, mechanism: x.mechanism, likelihood: x.likelihood })),
+      nHyp: base.nHyp, resolves: base.resolves };
     return { kind: "diagnosis", component: d.root_cause_component, mechanism: d.mechanism,
       rationale: h ? h.rationale : null, ...base };
   }
   function layersFor(view) {
     const c = view && view.causal;
-    return { dependencies: !!(c && c.topology), symptoms: !!(c && c.symptoms), inferred: !!(c && hasDiagnosis(view)) };
+    return { dependencies: !!(c && c.topology), symptoms: !!(c && c.symptoms), inferred: !!(c && hasDiagnosis(view) && !abstained(view)) };
   }
   function contrastLine(view) {
     const r = view && view.causal && view.causal.symptoms && view.causal.symptoms.error_count_ranking;
@@ -304,6 +364,8 @@ var VL = (function () {
     if (e.calls_attempted != null) rows.push(["Calls", `${e.calls_attempted} attempted · ${e.cached_responses ?? 0} from cache · ${e.http_requests_sent ?? 0} HTTP sent`]);
     if (bs && bs.eids != null) rows.push(["Evidence bundle", `${bs.eids} records`]);
     if (ec && hasDiagnosis(view)) rows.push(["Evidence resolves", `${ec.resolve} of ${ec.cited}`]);
+    if (view.incident_set) rows.push(["Incident set", view.incident_set.label]);
+    if (view.injected_fault) rows.push(["Injected fault (generator; never sent to the model)", `${view.injected_fault.component} / ${view.injected_fault.mechanism}`]);
     if (view.saved_meta && view.saved_meta.timestamp) rows.push(["Stored record", `${view.saved_meta.timestamp} · ${String(view.saved_meta.commit || "").slice(0, 7)}`]);
     return rows;
   }
@@ -311,16 +373,24 @@ var VL = (function () {
     const s = String(sev || "").toUpperCase();
     return s === "CRITICAL" ? "c" : (s === "ERROR" || s === "TIMEOUT") ? "e" : (s === "WARN" || s === "WARNING") ? "w" : "i";
   }
-  return { LABELS, stateOf, badgeFor, bannerFor, contextNote, heroFor, layersFor, contrastLine, rankingLine,
-    timelineFor, actionFor, runDetails, callNumbers, hhmmss, sevClass, hasDiagnosis };
+  function setLine(view) { return view && view.incident_set ? view.incident_set.label : null; }
+  function needsLiveConfirm(server, run, useCache) {   // a fresh incident is never cached: with a key it is a live call
+    return !!(server && server.live_calls_possible && (String(run || "").startsWith("created-") || !useCache));
+  }
+  return { LABELS, stateOf, badgeFor, bannerFor, failureFor, contextNote, heroFor, layersFor, contrastLine, rankingLine,
+    timelineFor, actionFor, runDetails, callNumbers, hhmmss, sevClass, hasDiagnosis, abstained, outcomeOf, setLine,
+    needsLiveConfirm };
 })();
 if (typeof module !== "undefined") module.exports = VL;
 </script>
 
 <script>
+// any uncaught error is recorded on <body> (data-error) so automated render checks can see it
+window.addEventListener("error", e => { document.body.dataset.error = String(e.message || e.error || "error"); });
+window.addEventListener("unhandledrejection", e => { document.body.dataset.error = String((e.reason && e.reason.message) || e.reason || "rejection"); });
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-let current = null, pollTimer = null, busy = false;
+let current = null, pollTimer = null, busy = false, serverInfo = null;
 
 async function api(method, url, body) {
   const r = await fetch(url, { method, headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
@@ -332,12 +402,13 @@ async function api(method, url, body) {
 // ---------------------------------------------------------------- lists and picker (allowed incidents only)
 async function loadIncidents() {
   const data = await api("GET", "/demo/incidents");
-  const sel = $("#run"), keep = sel.value;
-  sel.innerHTML = data.startable.map(r => `<option value="${esc(r.run)}">${esc(r.run)}${r.kind === "dev benchmark" ? " (dev)" : ""}</option>`).join("");
+  serverInfo = data.server || null;
+  const sel = $("#run"), keep = sel.value, tag = r => (r.incident_set || {}).key === "fresh" ? " (fresh)" : (r.incident_set || {}).key === "dev" ? " (dev)" : "";
+  sel.innerHTML = data.startable.map(r => `<option value="${esc(r.run)}">${esc(r.run)}${tag(r)}</option>`).join("");
   if (keep) sel.value = keep;
-  $("#savedList").innerHTML = data.saved.slice().sort((a, b) => a.run.localeCompare(b.run)).map(s => `<button class="item ${current && current.key === s.key ? "on" : ""}" data-key="${esc(s.key)}"><b>${esc(s.run)}</b><small>stored record</small></button>`).join("")
+  $("#savedList").innerHTML = data.saved.slice().sort((a, b) => a.run.localeCompare(b.run)).map(s => `<button class="item ${current && current.key === s.key ? "on" : ""}" data-key="${esc(s.key)}"><b>${esc(s.run)}</b><small>dev incident · stored record</small></button>`).join("")
     || `<small class="hint" style="padding:0 10px">none</small>`;
-  $("#liveList").innerHTML = data.live.map(l => `<button class="item ${current && current.key === l.key ? "on" : ""}" data-key="${esc(l.key)}"><b>${esc(l.run)}</b><small>${esc(l.mode)}</small></button>`).join("")
+  $("#liveList").innerHTML = data.live.map(l => `<button class="item ${current && current.key === l.key ? "on" : ""}" data-key="${esc(l.key)}"><b>${esc(l.run)}</b><small>${String(l.run || "").startsWith("created-") ? "fresh · " : ""}${esc(l.mode)}</small></button>`).join("")
     || `<small class="hint" style="padding:0 10px;display:block">No investigations yet.</small>`;
 }
 document.addEventListener("click", e => {
@@ -346,12 +417,24 @@ document.addEventListener("click", e => {
 });
 
 // ---------------------------------------------------------------- investigate / open / poll
+function confirmLive(run) {
+  return new Promise(resolve => {
+    $("#liveText").textContent = `${run} is ${run.startsWith("created-") ? "a fresh incident, so no saved response exists" : "being run with the response cache off"}. `
+      + "Investigating it sends one request to the Gemini API and uses the project's quota (the client may retry a failed request). Nothing else is executed.";
+    $("#liveModal").hidden = false;
+    const done = ok => { $("#liveModal").hidden = true; resolve(ok); };
+    $("#liveCancel").onclick = () => done(false); $("#liveGo").onclick = () => done(true);
+  });
+}
 async function investigate(run) {
   if (busy) return;
+  const useCache = $("#cache").checked;
+  let confirm_live = false;
+  if (VL.needsLiveConfirm(serverInfo, run, useCache)) { if (!(await confirmLive(run))) return; confirm_live = true; }
   setBusy(true);
   renderLoading(run);
   try {
-    const res = await api("POST", "/demo/investigate", { run, use_cache: $("#cache").checked });
+    const res = await api("POST", "/demo/investigate", { run, use_cache: useCache, confirm_live });
     await openIncident(res.key);
   } catch (e) { setBusy(false); showError(e.message); }
 }
@@ -384,6 +467,7 @@ function setBanner(view) {
   el.hidden = !t; if (!t) return;
   el.textContent = t; el.style.cssText = `color:${b.color[0]};background:${b.color[1]};border-color:${b.color[2]}`;
   const c = VL.contextNote(view); $("#ctxBanner").hidden = !c; if (c) $("#ctxBanner").textContent = c;
+  const sl = VL.setLine(view); $("#setLine").hidden = !sl; $("#setLine").textContent = sl || "";
 }
 function show(which) {
   document.body.dataset.state = which;
@@ -394,7 +478,7 @@ function renderLoading(run) {
   setBadge(v); setBanner(v); $("#ctxBanner").hidden = true; show("loading");
 }
 function showError(msg) {
-  setBadge(null); show("empty");
+  setBadge(null); show("empty"); $("#setLine").hidden = true;
   const el = $("#banner"); el.hidden = false; el.textContent = "Could not load: " + msg;
   el.style.cssText = "color:#ff9aa5;background:#2a1218;border-color:#5a2430";
 }
@@ -404,28 +488,38 @@ function render(v) {
   if (s === "loading") { show("loading"); return; }
   show("content");
   renderHero(v); renderUnc(v); renderGraph(v); renderTimeline(v); renderAction(v); renderDetails(v);
+  document.body.dataset.rendered = v.key || "";
 }
 
 function renderHero(v) {
   const h = VL.heroFor(v), el = $("#hero");
   if (!h) { el.innerHTML = `<div class="eyebrow" style="color:var(--muted)">No diagnosis in this record</div>`; return; }
   if (h.kind === "failed") {
+    const retryHint = h.failure === "config"
+      ? "Runs this incident again. With the response cache on, it replays a saved response if one exists; with no API key set, a cache miss fails the same way and no model call is made."
+      : "Runs this incident again. With the response cache on, it replays a saved response if one exists; otherwise it may call the model API again.";
     el.innerHTML = `<div class="eyebrow" style="color:var(--amber)">No diagnosis available</div>
-      <div class="origin" style="font-size:32px">The model did not answer</div>
-      <p class="why">${esc(h.calls || "")}. The dependency view, first anomalies and ranking below are computed from telemetry without the model, so they are still valid, but no root cause is claimed.</p>
+      <div class="origin" style="font-size:32px">${esc(h.headline)}</div>
+      <p class="why">${esc(h.sentence)} ${esc(h.calls || "")}.</p>
+      <p class="why">The dependency view, first anomalies and ranking below are computed from telemetry without the model, so they are still valid, but no root cause is claimed.</p>
       <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><button class="btn ghost" id="retry">Retry investigation</button>
-      <span class="hint" style="margin:0">Runs this incident again. With the response cache on, it replays a saved response if one exists; without a key this server never calls the model.</span></div>`;
+      <span class="hint" style="margin:0">${esc(retryHint)}</span></div>`;
     $("#retry").onclick = () => investigate(v.run);
     return;
   }
   const lik = typeof h.likelihood === "number" ? h.likelihood : null;
   const likHtml = lik === null ? "" : `<div class="lik"><small>Model-reported likelihood</small><b>${lik.toFixed(2)}</b><em>not calibrated</em>
       <div class="bar"><i style="width:${Math.round(Math.max(0, Math.min(1, lik)) * 100)}%"></i></div></div>`;
-  const aff = h.affected.length ? `<div><small>Affected upstream callers</small>${h.affected.map(a => `<span class="tag">${esc(a)}</span>`).join("")}</div>` : "";
+  const aff = (h.affected || []).length ? `<div><small>Affected upstream callers</small>${h.affected.map(a => `<span class="tag">${esc(a)}</span>`).join("")}</div>` : "";
   const res = h.resolves ? `<div><small>Supporting evidence</small><span class="mono ok" style="font-size:14px">${esc(h.resolves)}</span></div>` : "";
   if (h.kind === "abstained") {
-    el.innerHTML = `<div class="hero-top"><span class="eyebrow" style="color:var(--amber)">No single root cause claimed</span><span class="chip">${h.nHyp} hypotheses · abstained</span></div>
-      <div class="origin" style="font-size:32px">The model abstained</div><p class="why">${esc(h.reason || "")}</p><div class="meta">${likHtml}${aff}${res}</div>`;
+    const gates = h.gates.length ? h.gates.map(g => `<span class="gate">${esc(g)}</span>`).join("") : `<span class="s">none: the model abstained on its own</span>`;
+    const hyps = h.hypotheses.length ? h.hypotheses.map(x => `<span class="tag">${esc(x.component)} / ${esc(x.mechanism)}${typeof x.likelihood === "number" ? " · " + x.likelihood.toFixed(2) : ""}</span>`).join("") : "none";
+    el.innerHTML = `<div class="hero-top"><span class="eyebrow" style="color:var(--amber)">Abstained: no root cause claimed</span><span class="chip">${h.nHyp} hypothes${h.nHyp === 1 ? "is" : "es"} · abstained</span></div>
+      <div class="origin" style="font-size:32px">Insufficient evidence to name a root cause</div>
+      <div class="meta" style="margin-bottom:10px"><div><small>Abstention gates fired (verifier)</small>${gates}</div>
+        <div><small>Competing hypotheses (model-reported likelihood, not calibrated)</small>${hyps}</div>${res}</div>
+      <small style="color:var(--muted);font-size:13px">Why</small><p class="why">${esc(h.reason || "")}</p>`;
     return;
   }
   el.innerHTML = `<div class="hero-top"><span class="eyebrow">Likely originating component</span><span class="chip">${h.nHyp} hypothesis${h.nHyp === 1 ? "" : "es"} · no abstention</span></div>
@@ -563,6 +657,44 @@ function closeDrawer() { $("#drawer").classList.remove("open"); document.querySe
   if (current) history.replaceState(null, "", "#key=" + encodeURIComponent(current.key)); }
 $("#close").onclick = closeDrawer;
 document.addEventListener("keydown", e => { if (e.key === "Escape") closeDrawer(); });
+
+// ---------------------------------------------------------------- fresh incident generator (env.run_scenario, server-side)
+let genOpts = null, genTimer = null;
+async function openGenerator() {
+  $("#genModal").hidden = false;
+  try { genOpts = await api("GET", "/demo/generator"); } catch (e) { $("#genStatus").hidden = false; $("#genStatus").textContent = "Could not load: " + e.message; return; }
+  const comp = $("#genComp"), mech = $("#genMech");
+  if (!mech.options.length) {
+    mech.innerHTML = Object.keys(genOpts.mechanisms).map(m => `<option>${esc(m)}</option>`).join("");
+    comp.innerHTML = genOpts.services.map(x => `<option>${esc(x)}</option>`).join("");
+  }
+  $("#genTopo").textContent = "Topology: " + genOpts.topology + ".";
+  const si = serverInfo || {};
+  $("#genNote").textContent = si.client === "mock" ? "This server uses the mock client: investigating the new incident gives a canned answer, not a model result."
+    : si.live_calls_possible ? "Investigating the new incident is a live model call; you will be asked to confirm it first."
+    : "No API key is set on this server: investigating the new incident will fail as a configuration failure, and no model call will be made.";
+  $("#genGo").disabled = !!genOpts.running;
+  if (genOpts.running) { $("#genStatus").hidden = false; $("#genStatus").textContent = "Another fresh incident is being generated."; }
+}
+async function generate() {
+  $("#genGo").disabled = true; $("#genStatus").hidden = false;
+  $("#genStatus").textContent = "Generating: starting the services, injecting the fault, recording telemetry…";
+  try {
+    const g = await api("POST", "/demo/generate", { component: $("#genComp").value, mechanism: $("#genMech").value });
+    pollGeneration(g.id);
+  } catch (e) { $("#genStatus").textContent = "Could not generate: " + e.message; $("#genGo").disabled = false; }
+}
+async function pollGeneration(id) {
+  const g = await api("GET", "/demo/generate/" + id).catch(e => ({ status: "failed", error: e.message }));
+  if (g.status === "running") { genTimer = setTimeout(() => pollGeneration(id), 2000); return; }
+  $("#genGo").disabled = false;
+  if (g.status === "failed") { $("#genStatus").textContent = "Generation failed: " + (g.error || "unknown error"); return; }
+  await loadIncidents(); $("#run").value = g.run;
+  $("#genStatus").textContent = `Ready: ${g.run} (fresh incident, ${g.component} / ${g.mechanism} injected). It is selected in the Incident picker; press Investigate.`;
+}
+$("#genOpen").onclick = openGenerator;
+$("#genCancel").onclick = () => { $("#genModal").hidden = true; };
+$("#genGo").onclick = generate;
 
 // ---------------------------------------------------------------- start: optional deep link #key=...&record=...
 (async function init() {

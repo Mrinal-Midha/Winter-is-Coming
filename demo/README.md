@@ -28,7 +28,16 @@ Then open http://127.0.0.1:8010/demo/app (deep links: `#key=<incident key>` and 
 | `GET /demo/incidents` | `startable` (dev S01-S10 and registered fresh incidents), `saved` (results/dev/C), `live` (started here) |
 | `POST /demo/investigate` | `{run, alert_service?, alert_summary?, use_cache?, sync?}`; empty alert fields send the benchmark prompt |
 | `GET /demo/incidents/{key}` | execution fields (status, client, cache hits, calls attempted, responses, HTTP requests sent), mode, diagnosis, three causal layers (topology, symptoms, inferred), verifier |
+| `GET /demo/generator` | what a fresh synthetic incident can be made of: the five env services, the five mechanisms `env.injector` supports (one fixed parameter set each), the fixed topology |
+| `POST /demo/generate` | `{component, mechanism, sync?}`; runs `python -m env.run_scenario` unchanged on a spec kept in `DEMO_STATE_DIR/created_specs/`, moves the output out of `runs/` into `DEMO_STATE_DIR/created/`, registers it (`created-<12 hex>`). One at a time; about 2 minutes |
+| `GET /demo/generate/{id}` | generation status; when done, the new run name |
 | `GET /demo/incidents/{key}/records/{eid}` | the verbatim original line n of the right jsonl file, its timestamp, level or span status, service, where the diagnosis cites it, plus `collector.describe()` |
+
+`POST /demo/investigate` also takes `confirm_live`. When this server could reach the model (real client and
+`DEMO_ALLOW_LIVE=1` with a key), a fresh incident (never cached) or a run with the cache off is refused with 409 unless
+`confirm_live=true`. The page asks "This will make one live model call" first. Every view carries `incident_set`
+("Dev incident Sxx (development split; not held-out evaluation)" or "Fresh synthetic incident"). For a fresh incident it
+also carries `injected_fault`, which is kept server-side and never sent to the model.
 
 `key` is `saved-<incident_id>` for a stored dev result (analysis and bundle are recomputed from telemetry with the
 saved run's parameters) or the 12-hex id of an investigation started here.
@@ -46,6 +55,20 @@ route and nothing is ever executed.
 ```powershell
 python -m pytest demo/tests -q
 ```
+
+- `test_demo_server.py`: isolation (404s), routes, raw records, mode labels.
+- `test_p1.py`:
+  - S05 and S10 (abstention).
+  - Configuration vs provider failure wording; the provider error comes from the real GeminiClient on an
+    in-process fake HTTP transport, with no network.
+  - The fresh-incident flow (creation, registration, 404s, Mock / Failed / Fresh labels, live confirmation).
+  - Cache replay of every dev incident S01-S10.
+- `test_browser_render.py`: loads the page in headless Chrome or Edge for all ten cached dev incidents, all ten
+  saved replays and the Failed state. It fails on any uncaught error, an unfinished render or an Unknown badge.
+- The real `env.run_scenario` generator test starts the five services for about 2 minutes, so it runs only with
+  `DEMO_RUN_GENERATOR=1`.
+
+Judges' script: `demo/REHEARSAL.md`.
 
 `demo/tests/test_frontend.py` runs the page's view logic (the `view-logic` script block) under Node against real
 server responses for each state (Cached, Replay, Failed, Loading, Empty, Mock); it needs `node` on the PATH.
