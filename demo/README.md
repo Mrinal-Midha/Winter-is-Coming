@@ -25,6 +25,7 @@ Then open http://127.0.0.1:8010/demo/app (deep links: `#key=<incident key>` and 
 | Route | What it returns |
 |---|---|
 | `GET /demo/app` | the investigation page (`demo/static/index.html`, one file, no external assets, works offline) |
+| `GET /demo/benchmark` | one static panel with the approved held-out benchmark figures (`demo/static/benchmark.html`; reads nothing from results/) |
 | `GET /demo/incidents` | `startable` (dev S01-S10 and registered fresh incidents), `saved` (results/dev/C), `live` (started here) |
 | `POST /demo/investigate` | `{run, alert_service?, alert_summary?, use_cache?, sync?}`; empty alert fields send the benchmark prompt |
 | `GET /demo/incidents/{key}` | execution fields (status, client, cache hits, calls attempted, responses, HTTP requests sent), mode, diagnosis, three causal layers (topology, symptoms, inferred), verifier |

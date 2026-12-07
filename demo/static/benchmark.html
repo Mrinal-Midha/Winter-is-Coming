@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Benchmark result · Incident Investigator</title>
+<style>
+:root{--bg:#0a0e16;--panel:#111827;--line:#1f2a3d;--line2:#2a3850;--text:#e8eef9;--muted:#9aa9c2;--faint:#7d8ca6;--cyan:#4cc9f0;--amber:#ffb020}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;padding:22px 28px 36px}
+h1{font-size:24px;margin-bottom:4px}
+.sub{color:var(--muted);font-size:14px;margin-bottom:18px}
+.grid{display:grid;grid-template-columns:repeat(12,1fr);gap:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px;min-width:0}
+.card h2{font-size:13px;letter-spacing:.8px;color:var(--muted);text-transform:uppercase;font-weight:650;margin-bottom:10px}
+.s6{grid-column:span 6}.s4{grid-column:span 4}.s12{grid-column:span 12}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}
+th{color:var(--muted);font-weight:600;font-size:14px}
+td.n{font-family:ui-monospace,Consolas,monospace;font-size:16px}
+.note{color:#c3cee2;font-size:14px;margin-top:10px}
+.warn{color:#ffcf6b}
+ul{padding-left:18px}li{margin-bottom:4px;font-size:15px}
+@media (max-width:1100px){.s6,.s4{grid-column:span 12}}
+</style>
+</head>
+<body>
+<h1>Held-out benchmark result</h1>
+<p class="sub">Final evaluation run a2cf42354b694fada41ea6adc86bcf1e (main 74d9ff5), approved: pass with limitations.
+  A: raw logs · B: raw telemetry · B+: B with one evidence repair · C: this investigator · C0: C before verification · R: most-errors rule (no model).</p>
+
+<div class="grid">
+  <section class="card s6" id="original">
+    <h2>Exact match, diagnosable incidents · original n = 8</h2>
+    <table><tr><th>Method</th><th>Component and mechanism both right</th></tr>
+      <tr><td>A</td><td class="n">6/8</td></tr><tr><td>B+</td><td class="n">5/8</td></tr>
+      <tr><td>C</td><td class="n">5/8</td></tr><tr><td>B</td><td class="n">4/8</td></tr></table>
+  </section>
+  <section class="card s6" id="audited">
+    <h2>Exact match, diagnosable incidents · audited n = 6</h2>
+    <table><tr><th>Method</th><th>Component and mechanism both right</th></tr>
+      <tr><td>A</td><td class="n">5/6</td></tr><tr><td>B+</td><td class="n">5/6</td></tr>
+      <tr><td>B</td><td class="n">4/6</td></tr><tr><td>C</td><td class="n">3/6</td></tr></table>
+    <p class="note">S15 and S19 excluded; exclusions predeclared on 2 Dec and applied to every method.</p>
+  </section>
+  <section class="card s12">
+    <p class="warn">No statistically significant paired difference between methods. This does not establish equivalence.</p>
+  </section>
+
+  <section class="card s4">
+    <h2>Input tokens · 12 held-out incidents</h2>
+    <table><tr><th>Method</th><th>Input tokens</th><th>C uses</th></tr>
+      <tr><td>C</td><td class="n">88,304</td><td></td></tr>
+      <tr><td>B</td><td class="n">1,161,390</td><td>about 13.2× fewer</td></tr>
+      <tr><td>B+</td><td class="n">1,593,398</td><td>about 18.0× fewer</td></tr>
+      <tr><td>A</td><td class="n">291,419</td><td>about 3.3× fewer</td></tr></table>
+    <p class="note">Input-token efficiency only. Not a claim about fewer calls or dollar savings.</p>
+  </section>
+  <section class="card s4">
+    <h2>Traceable, resolvable evidence citations</h2>
+    <table><tr><th>Method</th><th>Unresolved / cited IDs</th></tr>
+      <tr><td>C</td><td class="n">0/92</td></tr><tr><td>A</td><td class="n">0</td></tr>
+      <tr><td>B</td><td class="n">24/115</td></tr><tr><td>B+</td><td class="n">21/115</td></tr></table>
+    <p class="note">C: final cited IDs across its 11 successful outputs. A also has none unresolved, so this is not unique to C.
+      Resolvable means each ID points to a real record; it does not prove the explanation. The manual support-review sample is not rated yet.</p>
+  </section>
+  <section class="card s4">
+    <h2>Abstention · C</h2>
+    <table><tr><th>Test cases</th><th>Correct</th></tr>
+      <tr><td>Insufficient evidence</td><td class="n">2/2</td></tr>
+      <tr><td>Ambiguous</td><td class="n">0/2</td></tr></table>
+    <h2 style="margin-top:16px">Verifier</h2>
+    <p class="note" style="margin-top:0">2 repair calls added 14,959 input tokens. No exact-accuracy improvement over C0; one abstention flip via the gate.</p>
+  </section>
+
+  <section class="card s12">
+    <h2>Simple baseline R (most-errors rule, no model)</h2>
+    <p>Component only: 6/6 on the audited set (6/8 original); its two misses were exactly S15 and S19. R predicts no mechanism,
+      gives no evidence and never abstains, so it scores 0 on exact match.</p>
+  </section>
+</div>
+</body>
+</html>

@@ -14,6 +14,7 @@ Isolation (all enforced server-side):
 
 Routes:
   GET  /demo/app                             the investigation page (demo/static/index.html)
+  GET  /demo/benchmark                       one static panel with the approved held-out benchmark figures
   GET  /demo/incidents                       allowlisted runs that can be started, saved dev results, live ones
   POST /demo/investigate                     start an investigation of an allowlisted run (alert fields optional)
   GET  /demo/incidents/{key}                 one incident: execution fields + mode, diagnosis, causal layers
@@ -72,6 +73,7 @@ CREATED_PREFIX = "created-"
 TELEMETRY_FILES = {"L": "logs.jsonl", "M": "metrics.jsonl", "S": "spans.jsonl"}
 APPROVE_BLOCK_NOTE = "records a local review decision only; nothing is executed"
 PAGE = Path(__file__).resolve().parent / "static" / "index.html"
+BENCHMARK_PAGE = Path(__file__).resolve().parent / "static" / "benchmark.html"   # approved held-out figures, static
 
 
 GEN_ID_RE = re.compile(r"^[0-9a-f]{12}$")
@@ -572,6 +574,11 @@ def create_demo_app(settings_factory=demo_settings, client_factory=demo_client, 
     def page():
         """The investigation page (one static file, no external assets). "/" stays 404."""
         return FileResponse(PAGE, media_type="text/html")
+
+    @app.get("/demo/benchmark")
+    def benchmark_panel():
+        """Static panel with the approved held-out result (no data is read from results/)."""
+        return FileResponse(BENCHMARK_PAGE, media_type="text/html")
 
     @app.get("/demo/incidents")
     def incidents():
