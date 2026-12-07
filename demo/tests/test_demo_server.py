@@ -165,7 +165,6 @@ def test_mock_run_execution_fields(env):
 DEMO_CACHE = Path(os.environ.get("DEMO_TEST_CACHE") or REPO / ".pipeline" / "cache")
 
 
-@pytest.mark.skipif(not any(DEMO_CACHE.glob("d06f0fd0f001*.json")), reason="no local S06 cache entry (git-ignored)")
 def loaded_cache_entry(env: Path, key: str) -> tuple[Path, dict]:
     """The cache entry this investigation actually replayed: the cache file whose stored text is exactly the response
     text recorded in the investigation. The local cache is git-ignored and differs between checkouts (an entry can be
@@ -177,6 +176,7 @@ def loaded_cache_entry(env: Path, key: str) -> tuple[Path, dict]:
     return hits[0], json.loads(text)
 
 
+@pytest.mark.skipif(not any(DEMO_CACHE.glob("d06f0fd0f001*.json")), reason="no local S06 cache entry (git-ignored)")
 def test_s06_cache_replay_through_the_real_engine_path_without_a_key(env):
     v = start(make_app("gemini", DEMO_CACHE), "S06-7").json()
     assert v["status"] == "completed" and v["mode"]["label"] == "Cached model response"
