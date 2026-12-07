@@ -1,0 +1,24 @@
+{
+ "client": "gemini",
+ "method": "C",
+ "incident_id": "inc-63228ec97a",
+ "run_id": "S15-7",
+ "scenario_id": "S15",
+ "split": "test",
+ "status": "ok",
+ "commit": "11f569b2f255631cd8d2da94fe6ebec1f0126152",
+ "timestamp": "2026-12-07T13:49:53Z",
+ "first_pass_violations": [
+  {
+   "kind": "component_mismatch",
+   "where": "hypotheses[1].contradicting_eids",
+   "detail": "record belongs to payments, claim names ['inventory']",
+   "eid": "S:0c4b72072374"
+  }
+ ],
+ "violations_after_repair": [],
+ "dropped_after_repair": [],
+ "repaired": true,
+ "gates_fired": [],
+ "penalties": []
+}

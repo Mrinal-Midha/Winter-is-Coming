@@ -1,0 +1,26 @@
+{
+ "client": "gemini",
+ "method": "C",
+ "incident_id": "inc-c800079d4c",
+ "run_id": "S18-7",
+ "scenario_id": "S18",
+ "split": "test",
+ "status": "ok",
+ "commit": "11f569b2f255631cd8d2da94fe6ebec1f0126152",
+ "timestamp": "2026-12-07T13:54:27Z",
+ "first_pass_violations": [
+  {
+   "kind": "component_mismatch",
+   "where": "hypotheses[0].supporting_eids",
+   "detail": "record belongs to db, claim names ['orders', 'payments']",
+   "eid": "S:3dbc54cc353e"
+  }
+ ],
+ "violations_after_repair": [],
+ "dropped_after_repair": [],
+ "repaired": true,
+ "gates_fired": [
+  "insufficient_evidence"
+ ],
+ "penalties": []
+}

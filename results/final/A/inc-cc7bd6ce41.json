@@ -1,0 +1,169 @@
+{
+ "client": "gemini",
+ "llm_used": true,
+ "method": "A",
+ "incident_id": "inc-cc7bd6ce41",
+ "run_id": "S13-7",
+ "scenario_id": "S13",
+ "split": "test",
+ "reserve": false,
+ "source": "benchmark",
+ "run_path": "benchmark/S13-7",
+ "telemetry_sha256": "9b365d27517aed3208a8805850c3976eaceb3a82fb28f83d091cf575bb329a84",
+ "topology_sha256": "8c14aedf3c4672152e451b5cf72872edff04b68906d1be70fd52fdd6c177c4ac",
+ "status": "ok",
+ "failure": null,
+ "diagnosis": {
+  "run_id": "inc-cc7bd6ce41",
+  "abstain": false,
+  "abstain_reason": null,
+  "root_cause_component": "db",
+  "mechanism": "error_injection",
+  "affected_components": [
+   "payments",
+   "inventory",
+   "gateway",
+   "orders"
+  ],
+  "confidence": 0.95,
+  "hypotheses": [
+   {
+    "component": "db",
+    "mechanism": "error_injection",
+    "likelihood": 0.95,
+    "supporting_eids": [
+     "L:db:50",
+     "L:db:61",
+     "L:db:74",
+     "L:db:84",
+     "L:db:97",
+     "L:db:101",
+     "L:db:111",
+     "L:db:121",
+     "L:db:133",
+     "L:db:138"
+    ],
+    "contradicting_eids": [],
+    "rationale": "The database component generates unhandled errors (RuntimeError returning 500 status) for various queries including INSERT charge, UPDATE stock, and SELECT stock. These errors propagate to inventory and payments services, which then retry their calls."
+   }
+  ],
+  "evidence": [
+   {
+    "eid": "L:db:50",
+    "claim": "Database logs unhandled error while processing INSERT charge with RuntimeError."
+   },
+   {
+    "eid": "L:payments:51",
+    "claim": "Payments service retries call to db because db returned 500."
+   },
+   {
+    "eid": "L:db:61",
+    "claim": "Database logs unhandled error while processing UPDATE stock."
+   },
+   {
+    "eid": "L:inventory:62",
+    "claim": "Inventory service retries call to db because db returned 500."
+   }
+  ],
+  "uncertainties": [
+   "Whether the error injection in the database is caused by a faulty database plugin, intermittent connection drop simulation, or internal exception trigger."
+  ],
+  "additional_evidence_needed": [
+   "Database internal error logs or stack traces showing where the RuntimeError is raised."
+  ],
+  "proposed_action": {
+   "description": "Inspect database error logs and connection pool configuration for unexpected error states.",
+   "dry_run_command": "tail -n 100 /var/log/db/errors.log",
+   "requires_approval": true
+  },
+  "usage": {
+   "model": "gemini-3.5-flash-lite",
+   "calls": 1,
+   "input_tokens": 16747,
+   "output_tokens": 599,
+   "latency_s": 7.64
+  },
+  "human_review": {
+   "state": "pending"
+  }
+ },
+ "usage": {
+  "model": "gemini-3.5-flash-lite",
+  "calls": 1,
+  "input_tokens": 16747,
+  "output_tokens": 599,
+  "latency_s": 7.64,
+  "http_retries": 1,
+  "http_429": 0,
+  "cache_hits": 0,
+  "spacing_wait_s": 47.297,
+  "cost_usd": 0.0
+ },
+ "truncation": {
+  "records_offered": 146,
+  "records_included": 146,
+  "records_dropped": 0,
+  "truncated": false,
+  "token_cap": 120000,
+  "prompt_tokens_est": 9544,
+  "records_offered_all_files": 955
+ },
+ "raw_responses": [
+  "{\n  \"abstain\": false,\n  \"abstain_reason\": null,\n  \"root_cause_component\": \"db\",\n  \"mechanism\": \"error_injection\",\n  \"affected_components\": [\n    \"payments\",\n    \"inventory\",\n    \"gateway\",\n    \"orders\"\n  ],\n  \"confidence\": 0.95,\n  \"hypotheses\": [\n    {\n      \"component\": \"db\",\n      \"mechanism\": \"error_injection\",\n      \"likelihood\": 0.95,\n      \"supporting_eids\": [\n        \"L:db:50\",\n        \"L:db:61\",\n        \"L:db:74\",\n        \"L:db:84\",\n        \"L:db:97\",\n        \"L:db:101\",\n        \"L:db:111\",\n        \"L:db:121\",\n        \"L:db:133\",\n        \"L:db:138\"\n      ],\n      \"contradicting_eids\": [],\n      \"rationale\": \"The database component generates unhandled errors (RuntimeError returning 500 status) for various queries including INSERT charge, UPDATE stock, and SELECT stock. These errors propagate to inventory and payments services, which then retry their calls.\"\n    }\n  ],\n  \"evidence\": [\n    {\n      \"eid\": \"L:db:50\",\n      \"claim\": \"Database logs unhandled error while processing INSERT charge with RuntimeError.\"\n    },\n    {\n      \"eid\": \"L:payments:51\",\n      \"claim\": \"Payments service retries call to db because db returned 500.\"\n    },\n    {\n      \"eid\": \"L:db:61\",\n      \"claim\": \"Database logs unhandled error while processing UPDATE stock.\"\n    },\n    {\n      \"eid\": \"L:inventory:62\",\n      \"claim\": \"Inventory service retries call to db because db returned 500.\"\n    }\n  ],\n  \"uncertainties\": [\n    \"Whether the error injection in the database is caused by a faulty database plugin, intermittent connection drop simulation, or internal exception trigger.\"\n  ],\n  \"additional_evidence_needed\": [\n    \"Database internal error logs or stack traces showing where the RuntimeError is raised.\"\n  ],\n  \"proposed_action\": {\n    \"description\": \"Inspect database error logs and connection pool configuration for unexpected error states.\",\n    \"dry_run_command\": \"tail -n 100 /var/log/db/errors.log\"\n  }\n}"
+ ],
+ "config": {
+  "client": "gemini",
+  "model": "gemini-3.5-flash-lite",
+  "price_input_per_1m": 0.0,
+  "price_output_per_1m": 0.0,
+  "max_calls": 4,
+  "max_http_retries": 4,
+  "min_call_interval_s": 4.5,
+  "request_timeout_s": 300.0,
+  "temperature": 0.0,
+  "thinking_level": "(model default)",
+  "max_output_tokens": 8192,
+  "params": {
+   "baseline_frac": 0.25,
+   "metric_k_sigma": 4.0,
+   "metric_rel": 0.5,
+   "metric_floor": {
+    "p95_latency_ms": 50.0,
+    "error_rate": 0.02,
+    "request_rate": 5.0,
+    "cpu_pct": 15.0,
+    "mem_mb": 50.0,
+    "pool_in_use": 2.0,
+    "pool_size": 0.5
+   },
+   "span_slow_factor": 3.0,
+   "span_slow_floor_ms": 100.0,
+   "span_onset_time": "end",
+   "silence_factor": 2.0,
+   "default_interval_s": 15.0,
+   "onset_tolerance_s": null,
+   "ambiguity_margin": 0.2,
+   "min_confidence": 0.5,
+   "abstain_confidence_cap": 0.4,
+   "verifier_penalty": 0.5,
+   "consistency_penalty": 0.7,
+   "max_suspects": 3,
+   "max_log_templates_per_service": 4,
+   "max_traces": 3,
+   "bundle_token_cap": 6000
+  },
+  "params_sha256": "3f895f125cc8409fda7dcfdd8d0104ab731df59e984706d7f19a7a187c28c661",
+  "token_cap_A_B": 120000,
+  "token_spacing": {
+   "input_tokens_per_window": 150000,
+   "window_s": 65.0,
+   "est_chars_per_token": 2.0
+  },
+  "call_cap_C": 4,
+  "topology_sha256": "8c14aedf3c4672152e451b5cf72872edff04b68906d1be70fd52fdd6c177c4ac"
+ },
+ "commit": "11f569b2f255631cd8d2da94fe6ebec1f0126152",
+ "dirty": false,
+ "timestamp": "2026-12-07T13:45:05Z",
+ "wall_s": 55.266
+}

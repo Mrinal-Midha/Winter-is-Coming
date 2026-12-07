@@ -1,0 +1,232 @@
+{
+ "client": "gemini",
+ "llm_used": true,
+ "method": "C",
+ "incident_id": "inc-eac16ce2cf",
+ "run_id": "S10-7",
+ "scenario_id": "S10",
+ "split": "dev",
+ "reserve": false,
+ "source": "benchmark",
+ "run_path": "benchmark/S10-7",
+ "telemetry_sha256": "22931d81354765cff51d82f4fcdd788b4b09c89eb72634b505ffd914ea805857",
+ "topology_sha256": "8c14aedf3c4672152e451b5cf72872edff04b68906d1be70fd52fdd6c177c4ac",
+ "status": "ok",
+ "failure": null,
+ "diagnosis": {
+  "run_id": "inc-eac16ce2cf",
+  "abstain": true,
+  "abstain_reason": "insufficient evidence: orders is anomalous but its downstream dependency inventory sent no telemetry, so the origin cannot be observed or ruled out; spans with missing parents point at inventory",
+  "root_cause_component": null,
+  "mechanism": null,
+  "affected_components": [
+   "gateway",
+   "orders"
+  ],
+  "confidence": 0.4,
+  "hypotheses": [
+   {
+    "component": "inventory",
+    "mechanism": "process_crash",
+    "likelihood": 0.9,
+    "supporting_eids": [
+     "L:orders:38",
+     "L:orders:43"
+    ],
+    "contradicting_eids": [],
+    "rationale": "Orders times out when calling inventory, and inventory has completely stopped sending telemetry or spans, which indicates inventory process termination (process_crash). Errors propagate upstream to orders and gateway."
+   }
+  ],
+  "evidence": [
+   {
+    "eid": "L:orders:38",
+    "claim": "orders logs timeouts calling inventory"
+   },
+   {
+    "eid": "L:orders:43",
+    "claim": "orders logs failures calling inventory due to timeout"
+   }
+  ],
+  "uncertainties": [
+   "inventory telemetry is completely missing due to the crash, so internal logs of inventory are unavailable.",
+   "note: the model's top cause (inventory) differs from the time-aware ranking's top suspect (orders)"
+  ],
+  "additional_evidence_needed": [
+   "inventory metrics (p95_latency_ms, error_rate, request_rate, pool_in_use) for the incident window",
+   "inventory spans (durations and status) and inventory logs"
+  ],
+  "proposed_action": {
+   "description": "Check inventory service container status and logs for crash or OOM events.",
+   "dry_run_command": "kubectl describe pod -l app=inventory",
+   "requires_approval": true
+  },
+  "usage": {
+   "model": "gemini-3.5-flash-lite",
+   "calls": 1,
+   "input_tokens": 5916,
+   "output_tokens": 369,
+   "latency_s": 5.265,
+   "thoughts_tokens": 0,
+   "http_retries": 0,
+   "cost_usd": 0.0,
+   "bundle_tokens_est": 2375,
+   "call_cap": 4,
+   "failed": false
+  },
+  "human_review": {
+   "state": "pending"
+  }
+ },
+ "usage": {
+  "model": "gemini-3.5-flash-lite",
+  "calls": 1,
+  "input_tokens": 5916,
+  "output_tokens": 369,
+  "latency_s": 5.265,
+  "http_retries": 0,
+  "http_429": 0,
+  "cache_hits": 0,
+  "spacing_wait_s": 0.016,
+  "cost_usd": 0.0,
+  "call_cap": 4,
+  "budget_cap_hit": false
+ },
+ "truncation": {
+  "records_offered": 838,
+  "records_included": 838,
+  "records_dropped": 0,
+  "truncated": false,
+  "bundle_items_dropped": 0
+ },
+ "raw_responses": [],
+ "config": {
+  "client": "gemini",
+  "model": "gemini-3.5-flash-lite",
+  "price_input_per_1m": 0.0,
+  "price_output_per_1m": 0.0,
+  "max_calls": 4,
+  "max_http_retries": 4,
+  "min_call_interval_s": 4.5,
+  "request_timeout_s": 300.0,
+  "temperature": 0.0,
+  "thinking_level": "(model default)",
+  "max_output_tokens": 8192,
+  "params": {
+   "baseline_frac": 0.25,
+   "metric_k_sigma": 4.0,
+   "metric_rel": 0.5,
+   "metric_floor": {
+    "p95_latency_ms": 50.0,
+    "error_rate": 0.02,
+    "request_rate": 5.0,
+    "cpu_pct": 15.0,
+    "mem_mb": 50.0,
+    "pool_in_use": 2.0,
+    "pool_size": 0.5
+   },
+   "span_slow_factor": 3.0,
+   "span_slow_floor_ms": 100.0,
+   "span_onset_time": "end",
+   "silence_factor": 2.0,
+   "default_interval_s": 15.0,
+   "onset_tolerance_s": null,
+   "ambiguity_margin": 0.2,
+   "min_confidence": 0.5,
+   "abstain_confidence_cap": 0.4,
+   "verifier_penalty": 0.5,
+   "consistency_penalty": 0.7,
+   "max_suspects": 3,
+   "max_log_templates_per_service": 4,
+   "max_traces": 3,
+   "bundle_token_cap": 6000
+  },
+  "params_sha256": "3f895f125cc8409fda7dcfdd8d0104ab731df59e984706d7f19a7a187c28c661",
+  "token_cap_A_B": 120000,
+  "token_spacing": {
+   "input_tokens_per_window": 150000,
+   "window_s": 65.0,
+   "est_chars_per_token": 2.0
+  },
+  "call_cap_C": 4,
+  "topology_sha256": "8c14aedf3c4672152e451b5cf72872edff04b68906d1be70fd52fdd6c177c4ac"
+ },
+ "commit": "11f569b2f255631cd8d2da94fe6ebec1f0126152",
+ "dirty": false,
+ "timestamp": "2026-12-07T12:54:12Z",
+ "wall_s": 6.5,
+ "pipeline": {
+  "verifier": {
+   "first_pass": [],
+   "final": [],
+   "repaired": false,
+   "dropped": [],
+   "consistency": [],
+   "gates_fired": [
+    "insufficient_evidence"
+   ],
+   "penalties": []
+  },
+  "bundle_stats": {
+   "tokens_est": 2375,
+   "eids": 44,
+   "evidence_items": 34,
+   "traces": 3,
+   "truncated_items": 0
+  },
+  "prompt": {
+   "version": "c-v1-sd1.1",
+   "sha256": "9681369ce880fad3825a9db052dcdcd5a1800488b200738272f968bfcffc15cd"
+  },
+  "llm_calls": [
+   {
+    "kind": "diagnose",
+    "ok": true,
+    "model": "gemini-3.5-flash-lite",
+    "input_tokens": 5916,
+    "output_tokens": 369,
+    "thoughts_tokens": 0,
+    "latency_s": 5.265,
+    "http_attempts": 1,
+    "finish_reason": "STOP",
+    "cached": false,
+    "retry_log": [],
+    "thinking_level": "(model default)",
+    "spacing_wait_s": 0.016,
+    "response_text": "{\n  \"abstain\": false,\n  \"abstain_reason\": null,\n  \"root_cause_component\": \"inventory\",\n  \"mechanism\": \"process_crash\",\n  \"affected_components\": [\n    \"gateway\",\n    \"orders\"\n  ],\n  \"confidence\": 0.9,\n  \"hypotheses\": [\n    {\n      \"component\": \"inventory\",\n      \"mechanism\": \"process_crash\",\n      \"likelihood\": 0.9,\n      \"supporting_eids\": [\n        \"L:orders:38\",\n        \"L:orders:43\"\n      ],\n      \"contradicting_eids\": [],\n      \"rationale\": \"Orders times out when calling inventory, and inventory has completely stopped sending telemetry or spans, which indicates inventory process termination (process_crash). Errors propagate upstream to orders and gateway.\"\n    }\n  ],\n  \"evidence\": [\n    {\n      \"eid\": \"L:orders:38\",\n      \"claim\": \"orders logs timeouts calling inventory\"\n    },\n    {\n      \"eid\": \"L:orders:43\",\n      \"claim\": \"orders logs failures calling inventory due to timeout\"\n    }\n  ],\n  \"uncertainties\": [\n    \"inventory telemetry is completely missing due to the crash, so internal logs of inventory are unavailable.\"\n  ],\n  \"additional_evidence_needed\": [],\n  \"proposed_action\": {\n    \"description\": \"Check inventory service container status and logs for crash or OOM events.\",\n    \"dry_run_command\": \"kubectl describe pod -l app=inventory\"\n  }\n}",
+    "raw_response": {
+     "candidates": [
+      {
+       "content": {
+        "parts": [
+         {
+          "text": "{\n  \"abstain\": false,\n  \"abstain_reason\": null,\n  \"root_cause_component\": \"inventory\",\n  \"mechanism\": \"process_crash\",\n  \"affected_components\": [\n    \"gateway\",\n    \"orders\"\n  ],\n  \"confidence\": 0.9,\n  \"hypotheses\": [\n    {\n      \"component\": \"inventory\",\n      \"mechanism\": \"process_crash\",\n      \"likelihood\": 0.9,\n      \"supporting_eids\": [\n        \"L:orders:38\",\n        \"L:orders:43\"\n      ],\n      \"contradicting_eids\": [],\n      \"rationale\": \"Orders times out when calling inventory, and inventory has completely stopped sending telemetry or spans, which indicates inventory process termination (process_crash). Errors propagate upstream to orders and gateway.\"\n    }\n  ],\n  \"evidence\": [\n    {\n      \"eid\": \"L:orders:38\",\n      \"claim\": \"orders logs timeouts calling inventory\"\n    },\n    {\n      \"eid\": \"L:orders:43\",\n      \"claim\": \"orders logs failures calling inventory due to timeout\"\n    }\n  ],\n  \"uncertainties\": [\n    \"inventory telemetry is completely missing due to the crash, so internal logs of inventory are unavailable.\"\n  ],\n  \"additional_evidence_needed\": [],\n  \"proposed_action\": {\n    \"description\": \"Check inventory service container status and logs for crash or OOM events.\",\n    \"dry_run_command\": \"kubectl describe pod -l app=inventory\"\n  }\n}",
+          "thoughtSignature": "EqQBCqEBAVjVB3v9pu7Dli1epGXKeEpOHhfaDbHxTIP958XW3a3udxj+fSfwWOB8hkyvPECRNA8VcnP+F6LWNC8zDi19SrldhMByXSbhi6hc3gEHpGija/S9Cia+g3vTSkkWJvfzNxluUQxp+bc5Of4CrmU+jX/IlQzT9wZR22iQJ5asdhRt4MkXTHwLIdPrCzG4X9OwT8xu8rdVcOUl5LkAankBSyA="
+         }
+        ],
+        "role": "model"
+       },
+       "finishReason": "STOP",
+       "index": 0
+      }
+     ],
+     "usageMetadata": {
+      "promptTokenCount": 5916,
+      "candidatesTokenCount": 369,
+      "totalTokenCount": 6285,
+      "promptTokensDetails": [
+       {
+        "modality": "TEXT",
+        "tokenCount": 5916
+       }
+      ],
+      "serviceTier": "standard"
+     },
+     "modelVersion": "gemini-3.5-flash-lite",
+     "responseId": "bawWa_fiNLjm694PgOTXqAs"
+    }
+   }
+  ],
+  "schema_errors": [],
+  "budget_cap_hit": false
+ }
+}

@@ -1,0 +1,77 @@
+{
+ "client": "gemini",
+ "method": "C",
+ "incident_id": "inc-c800079d4c",
+ "run_id": "S18-7",
+ "scenario_id": "S18",
+ "split": "test",
+ "status": "ok",
+ "commit": "11f569b2f255631cd8d2da94fe6ebec1f0126152",
+ "timestamp": "2026-12-07T13:54:27Z",
+ "diagnosis": {
+  "run_id": "inc-c800079d4c",
+  "abstain": true,
+  "abstain_reason": "insufficient evidence: orders is anomalous but its downstream dependency payments sent no telemetry, so the origin cannot be observed or ruled out; spans with missing parents point at payments",
+  "root_cause_component": null,
+  "mechanism": null,
+  "affected_components": [
+   "orders",
+   "gateway"
+  ],
+  "confidence": 0.4,
+  "hypotheses": [
+   {
+    "component": "payments",
+    "mechanism": "process_crash",
+    "likelihood": 0.95,
+    "supporting_eids": [
+     "L:orders:64",
+     "L:orders:67"
+    ],
+    "contradicting_eids": [],
+    "rationale": "The payments service has complete telemetry omission and no spans or metrics are present. The orders service reports errors and warnings indicating that calls to payments failed with 503 errors in service orders (L:orders:64, L:orders:67)."
+   }
+  ],
+  "evidence": [
+   {
+    "eid": "L:orders:64",
+    "claim": "orders service logs warn: retrying call to payments: payments returned 503"
+   },
+   {
+    "eid": "L:orders:67",
+    "claim": "orders service logs error: call to payments failed: payments returned 503"
+   }
+  ],
+  "uncertainties": [
+   "Exact resource state and failure mechanism of the payments service are unknown due to a complete lack of telemetry for service payments.",
+   "note: the model's top cause (payments) differs from the time-aware ranking's top suspect (orders)"
+  ],
+  "additional_evidence_needed": [
+   "payments service container logs and resource metrics for the incident window",
+   "payments metrics (p95_latency_ms, error_rate, request_rate, pool_in_use) for the incident window",
+   "payments spans (durations and status) and payments logs"
+  ],
+  "proposed_action": {
+   "description": "Check the status and logs of the payments service deployment.",
+   "dry_run_command": "kubectl describe deployment payments",
+   "requires_approval": true
+  },
+  "usage": {
+   "model": "gemini-3.5-flash-lite",
+   "calls": 2,
+   "input_tokens": 12689,
+   "output_tokens": 904,
+   "latency_s": 5.032,
+   "thoughts_tokens": 0,
+   "http_retries": 0,
+   "cost_usd": 0.0,
+   "bundle_tokens_est": 2294,
+   "call_cap": 4,
+   "failed": false
+  },
+  "human_review": {
+   "state": "pending"
+  }
+ },
+ "failure": null
+}

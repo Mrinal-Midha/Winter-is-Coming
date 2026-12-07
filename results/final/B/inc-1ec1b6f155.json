@@ -1,0 +1,175 @@
+{
+ "client": "gemini",
+ "llm_used": true,
+ "method": "B",
+ "incident_id": "inc-1ec1b6f155",
+ "run_id": "S19-7",
+ "scenario_id": "S19",
+ "split": "test",
+ "reserve": false,
+ "source": "benchmark",
+ "run_path": "benchmark/S19-7",
+ "telemetry_sha256": "2170fdceddd480be3ecc828e77a048f4b2735e52da9f61c15b9c46e7a32fc337",
+ "topology_sha256": "8c14aedf3c4672152e451b5cf72872edff04b68906d1be70fd52fdd6c177c4ac",
+ "status": "invalid_output",
+ "failure": {
+  "kind": "schema",
+  "message": "diagnosis: hypotheses[0]: malformed eids in supporting_eids: ['L:58', 'M:151']; diagnosis: hypotheses[1]: malformed eids in supporting_eids: ['M:183', 'M:185']; diagnosis: evidence[0] malformed eid 'L:58'; diagnosis: evidence[1] malformed eid 'M:151'",
+  "errors": [
+   "diagnosis: hypotheses[0]: malformed eids in supporting_eids: ['L:58', 'M:151']",
+   "diagnosis: hypotheses[1]: malformed eids in supporting_eids: ['M:183', 'M:185']",
+   "diagnosis: evidence[0] malformed eid 'L:58'",
+   "diagnosis: evidence[1] malformed eid 'M:151'"
+  ]
+ },
+ "diagnosis": {
+  "run_id": "inc-1ec1b6f155",
+  "abstain": false,
+  "abstain_reason": null,
+  "root_cause_component": "payments",
+  "mechanism": "latency_injection",
+  "affected_components": [
+   "gateway",
+   "orders"
+  ],
+  "confidence": 0.92,
+  "hypotheses": [
+   {
+    "component": "payments",
+    "mechanism": "latency_injection",
+    "likelihood": 0.92,
+    "supporting_eids": [
+     "L:58",
+     "M:151",
+     "S:d80a71cc7594"
+    ],
+    "contradicting_eids": [],
+    "rationale": "Payments service starts exhibiting massive latency (spans taking around 1500-2000ms instead of ~20-30ms) starting around 20:07:48 (e.g., S:d80a71cc7594). This causes orders to retry and eventually exceed the 3-second gateway timeout limit, leading to gateway 504 errors and overall checkout failure."
+   },
+   {
+    "component": "payments",
+    "mechanism": "resource_exhaustion",
+    "likelihood": 0.08,
+    "supporting_eids": [
+     "M:183",
+     "M:185"
+    ],
+    "contradicting_eids": [],
+    "rationale": "Alternative hypothesis that resource exhaustion (e.g., CPU or pool connection saturation) caused latency in the payments service, but CPU usage remains very low, making pure latency injection more likely."
+   }
+  ],
+  "evidence": [
+   {
+    "eid": "L:58",
+    "claim": "Orders logs a warning that calling payments timed out after 1495ms."
+   },
+   {
+    "eid": "M:151",
+    "claim": "Payments p95 latency jumps from ~30ms to 1942ms at 20:07:50."
+   },
+   {
+    "eid": "S:d80a71cc7594",
+    "claim": "Payments charge span takes ~1994ms."
+   }
+  ],
+  "uncertainties": [
+   "Exact root cause within the payments service code (whether an artificial delay or blocking operation was introduced)."
+  ],
+  "additional_evidence_needed": [
+   "Payments internal thread/goroutine dump and profiler output."
+  ],
+  "proposed_action": {
+   "description": "Inspect recent configuration or code deployments on the payments service for introduced latency.",
+   "dry_run_command": "kubectl describe deployment payments",
+   "requires_approval": true
+  },
+  "usage": {
+   "model": "gemini-3.5-flash-lite",
+   "calls": 1,
+   "input_tokens": 98875,
+   "output_tokens": 649,
+   "latency_s": 10.86
+  },
+  "human_review": {
+   "state": "pending"
+  }
+ },
+ "usage": {
+  "model": "gemini-3.5-flash-lite",
+  "calls": 1,
+  "input_tokens": 98875,
+  "output_tokens": 649,
+  "latency_s": 10.86,
+  "http_retries": 1,
+  "http_429": 0,
+  "cache_hits": 0,
+  "spacing_wait_s": 116.874,
+  "cost_usd": 0.0
+ },
+ "truncation": {
+  "records_offered": 1043,
+  "records_included": 1043,
+  "records_dropped": 0,
+  "truncated": false,
+  "token_cap": 120000,
+  "prompt_tokens_est": 49324
+ },
+ "raw_responses": [
+  "{\n  \"abstain\": false,\n  \"abstain_reason\": null,\n  \"root_cause_component\": \"payments\",\n  \"mechanism\": \"latency_injection\",\n  \"affected_components\": [\n    \"gateway\",\n    \"orders\"\n  ],\n  \"confidence\": 0.92,\n  \"hypotheses\": [\n    {\n      \"component\": \"payments\",\n      \"mechanism\": \"latency_injection\",\n      \"likelihood\": 0.92,\n      \"supporting_eids\": [\n        \"L:58\",\n        \"M:151\",\n        \"S:d80a71cc7594\"\n      ],\n      \"contradicting_eids\": [],\n      \"rationale\": \"Payments service starts exhibiting massive latency (spans taking around 1500-2000ms instead of ~20-30ms) starting around 20:07:48 (e.g., S:d80a71cc7594). This causes orders to retry and eventually exceed the 3-second gateway timeout limit, leading to gateway 504 errors and overall checkout failure.\"\n    },\n    {\n      \"component\": \"payments\",\n      \"mechanism\": \"resource_exhaustion\",\n      \"likelihood\": 0.08,\n      \"supporting_eids\": [\n        \"M:183\",\n        \"M:185\"\n      ],\n      \"contradicting_eids\": [],\n      \"rationale\": \"Alternative hypothesis that resource exhaustion (e.g., CPU or pool connection saturation) caused latency in the payments service, but CPU usage remains very low, making pure latency injection more likely.\"\n    }\n  ],\n  \"evidence\": [\n    {\n      \"eid\": \"L:58\",\n      \"claim\": \"Orders logs a warning that calling payments timed out after 1495ms.\"\n    },\n    {\n      \"eid\": \"M:151\",\n      \"claim\": \"Payments p95 latency jumps from ~30ms to 1942ms at 20:07:50.\"\n    },\n    {\n      \"eid\": \"S:d80a71cc7594\",\n      \"claim\": \"Payments charge span takes ~1994ms.\"\n    }\n  ],\n  \"uncertainties\": [\n    \"Exact root cause within the payments service code (whether an artificial delay or blocking operation was introduced).\"\n  ],\n  \"additional_evidence_needed\": [\n    \"Payments internal thread/goroutine dump and profiler output.\"\n  ],\n  \"proposed_action\": {\n    \"description\": \"Inspect recent configuration or code deployments on the payments service for introduced latency.\",\n    \"dry_run_command\": \"kubectl describe deployment payments\"\n  }\n}"
+ ],
+ "config": {
+  "client": "gemini",
+  "model": "gemini-3.5-flash-lite",
+  "price_input_per_1m": 0.0,
+  "price_output_per_1m": 0.0,
+  "max_calls": 4,
+  "max_http_retries": 4,
+  "min_call_interval_s": 4.5,
+  "request_timeout_s": 300.0,
+  "temperature": 0.0,
+  "thinking_level": "(model default)",
+  "max_output_tokens": 8192,
+  "params": {
+   "baseline_frac": 0.25,
+   "metric_k_sigma": 4.0,
+   "metric_rel": 0.5,
+   "metric_floor": {
+    "p95_latency_ms": 50.0,
+    "error_rate": 0.02,
+    "request_rate": 5.0,
+    "cpu_pct": 15.0,
+    "mem_mb": 50.0,
+    "pool_in_use": 2.0,
+    "pool_size": 0.5
+   },
+   "span_slow_factor": 3.0,
+   "span_slow_floor_ms": 100.0,
+   "span_onset_time": "end",
+   "silence_factor": 2.0,
+   "default_interval_s": 15.0,
+   "onset_tolerance_s": null,
+   "ambiguity_margin": 0.2,
+   "min_confidence": 0.5,
+   "abstain_confidence_cap": 0.4,
+   "verifier_penalty": 0.5,
+   "consistency_penalty": 0.7,
+   "max_suspects": 3,
+   "max_log_templates_per_service": 4,
+   "max_traces": 3,
+   "bundle_token_cap": 6000
+  },
+  "params_sha256": "3f895f125cc8409fda7dcfdd8d0104ab731df59e984706d7f19a7a187c28c661",
+  "token_cap_A_B": 120000,
+  "token_spacing": {
+   "input_tokens_per_window": 150000,
+   "window_s": 65.0,
+   "est_chars_per_token": 2.0
+  },
+  "call_cap_C": 4,
+  "topology_sha256": "8c14aedf3c4672152e451b5cf72872edff04b68906d1be70fd52fdd6c177c4ac"
+ },
+ "commit": "11f569b2f255631cd8d2da94fe6ebec1f0126152",
+ "dirty": false,
+ "timestamp": "2026-12-07T13:57:29Z",
+ "wall_s": 128.016
+}

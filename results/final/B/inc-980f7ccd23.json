@@ -1,0 +1,175 @@
+{
+ "client": "gemini",
+ "llm_used": true,
+ "method": "B",
+ "incident_id": "inc-980f7ccd23",
+ "run_id": "S11-7",
+ "scenario_id": "S11",
+ "split": "test",
+ "reserve": false,
+ "source": "benchmark",
+ "run_path": "benchmark/S11-7",
+ "telemetry_sha256": "8130e8ed03b7a64314803f889f16144876eb027cf669b72d2f73707666b9c4a7",
+ "topology_sha256": "8c14aedf3c4672152e451b5cf72872edff04b68906d1be70fd52fdd6c177c4ac",
+ "status": "invalid_output",
+ "failure": {
+  "kind": "schema",
+  "message": "diagnosis: hypotheses[0]: malformed eids in supporting_eids: ['L:79']; diagnosis: hypotheses[1]: malformed eids in contradicting_eids: ['L:79']; diagnosis: evidence[0] malformed eid 'L:79'",
+  "errors": [
+   "diagnosis: hypotheses[0]: malformed eids in supporting_eids: ['L:79']",
+   "diagnosis: hypotheses[1]: malformed eids in contradicting_eids: ['L:79']",
+   "diagnosis: evidence[0] malformed eid 'L:79'"
+  ]
+ },
+ "diagnosis": {
+  "run_id": "inc-980f7ccd23",
+  "abstain": false,
+  "abstain_reason": null,
+  "root_cause_component": "db",
+  "mechanism": "resource_exhaustion",
+  "affected_components": [
+   "gateway",
+   "orders",
+   "inventory"
+  ],
+  "confidence": 0.95,
+  "hypotheses": [
+   {
+    "component": "db",
+    "mechanism": "resource_exhaustion",
+    "likelihood": 0.95,
+    "supporting_eids": [
+     "L:79",
+     "M:db:pool_in_use:285",
+     "M:db:error_rate:282",
+     "S:40383835e53b"
+    ],
+    "contradicting_eids": [],
+    "rationale": "Database logs show 'too many clients: no free connection slot' and pool_in_use reaches pool_size (20) completely exhausting available connection slots. This cascades into timeouts and errors in inventory and orders services."
+   },
+   {
+    "component": "inventory",
+    "mechanism": "resource_exhaustion",
+    "likelihood": 0.05,
+    "supporting_eids": [],
+    "contradicting_eids": [
+     "L:79"
+    ],
+    "rationale": "Inventory pool size is exhausted in downstream calls, but the root cause originates from the database exhaustion error logs."
+   }
+  ],
+  "evidence": [
+   {
+    "eid": "L:79",
+    "claim": "Database logs 'too many clients: no free connection slot' at max connections = 20."
+   },
+   {
+    "eid": "M:db:pool_in_use:285",
+    "claim": "Database connection pool in use reaches maximum size 20."
+   },
+   {
+    "eid": "S:40383835e53b",
+    "claim": "Database span calls fail with error status due to lack of available connection slots."
+   }
+  ],
+  "uncertainties": [
+   "Exact source query spike or connection leak pattern that caused connection exhaustion."
+  ],
+  "additional_evidence_needed": [
+   "Database active session logs or slow query logs preceding the connection exhaustion."
+  ],
+  "proposed_action": {
+   "description": "Increase maximum database connection pool size or investigate connection leaks.",
+   "dry_run_command": "psql -c 'SHOW max_connections;'",
+   "requires_approval": true
+  },
+  "usage": {
+   "model": "gemini-3.5-flash-lite",
+   "calls": 1,
+   "input_tokens": 151309,
+   "output_tokens": 604,
+   "latency_s": 4.671
+  },
+  "human_review": {
+   "state": "pending"
+  }
+ },
+ "usage": {
+  "model": "gemini-3.5-flash-lite",
+  "calls": 1,
+  "input_tokens": 151309,
+  "output_tokens": 604,
+  "latency_s": 4.671,
+  "http_retries": 0,
+  "http_429": 0,
+  "cache_hits": 0,
+  "spacing_wait_s": 55.954,
+  "cost_usd": 0.0
+ },
+ "truncation": {
+  "records_offered": 1535,
+  "records_included": 1535,
+  "records_dropped": 0,
+  "truncated": false,
+  "token_cap": 120000,
+  "prompt_tokens_est": 75782
+ },
+ "raw_responses": [
+  "{\n  \"abstain\": false,\n  \"abstain_reason\": null,\n  \"root_cause_component\": \"db\",\n  \"mechanism\": \"resource_exhaustion\",\n  \"affected_components\": [\n    \"gateway\",\n    \"orders\",\n    \"inventory\"\n  ],\n  \"confidence\": 0.95,\n  \"hypotheses\": [\n    {\n      \"component\": \"db\",\n      \"mechanism\": \"resource_exhaustion\",\n      \"likelihood\": 0.95,\n      \"supporting_eids\": [\n        \"L:79\",\n        \"M:db:pool_in_use:285\",\n        \"M:db:error_rate:282\",\n        \"S:40383835e53b\"\n      ],\n      \"contradicting_eids\": [],\n      \"rationale\": \"Database logs show 'too many clients: no free connection slot' and pool_in_use reaches pool_size (20) completely exhausting available connection slots. This cascades into timeouts and errors in inventory and orders services.\"\n    },\n    {\n      \"component\": \"inventory\",\n      \"mechanism\": \"resource_exhaustion\",\n      \"likelihood\": 0.05,\n      \"supporting_eids\": [],\n      \"contradicting_eids\": [\n        \"L:79\"\n      ],\n      \"rationale\": \"Inventory pool size is exhausted in downstream calls, but the root cause originates from the database exhaustion error logs.\"\n    }\n  ],\n  \"evidence\": [\n    {\n      \"eid\": \"L:79\",\n      \"claim\": \"Database logs 'too many clients: no free connection slot' at max connections = 20.\"\n    },\n    {\n      \"eid\": \"M:db:pool_in_use:285\",\n      \"claim\": \"Database connection pool in use reaches maximum size 20.\"\n    },\n    {\n      \"eid\": \"S:40383835e53b\",\n      \"claim\": \"Database span calls fail with error status due to lack of available connection slots.\"\n    }\n  ],\n  \"uncertainties\": [\n    \"Exact source query spike or connection leak pattern that caused connection exhaustion.\"\n  ],\n  \"additional_evidence_needed\": [\n    \"Database active session logs or slow query logs preceding the connection exhaustion.\"\n  ],\n  \"proposed_action\": {\n    \"description\": \"Increase maximum database connection pool size or investigate connection leaks.\",\n    \"dry_run_command\": \"psql -c 'SHOW max_connections;'\"\n  }\n}"
+ ],
+ "config": {
+  "client": "gemini",
+  "model": "gemini-3.5-flash-lite",
+  "price_input_per_1m": 0.0,
+  "price_output_per_1m": 0.0,
+  "max_calls": 4,
+  "max_http_retries": 4,
+  "min_call_interval_s": 4.5,
+  "request_timeout_s": 300.0,
+  "temperature": 0.0,
+  "thinking_level": "(model default)",
+  "max_output_tokens": 8192,
+  "params": {
+   "baseline_frac": 0.25,
+   "metric_k_sigma": 4.0,
+   "metric_rel": 0.5,
+   "metric_floor": {
+    "p95_latency_ms": 50.0,
+    "error_rate": 0.02,
+    "request_rate": 5.0,
+    "cpu_pct": 15.0,
+    "mem_mb": 50.0,
+    "pool_in_use": 2.0,
+    "pool_size": 0.5
+   },
+   "span_slow_factor": 3.0,
+   "span_slow_floor_ms": 100.0,
+   "span_onset_time": "end",
+   "silence_factor": 2.0,
+   "default_interval_s": 15.0,
+   "onset_tolerance_s": null,
+   "ambiguity_margin": 0.2,
+   "min_confidence": 0.5,
+   "abstain_confidence_cap": 0.4,
+   "verifier_penalty": 0.5,
+   "consistency_penalty": 0.7,
+   "max_suspects": 3,
+   "max_log_templates_per_service": 4,
+   "max_traces": 3,
+   "bundle_token_cap": 6000
+  },
+  "params_sha256": "3f895f125cc8409fda7dcfdd8d0104ab731df59e984706d7f19a7a187c28c661",
+  "token_cap_A_B": 120000,
+  "token_spacing": {
+   "input_tokens_per_window": 150000,
+   "window_s": 65.0,
+   "est_chars_per_token": 2.0
+  },
+  "call_cap_C": 4,
+  "topology_sha256": "8c14aedf3c4672152e451b5cf72872edff04b68906d1be70fd52fdd6c177c4ac"
+ },
+ "commit": "11f569b2f255631cd8d2da94fe6ebec1f0126152",
+ "dirty": false,
+ "timestamp": "2026-12-07T13:39:31Z",
+ "wall_s": 60.969
+}

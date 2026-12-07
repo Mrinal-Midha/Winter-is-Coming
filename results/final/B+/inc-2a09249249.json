@@ -1,0 +1,211 @@
+{
+ "client": "gemini",
+ "llm_used": true,
+ "method": "B+",
+ "incident_id": "inc-2a09249249",
+ "run_id": "S21-7",
+ "scenario_id": "S21",
+ "split": "test",
+ "reserve": false,
+ "source": "benchmark",
+ "run_path": "benchmark/S21-7",
+ "telemetry_sha256": "92c6ae7ad05c38743f2a757cd65e1e98734f4afa9232715c379cd5c39220d63a",
+ "topology_sha256": "8c14aedf3c4672152e451b5cf72872edff04b68906d1be70fd52fdd6c177c4ac",
+ "status": "invalid_output",
+ "failure": {
+  "kind": "repair_rejected_outside_evidence_changed",
+  "message": "repair changed fields outside the evidence list: ['hypotheses']; rejected, the invalid original stands",
+  "original_failure": {
+   "kind": "schema",
+   "message": "diagnosis: hypotheses[0]: malformed eids in supporting_eids: ['M:payments:request_rate']",
+   "errors": [
+    "diagnosis: hypotheses[0]: malformed eids in supporting_eids: ['M:payments:request_rate']"
+   ]
+  }
+ },
+ "diagnosis": {
+  "run_id": "inc-2a09249249",
+  "abstain": false,
+  "abstain_reason": null,
+  "root_cause_component": "payments",
+  "mechanism": "process_crash",
+  "affected_components": [
+   "gateway",
+   "orders"
+  ],
+  "confidence": 0.95,
+  "hypotheses": [
+   {
+    "component": "payments",
+    "mechanism": "process_crash",
+    "likelihood": 0.95,
+    "supporting_eids": [
+     "L:orders:44",
+     "L:orders:48",
+     "M:payments:request_rate"
+    ],
+    "contradicting_eids": [],
+    "rationale": "Orders service repeatedly logs connection failures to payments with messages like could not connect to payments within 1500ms, indicating the process terminated or became unreachable, while inventory and database continue to operate normally."
+   },
+   {
+    "component": "payments",
+    "mechanism": "resource_exhaustion",
+    "likelihood": 0.05,
+    "supporting_eids": [],
+    "contradicting_eids": [],
+    "rationale": "Could alternatively be connection pool exhaustion on the payments service, though metrics show connection slots as standard."
+   }
+  ],
+  "evidence": [
+   {
+    "eid": "L:orders:44",
+    "claim": "Orders service warns about failing to connect to payments."
+   },
+   {
+    "eid": "L:orders:48",
+    "claim": "Orders service reports call to payments failed: could not connect to payments within 1500ms."
+   },
+   {
+    "eid": "M:gateway:error_rate:157",
+    "claim": "Gateway error rate spikes to 1.0 due to upstream timeouts."
+   }
+  ],
+  "uncertainties": [
+   "Exact SIGKILL or unhandled exception trigger for payments process termination."
+  ],
+  "additional_evidence_needed": [
+   "Payments service container termination logs or systemd status."
+  ],
+  "proposed_action": {
+   "description": "Restart the payments service instance or check container exit codes.",
+   "dry_run_command": "kubectl get pods -l service=payments",
+   "requires_approval": true
+  },
+  "usage": {
+   "model": "gemini-3.5-flash-lite",
+   "calls": 1,
+   "input_tokens": 83355,
+   "output_tokens": 538,
+   "latency_s": 6.047
+  },
+  "human_review": {
+   "state": "pending"
+  }
+ },
+ "usage": {
+  "model": "gemini-3.5-flash-lite",
+  "calls": 2,
+  "input_tokens": 167392,
+  "output_tokens": 1079,
+  "latency_s": 9.516,
+  "http_retries": 0,
+  "http_429": 0,
+  "cache_hits": 0,
+  "spacing_wait_s": 59.609,
+  "cost_usd": 0.0
+ },
+ "truncation": {
+  "records_offered": 871,
+  "records_included": 871,
+  "records_dropped": 0,
+  "truncated": false,
+  "token_cap": 120000,
+  "prompt_tokens_est": 41433
+ },
+ "raw_responses": [
+  "{\n  \"abstain\": false,\n  \"abstain_reason\": null,\n  \"root_cause_component\": \"payments\",\n  \"mechanism\": \"process_crash\",\n  \"affected_components\": [\n    \"gateway\",\n    \"orders\"\n  ],\n  \"confidence\": 0.95,\n  \"hypotheses\": [\n    {\n      \"component\": \"payments\",\n      \"mechanism\": \"process_crash\",\n      \"likelihood\": 0.95,\n      \"supporting_eids\": [\n        \"L:orders:44\",\n        \"L:orders:48\",\n        \"M:payments:request_rate\"\n      ],\n      \"contradicting_eids\": [],\n      \"rationale\": \"Orders service repeatedly logs connection failures to payments with messages like could not connect to payments within 1500ms, indicating the process terminated or became unreachable, while inventory and database continue to operate normally.\"\n    },\n    {\n      \"component\": \"payments\",\n      \"mechanism\": \"resource_exhaustion\",\n      \"likelihood\": 0.05,\n      \"supporting_eids\": [],\n      \"contradicting_eids\": [],\n      \"rationale\": \"Could alternatively be connection pool exhaustion on the payments service, though metrics show connection slots as standard.\"\n    }\n  ],\n  \"evidence\": [\n    {\n      \"eid\": \"L:orders:44\",\n      \"claim\": \"Orders service warns about failing to connect to payments.\"\n    },\n    {\n      \"eid\": \"L:orders:48\",\n      \"claim\": \"Orders service reports call to payments failed: could not connect to payments within 1500ms.\"\n    },\n    {\n      \"eid\": \"M:gateway:error_rate:157\",\n      \"claim\": \"Gateway error rate spikes to 1.0 due to upstream timeouts.\"\n    }\n  ],\n  \"uncertainties\": [\n    \"Exact SIGKILL or unhandled exception trigger for payments process termination.\"\n  ],\n  \"additional_evidence_needed\": [\n    \"Payments service container termination logs or systemd status.\"\n  ],\n  \"proposed_action\": {\n    \"description\": \"Restart the payments service instance or check container exit codes.\",\n    \"dry_run_command\": \"kubectl get pods -l service=payments\"\n  }\n}",
+  "{\n  \"abstain\": false,\n  \"abstain_reason\": null,\n  \"root_cause_component\": \"payments\",\n  \"mechanism\": \"process_crash\",\n  \"affected_components\": [\n    \"gateway\",\n    \"orders\"\n  ],\n  \"confidence\": 0.95,\n  \"hypotheses\": [\n    {\n      \"component\": \"payments\",\n      \"mechanism\": \"process_crash\",\n      \"likelihood\": 0.95,\n      \"supporting_eids\": [\n        \"L:orders:44\",\n        \"L:orders:48\",\n        \"M:payments:request_rate:25\"\n      ],\n      \"contradicting_eids\": [],\n      \"rationale\": \"Orders service repeatedly logs connection failures to payments with messages like could not connect to payments within 1500ms, indicating the process terminated or became unreachable, while inventory and database continue to operate normally.\"\n    },\n    {\n      \"component\": \"payments\",\n      \"mechanism\": \"resource_exhaustion\",\n      \"likelihood\": 0.05,\n      \"supporting_eids\": [],\n      \"contradicting_eids\": [],\n      \"rationale\": \"Could alternatively be connection pool exhaustion on the payments service, though metrics show connection slots as standard.\"\n    }\n  ],\n  \"evidence\": [\n    {\n      \"eid\": \"L:orders:44\",\n      \"claim\": \"Orders service warns about failing to connect to payments.\"\n    },\n    {\n      \"eid\": \"L:orders:48\",\n      \"claim\": \"Orders service reports call to payments failed: could not connect to payments within 1500ms.\"\n    },\n    {\n      \"eid\": \"M:gateway:error_rate:157\",\n      \"claim\": \"Gateway error rate spikes to 1.0 due to upstream timeouts.\"\n    }\n  ],\n  \"uncertainties\": [\n    \"Exact SIGKILL or unhandled exception trigger for payments process termination.\"\n  ],\n  \"additional_evidence_needed\": [\n    \"Payments service container termination logs or systemd status.\"\n  ],\n  \"proposed_action\": {\n    \"description\": \"Restart the payments service instance or check container exit codes.\",\n    \"dry_run_command\": \"kubectl get pods -l service=payments\"\n  }\n}"
+ ],
+ "config": {
+  "client": "gemini",
+  "model": "gemini-3.5-flash-lite",
+  "price_input_per_1m": 0.0,
+  "price_output_per_1m": 0.0,
+  "max_calls": 4,
+  "max_http_retries": 4,
+  "min_call_interval_s": 4.5,
+  "request_timeout_s": 300.0,
+  "temperature": 0.0,
+  "thinking_level": "(model default)",
+  "max_output_tokens": 8192,
+  "params": {
+   "baseline_frac": 0.25,
+   "metric_k_sigma": 4.0,
+   "metric_rel": 0.5,
+   "metric_floor": {
+    "p95_latency_ms": 50.0,
+    "error_rate": 0.02,
+    "request_rate": 5.0,
+    "cpu_pct": 15.0,
+    "mem_mb": 50.0,
+    "pool_in_use": 2.0,
+    "pool_size": 0.5
+   },
+   "span_slow_factor": 3.0,
+   "span_slow_floor_ms": 100.0,
+   "span_onset_time": "end",
+   "silence_factor": 2.0,
+   "default_interval_s": 15.0,
+   "onset_tolerance_s": null,
+   "ambiguity_margin": 0.2,
+   "min_confidence": 0.5,
+   "abstain_confidence_cap": 0.4,
+   "verifier_penalty": 0.5,
+   "consistency_penalty": 0.7,
+   "max_suspects": 3,
+   "max_log_templates_per_service": 4,
+   "max_traces": 3,
+   "bundle_token_cap": 6000
+  },
+  "params_sha256": "3f895f125cc8409fda7dcfdd8d0104ab731df59e984706d7f19a7a187c28c661",
+  "token_cap_A_B": 120000,
+  "token_spacing": {
+   "input_tokens_per_window": 150000,
+   "window_s": 65.0,
+   "est_chars_per_token": 2.0
+  },
+  "call_cap_C": 4,
+  "topology_sha256": "8c14aedf3c4672152e451b5cf72872edff04b68906d1be70fd52fdd6c177c4ac"
+ },
+ "commit": "11f569b2f255631cd8d2da94fe6ebec1f0126152",
+ "dirty": false,
+ "timestamp": "2026-12-07T14:03:31Z",
+ "wall_s": 62.265,
+ "derived_from": "B",
+ "bplus": {
+  "attempted": true,
+  "call_index": 2,
+  "validation_errors": [
+   "diagnosis: hypotheses[0]: malformed eids in supporting_eids: ['M:payments:request_rate']"
+  ],
+  "original_top": [
+   false,
+   "payments",
+   "process_crash",
+   [
+    "payments",
+    "process_crash"
+   ]
+  ],
+  "repaired_top": [
+   false,
+   "payments",
+   "process_crash",
+   [
+    "payments",
+    "process_crash"
+   ]
+  ],
+  "contract": "bplus-contract-v3",
+  "eid_changes": [],
+  "claim_changes": [],
+  "outside_evidence_changed": [
+   "hypotheses"
+  ],
+  "evidence_problems": [],
+  "hypothesis_eid_fixes": [],
+  "accepted": false,
+  "outcome": "rejected_outside_evidence_changed",
+  "b_source": "this run"
+ }
+}

@@ -1,0 +1,182 @@
+{
+ "client": "gemini",
+ "llm_used": true,
+ "method": "A",
+ "incident_id": "inc-f993230dc7",
+ "run_id": "S05-7",
+ "scenario_id": "S05",
+ "split": "dev",
+ "reserve": false,
+ "source": "benchmark",
+ "run_path": "benchmark/S05-7",
+ "telemetry_sha256": "5a5a98badbe42b9d32a4f7399c912ad7de52eca169bbe492f495acf9f4d7f2d9",
+ "topology_sha256": "8c14aedf3c4672152e451b5cf72872edff04b68906d1be70fd52fdd6c177c4ac",
+ "status": "ok",
+ "failure": null,
+ "diagnosis": {
+  "run_id": "inc-f993230dc7",
+  "abstain": false,
+  "abstain_reason": null,
+  "root_cause_component": "orders",
+  "mechanism": "error_injection",
+  "affected_components": [
+   "gateway"
+  ],
+  "confidence": 0.95,
+  "hypotheses": [
+   {
+    "component": "orders",
+    "mechanism": "error_injection",
+    "likelihood": 0.95,
+    "supporting_eids": [
+     "L:orders:54",
+     "L:orders:59",
+     "L:orders:60",
+     "L:orders:69",
+     "L:orders:74",
+     "L:orders:77",
+     "L:orders:81",
+     "L:orders:88",
+     "L:orders:92",
+     "L:orders:96",
+     "L:orders:106",
+     "L:orders:109",
+     "L:orders:116",
+     "L:orders:119",
+     "L:orders:122",
+     "L:orders:126",
+     "L:orders:130",
+     "L:orders:134",
+     "L:orders:140",
+     "L:orders:145",
+     "L:orders:149",
+     "L:orders:152"
+    ],
+    "contradicting_eids": [],
+    "rationale": "The orders service is directly logging unhandled RuntimeError exceptions while processing browse and create_order requests starting around timestamp 2026-11-26T19:46:12.273Z. The gateway service subsequently reports HTTP 502 errors due to calls to orders failing with 500 status codes."
+   },
+   {
+    "component": "orders",
+    "mechanism": "process_crash",
+    "likelihood": 0.05,
+    "supporting_eids": [],
+    "contradicting_eids": [
+     "L:orders:54",
+     "L:orders:59",
+     "L:orders:60"
+    ],
+    "rationale": "Unlikely because the orders service continues to actively log explicit RuntimeError messages rather than ceasing activity entirely."
+   }
+  ],
+  "evidence": [
+   {
+    "eid": "L:orders:54",
+    "claim": "Orders service starts returning unhandled RuntimeError while processing browse requests."
+   },
+   {
+    "eid": "L:gateway:55",
+    "claim": "Gateway encounters failures when calling orders service."
+   }
+  ],
+  "uncertainties": [
+   "Exact source code trigger or injected fault parameter causing the RuntimeError in the orders service."
+  ],
+  "additional_evidence_needed": [
+   "Application stack traces or configuration files for the orders service."
+  ],
+  "proposed_action": {
+   "description": "Inspect recent code deployments, feature flags, or error tracking logs on the orders service.",
+   "dry_run_command": "kubectl logs deployment/orders --tail=100",
+   "requires_approval": true
+  },
+  "usage": {
+   "model": "gemini-3.5-flash-lite",
+   "calls": 1,
+   "input_tokens": 17647,
+   "output_tokens": 756,
+   "latency_s": 13.672
+  },
+  "human_review": {
+   "state": "pending"
+  }
+ },
+ "usage": {
+  "model": "gemini-3.5-flash-lite",
+  "calls": 1,
+  "input_tokens": 17647,
+  "output_tokens": 756,
+  "latency_s": 13.672,
+  "http_retries": 0,
+  "http_429": 0,
+  "cache_hits": 0,
+  "spacing_wait_s": 53.406,
+  "cost_usd": 0.0
+ },
+ "truncation": {
+  "records_offered": 154,
+  "records_included": 154,
+  "records_dropped": 0,
+  "truncated": false,
+  "token_cap": 120000,
+  "prompt_tokens_est": 10162,
+  "records_offered_all_files": 900
+ },
+ "raw_responses": [
+  "{\n  \"abstain\": false,\n  \"abstain_reason\": null,\n  \"root_cause_component\": \"orders\",\n  \"mechanism\": \"error_injection\",\n  \"affected_components\": [\n    \"gateway\"\n  ],\n  \"confidence\": 0.95,\n  \"hypotheses\": [\n    {\n      \"component\": \"orders\",\n      \"mechanism\": \"error_injection\",\n      \"likelihood\": 0.95,\n      \"supporting_eids\": [\n        \"L:orders:54\",\n        \"L:orders:59\",\n        \"L:orders:60\",\n        \"L:orders:69\",\n        \"L:orders:74\",\n        \"L:orders:77\",\n        \"L:orders:81\",\n        \"L:orders:88\",\n        \"L:orders:92\",\n        \"L:orders:96\",\n        \"L:orders:106\",\n        \"L:orders:109\",\n        \"L:orders:116\",\n        \"L:orders:119\",\n        \"L:orders:122\",\n        \"L:orders:126\",\n        \"L:orders:130\",\n        \"L:orders:134\",\n        \"L:orders:140\",\n        \"L:orders:145\",\n        \"L:orders:149\",\n        \"L:orders:152\"\n      ],\n      \"contradicting_eids\": [],\n      \"rationale\": \"The orders service is directly logging unhandled RuntimeError exceptions while processing browse and create_order requests starting around timestamp 2026-11-26T19:46:12.273Z. The gateway service subsequently reports HTTP 502 errors due to calls to orders failing with 500 status codes.\"\n    },\n    {\n      \"component\": \"orders\",\n      \"mechanism\": \"process_crash\",\n      \"likelihood\": 0.05,\n      \"supporting_eids\": [],\n      \"contradicting_eids\": [\n        \"L:orders:54\",\n        \"L:orders:59\",\n        \"L:orders:60\"\n      ],\n      \"rationale\": \"Unlikely because the orders service continues to actively log explicit RuntimeError messages rather than ceasing activity entirely.\"\n    }\n  ],\n  \"evidence\": [\n    {\n      \"eid\": \"L:orders:54\",\n      \"claim\": \"Orders service starts returning unhandled RuntimeError while processing browse requests.\"\n    },\n    {\n      \"eid\": \"L:gateway:55\",\n      \"claim\": \"Gateway encounters failures when calling orders service.\"\n    }\n  ],\n  \"uncertainties\": [\n    \"Exact source code trigger or injected fault parameter causing the RuntimeError in the orders service.\"\n  ],\n  \"additional_evidence_needed\": [\n    \"Application stack traces or configuration files for the orders service.\"\n  ],\n  \"proposed_action\": {\n    \"description\": \"Inspect recent code deployments, feature flags, or error tracking logs on the orders service.\",\n    \"dry_run_command\": \"kubectl logs deployment/orders --tail=100\"\n  }\n}"
+ ],
+ "config": {
+  "client": "gemini",
+  "model": "gemini-3.5-flash-lite",
+  "price_input_per_1m": 0.0,
+  "price_output_per_1m": 0.0,
+  "max_calls": 4,
+  "max_http_retries": 4,
+  "min_call_interval_s": 4.5,
+  "request_timeout_s": 300.0,
+  "temperature": 0.0,
+  "thinking_level": "(model default)",
+  "max_output_tokens": 8192,
+  "params": {
+   "baseline_frac": 0.25,
+   "metric_k_sigma": 4.0,
+   "metric_rel": 0.5,
+   "metric_floor": {
+    "p95_latency_ms": 50.0,
+    "error_rate": 0.02,
+    "request_rate": 5.0,
+    "cpu_pct": 15.0,
+    "mem_mb": 50.0,
+    "pool_in_use": 2.0,
+    "pool_size": 0.5
+   },
+   "span_slow_factor": 3.0,
+   "span_slow_floor_ms": 100.0,
+   "span_onset_time": "end",
+   "silence_factor": 2.0,
+   "default_interval_s": 15.0,
+   "onset_tolerance_s": null,
+   "ambiguity_margin": 0.2,
+   "min_confidence": 0.5,
+   "abstain_confidence_cap": 0.4,
+   "verifier_penalty": 0.5,
+   "consistency_penalty": 0.7,
+   "max_suspects": 3,
+   "max_log_templates_per_service": 4,
+   "max_traces": 3,
+   "bundle_token_cap": 6000
+  },
+  "params_sha256": "3f895f125cc8409fda7dcfdd8d0104ab731df59e984706d7f19a7a187c28c661",
+  "token_cap_A_B": 120000,
+  "token_spacing": {
+   "input_tokens_per_window": 150000,
+   "window_s": 65.0,
+   "est_chars_per_token": 2.0
+  },
+  "call_cap_C": 4,
+  "topology_sha256": "8c14aedf3c4672152e451b5cf72872edff04b68906d1be70fd52fdd6c177c4ac"
+ },
+ "commit": "11f569b2f255631cd8d2da94fe6ebec1f0126152",
+ "dirty": true,
+ "timestamp": "2026-12-07T12:28:22Z",
+ "wall_s": 67.407
+}

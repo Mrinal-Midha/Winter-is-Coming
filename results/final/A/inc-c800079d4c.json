@@ -1,0 +1,165 @@
+{
+ "client": "gemini",
+ "llm_used": true,
+ "method": "A",
+ "incident_id": "inc-c800079d4c",
+ "run_id": "S18-7",
+ "scenario_id": "S18",
+ "split": "test",
+ "reserve": false,
+ "source": "benchmark",
+ "run_path": "benchmark/S18-7",
+ "telemetry_sha256": "4e6d044dd3a15a14cfc063e984a878a8d0ecd3edf1d031efef35ed0ee6dde638",
+ "topology_sha256": "8c14aedf3c4672152e451b5cf72872edff04b68906d1be70fd52fdd6c177c4ac",
+ "status": "ok",
+ "failure": null,
+ "diagnosis": {
+  "run_id": "inc-c800079d4c",
+  "abstain": false,
+  "abstain_reason": null,
+  "root_cause_component": "payments",
+  "mechanism": "error_injection",
+  "affected_components": [
+   "gateway",
+   "orders"
+  ],
+  "confidence": 0.95,
+  "hypotheses": [
+   {
+    "component": "payments",
+    "mechanism": "error_injection",
+    "likelihood": 0.95,
+    "supporting_eids": [
+     "L:orders:64",
+     "L:orders:67"
+    ],
+    "contradicting_eids": [],
+    "rationale": "Orders service experiences failures when calling payments, which consistently returns 503 or 500 errors, leading to checkout failures at the gateway."
+   },
+   {
+    "component": "payments",
+    "mechanism": "resource_exhaustion",
+    "likelihood": 0.05,
+    "supporting_eids": [
+     "L:orders:64"
+    ],
+    "contradicting_eids": [],
+    "rationale": "Payments returning 503 errors could potentially indicate resource exhaustion or pool limits being hit, though direct error injection is more typical for these specific HTTP response status codes."
+   }
+  ],
+  "evidence": [
+   {
+    "eid": "L:orders:64",
+    "claim": "Orders service logs a warning that payments returned 503."
+   },
+   {
+    "eid": "L:orders:67",
+    "claim": "Orders service logs an error that call to payments failed with status 503."
+   },
+   {
+    "eid": "L:gateway:66",
+    "claim": "Gateway fails checkout requests with 502 due to upstream orders/payments failures."
+   }
+  ],
+  "uncertainties": [
+   "Whether the 503 and 500 errors returned by payments are due to deliberate error injection or an internal resource bottleneck."
+  ],
+  "additional_evidence_needed": [
+   "Metrics on CPU, memory, and connection pools for the payments service."
+  ],
+  "proposed_action": {
+   "description": "Inspect error logs and recent configuration or deployment updates for the payments service.",
+   "dry_run_command": "kubectl logs -l service=payments --tail=200",
+   "requires_approval": true
+  },
+  "usage": {
+   "model": "gemini-3.5-flash-lite",
+   "calls": 1,
+   "input_tokens": 22652,
+   "output_tokens": 566,
+   "latency_s": 4.719
+  },
+  "human_review": {
+   "state": "pending"
+  }
+ },
+ "usage": {
+  "model": "gemini-3.5-flash-lite",
+  "calls": 1,
+  "input_tokens": 22652,
+  "output_tokens": 566,
+  "latency_s": 4.719,
+  "http_retries": 0,
+  "http_429": 0,
+  "cache_hits": 0,
+  "spacing_wait_s": 0.031,
+  "cost_usd": 0.0
+ },
+ "truncation": {
+  "records_offered": 198,
+  "records_included": 198,
+  "records_dropped": 0,
+  "truncated": false,
+  "token_cap": 120000,
+  "prompt_tokens_est": 12893,
+  "records_offered_all_files": 944
+ },
+ "raw_responses": [
+  "{\n  \"abstain\": false,\n  \"abstain_reason\": null,\n  \"root_cause_component\": \"payments\",\n  \"mechanism\": \"error_injection\",\n  \"affected_components\": [\n    \"gateway\",\n    \"orders\"\n  ],\n  \"confidence\": 0.95,\n  \"hypotheses\": [\n    {\n      \"component\": \"payments\",\n      \"mechanism\": \"error_injection\",\n      \"likelihood\": 0.95,\n      \"supporting_eids\": [\n        \"L:orders:64\",\n        \"L:orders:67\"\n      ],\n      \"contradicting_eids\": [],\n      \"rationale\": \"Orders service experiences failures when calling payments, which consistently returns 503 or 500 errors, leading to checkout failures at the gateway.\"\n    },\n    {\n      \"component\": \"payments\",\n      \"mechanism\": \"resource_exhaustion\",\n      \"likelihood\": 0.05,\n      \"supporting_eids\": [\n        \"L:orders:64\"\n      ],\n      \"contradicting_eids\": [],\n      \"rationale\": \"Payments returning 503 errors could potentially indicate resource exhaustion or pool limits being hit, though direct error injection is more typical for these specific HTTP response status codes.\"\n    }\n  ],\n  \"evidence\": [\n    {\n      \"eid\": \"L:orders:64\",\n      \"claim\": \"Orders service logs a warning that payments returned 503.\"\n    },\n    {\n      \"eid\": \"L:orders:67\",\n      \"claim\": \"Orders service logs an error that call to payments failed with status 503.\"\n    },\n    {\n      \"eid\": \"L:gateway:66\",\n      \"claim\": \"Gateway fails checkout requests with 502 due to upstream orders/payments failures.\"\n    }\n  ],\n  \"uncertainties\": [\n    \"Whether the 503 and 500 errors returned by payments are due to deliberate error injection or an internal resource bottleneck.\"\n  ],\n  \"additional_evidence_needed\": [\n    \"Metrics on CPU, memory, and connection pools for the payments service.\"\n  ],\n  \"proposed_action\": {\n    \"description\": \"Inspect error logs and recent configuration or deployment updates for the payments service.\",\n    \"dry_run_command\": \"kubectl logs -l service=payments --tail=200\"\n  }\n}"
+ ],
+ "config": {
+  "client": "gemini",
+  "model": "gemini-3.5-flash-lite",
+  "price_input_per_1m": 0.0,
+  "price_output_per_1m": 0.0,
+  "max_calls": 4,
+  "max_http_retries": 4,
+  "min_call_interval_s": 4.5,
+  "request_timeout_s": 300.0,
+  "temperature": 0.0,
+  "thinking_level": "(model default)",
+  "max_output_tokens": 8192,
+  "params": {
+   "baseline_frac": 0.25,
+   "metric_k_sigma": 4.0,
+   "metric_rel": 0.5,
+   "metric_floor": {
+    "p95_latency_ms": 50.0,
+    "error_rate": 0.02,
+    "request_rate": 5.0,
+    "cpu_pct": 15.0,
+    "mem_mb": 50.0,
+    "pool_in_use": 2.0,
+    "pool_size": 0.5
+   },
+   "span_slow_factor": 3.0,
+   "span_slow_floor_ms": 100.0,
+   "span_onset_time": "end",
+   "silence_factor": 2.0,
+   "default_interval_s": 15.0,
+   "onset_tolerance_s": null,
+   "ambiguity_margin": 0.2,
+   "min_confidence": 0.5,
+   "abstain_confidence_cap": 0.4,
+   "verifier_penalty": 0.5,
+   "consistency_penalty": 0.7,
+   "max_suspects": 3,
+   "max_log_templates_per_service": 4,
+   "max_traces": 3,
+   "bundle_token_cap": 6000
+  },
+  "params_sha256": "3f895f125cc8409fda7dcfdd8d0104ab731df59e984706d7f19a7a187c28c661",
+  "token_cap_A_B": 120000,
+  "token_spacing": {
+   "input_tokens_per_window": 150000,
+   "window_s": 65.0,
+   "est_chars_per_token": 2.0
+  },
+  "call_cap_C": 4,
+  "topology_sha256": "8c14aedf3c4672152e451b5cf72872edff04b68906d1be70fd52fdd6c177c4ac"
+ },
+ "commit": "11f569b2f255631cd8d2da94fe6ebec1f0126152",
+ "dirty": false,
+ "timestamp": "2026-12-07T13:53:24Z",
+ "wall_s": 5.047
+}

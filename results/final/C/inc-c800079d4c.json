@@ -1,0 +1,287 @@
+{
+ "client": "gemini",
+ "llm_used": true,
+ "method": "C",
+ "incident_id": "inc-c800079d4c",
+ "run_id": "S18-7",
+ "scenario_id": "S18",
+ "split": "test",
+ "reserve": false,
+ "source": "benchmark",
+ "run_path": "benchmark/S18-7",
+ "telemetry_sha256": "4e6d044dd3a15a14cfc063e984a878a8d0ecd3edf1d031efef35ed0ee6dde638",
+ "topology_sha256": "8c14aedf3c4672152e451b5cf72872edff04b68906d1be70fd52fdd6c177c4ac",
+ "status": "ok",
+ "failure": null,
+ "diagnosis": {
+  "run_id": "inc-c800079d4c",
+  "abstain": true,
+  "abstain_reason": "insufficient evidence: orders is anomalous but its downstream dependency payments sent no telemetry, so the origin cannot be observed or ruled out; spans with missing parents point at payments",
+  "root_cause_component": null,
+  "mechanism": null,
+  "affected_components": [
+   "orders",
+   "gateway"
+  ],
+  "confidence": 0.4,
+  "hypotheses": [
+   {
+    "component": "payments",
+    "mechanism": "process_crash",
+    "likelihood": 0.95,
+    "supporting_eids": [
+     "L:orders:64",
+     "L:orders:67"
+    ],
+    "contradicting_eids": [],
+    "rationale": "The payments service has complete telemetry omission and no spans or metrics are present. The orders service reports errors and warnings indicating that calls to payments failed with 503 errors in service orders (L:orders:64, L:orders:67)."
+   }
+  ],
+  "evidence": [
+   {
+    "eid": "L:orders:64",
+    "claim": "orders service logs warn: retrying call to payments: payments returned 503"
+   },
+   {
+    "eid": "L:orders:67",
+    "claim": "orders service logs error: call to payments failed: payments returned 503"
+   }
+  ],
+  "uncertainties": [
+   "Exact resource state and failure mechanism of the payments service are unknown due to a complete lack of telemetry for service payments.",
+   "note: the model's top cause (payments) differs from the time-aware ranking's top suspect (orders)"
+  ],
+  "additional_evidence_needed": [
+   "payments service container logs and resource metrics for the incident window",
+   "payments metrics (p95_latency_ms, error_rate, request_rate, pool_in_use) for the incident window",
+   "payments spans (durations and status) and payments logs"
+  ],
+  "proposed_action": {
+   "description": "Check the status and logs of the payments service deployment.",
+   "dry_run_command": "kubectl describe deployment payments",
+   "requires_approval": true
+  },
+  "usage": {
+   "model": "gemini-3.5-flash-lite",
+   "calls": 2,
+   "input_tokens": 12689,
+   "output_tokens": 904,
+   "latency_s": 5.032,
+   "thoughts_tokens": 0,
+   "http_retries": 0,
+   "cost_usd": 0.0,
+   "bundle_tokens_est": 2294,
+   "call_cap": 4,
+   "failed": false
+  },
+  "human_review": {
+   "state": "pending"
+  }
+ },
+ "usage": {
+  "model": "gemini-3.5-flash-lite",
+  "calls": 2,
+  "input_tokens": 12689,
+  "output_tokens": 904,
+  "latency_s": 5.032,
+  "http_retries": 0,
+  "http_429": 0,
+  "cache_hits": 0,
+  "spacing_wait_s": 6.375,
+  "cost_usd": 0.0,
+  "call_cap": 4,
+  "budget_cap_hit": false
+ },
+ "truncation": {
+  "records_offered": 944,
+  "records_included": 944,
+  "records_dropped": 0,
+  "truncated": false,
+  "bundle_items_dropped": 0
+ },
+ "raw_responses": [],
+ "config": {
+  "client": "gemini",
+  "model": "gemini-3.5-flash-lite",
+  "price_input_per_1m": 0.0,
+  "price_output_per_1m": 0.0,
+  "max_calls": 4,
+  "max_http_retries": 4,
+  "min_call_interval_s": 4.5,
+  "request_timeout_s": 300.0,
+  "temperature": 0.0,
+  "thinking_level": "(model default)",
+  "max_output_tokens": 8192,
+  "params": {
+   "baseline_frac": 0.25,
+   "metric_k_sigma": 4.0,
+   "metric_rel": 0.5,
+   "metric_floor": {
+    "p95_latency_ms": 50.0,
+    "error_rate": 0.02,
+    "request_rate": 5.0,
+    "cpu_pct": 15.0,
+    "mem_mb": 50.0,
+    "pool_in_use": 2.0,
+    "pool_size": 0.5
+   },
+   "span_slow_factor": 3.0,
+   "span_slow_floor_ms": 100.0,
+   "span_onset_time": "end",
+   "silence_factor": 2.0,
+   "default_interval_s": 15.0,
+   "onset_tolerance_s": null,
+   "ambiguity_margin": 0.2,
+   "min_confidence": 0.5,
+   "abstain_confidence_cap": 0.4,
+   "verifier_penalty": 0.5,
+   "consistency_penalty": 0.7,
+   "max_suspects": 3,
+   "max_log_templates_per_service": 4,
+   "max_traces": 3,
+   "bundle_token_cap": 6000
+  },
+  "params_sha256": "3f895f125cc8409fda7dcfdd8d0104ab731df59e984706d7f19a7a187c28c661",
+  "token_cap_A_B": 120000,
+  "token_spacing": {
+   "input_tokens_per_window": 150000,
+   "window_s": 65.0,
+   "est_chars_per_token": 2.0
+  },
+  "call_cap_C": 4,
+  "topology_sha256": "8c14aedf3c4672152e451b5cf72872edff04b68906d1be70fd52fdd6c177c4ac"
+ },
+ "commit": "11f569b2f255631cd8d2da94fe6ebec1f0126152",
+ "dirty": false,
+ "timestamp": "2026-12-07T13:54:27Z",
+ "wall_s": 11.781,
+ "pipeline": {
+  "verifier": {
+   "first_pass": [
+    {
+     "kind": "component_mismatch",
+     "where": "hypotheses[0].supporting_eids",
+     "detail": "record belongs to db, claim names ['orders', 'payments']",
+     "eid": "S:3dbc54cc353e"
+    }
+   ],
+   "final": [],
+   "repaired": true,
+   "dropped": [],
+   "consistency": [],
+   "gates_fired": [
+    "insufficient_evidence"
+   ],
+   "penalties": []
+  },
+  "bundle_stats": {
+   "tokens_est": 2294,
+   "eids": 44,
+   "evidence_items": 34,
+   "traces": 3,
+   "truncated_items": 0
+  },
+  "prompt": {
+   "version": "c-v1-sd1.1",
+   "sha256": "9681369ce880fad3825a9db052dcdcd5a1800488b200738272f968bfcffc15cd"
+  },
+  "llm_calls": [
+   {
+    "kind": "diagnose",
+    "ok": true,
+    "model": "gemini-3.5-flash-lite",
+    "input_tokens": 5766,
+    "output_tokens": 497,
+    "thoughts_tokens": 0,
+    "latency_s": 2.563,
+    "http_attempts": 1,
+    "finish_reason": "STOP",
+    "cached": false,
+    "retry_log": [],
+    "thinking_level": "(model default)",
+    "spacing_wait_s": 4.437,
+    "response_text": "{\n \"abstain\": false,\n \"abstain_reason\": null,\n \"root_cause_component\": \"payments\",\n \"mechanism\": \"process_crash\",\n \"affected_components\": [\n  \"orders\",\n  \"gateway\"\n ],\n \"confidence\": 0.95,\n \"hypotheses\": [\n  {\n   \"component\": \"payments\",\n   \"mechanism\": \"process_crash\",\n   \"likelihood\": 0.95,\n   \"supporting_eids\": [\n    \"L:orders:64\",\n    \"L:orders:67\",\n    \"S:3dbc54cc353e\"\n   ],\n   \"contradicting_eids\": [],\n   \"rationale\": \"The payments service has complete telemetry omission (no spans, no metrics collected). Orders service logs errors and warnings stating that calls to payments are returning 503 (L:orders:64, L:orders:67), and orphan spans in the database indicate missing parent spans that originate from payments (S:3dbc54cc353e). This points directly to a process crash or total unavailability of the payments service.\"\n  }\n ],\n \"evidence\": [\n  {\n   \"eid\": \"L:orders:64\",\n   \"claim\": \"orders service logs warn: retrying call to payments: payments returned 503\"\n  },\n  {\n   \"eid\": \"L:orders:67\",\n   \"claim\": \"orders service logs error: call to payments failed: payments returned 503\"\n  },\n  {\n   \"eid\": \"S:3dbc54cc353e\",\n   \"claim\": \"db shows orphan span with missing parent belonging to payments or inventory\"\n  }\n ],\n \"uncertainties\": [\n  \"Exact resource state of the payments service is unknown due to missing telemetry coverage.\"\n ],\n \"additional_evidence_needed\": [\n  \"payments service container logs and resource metrics for the incident window\"\n ],\n \"proposed_action\": {\n  \"description\": \"Check the status and logs of the payments service deployment or container.\",\n  \"dry_run_command\": \"kubectl describe deployment payments\"\n }\n}",
+    "raw_response": {
+     "candidates": [
+      {
+       "content": {
+        "parts": [
+         {
+          "text": "{\n \"abstain\": false,\n \"abstain_reason\": null,\n \"root_cause_component\": \"payments\",\n \"mechanism\": \"process_crash\",\n \"affected_components\": [\n  \"orders\",\n  \"gateway\"\n ],\n \"confidence\": 0.95,\n \"hypotheses\": [\n  {\n   \"component\": \"payments\",\n   \"mechanism\": \"process_crash\",\n   \"likelihood\": 0.95,\n   \"supporting_eids\": [\n    \"L:orders:64\",\n    \"L:orders:67\",\n    \"S:3dbc54cc353e\"\n   ],\n   \"contradicting_eids\": [],\n   \"rationale\": \"The payments service has complete telemetry omission (no spans, no metrics collected). Orders service logs errors and warnings stating that calls to payments are returning 503 (L:orders:64, L:orders:67), and orphan spans in the database indicate missing parent spans that originate from payments (S:3dbc54cc353e). This points directly to a process crash or total unavailability of the payments service.\"\n  }\n ],\n \"evidence\": [\n  {\n   \"eid\": \"L:orders:64\",\n   \"claim\": \"orders service logs warn: retrying call to payments: payments returned 503\"\n  },\n  {\n   \"eid\": \"L:orders:67\",\n   \"claim\": \"orders service logs error: call to payments failed: payments returned 503\"\n  },\n  {\n   \"eid\": \"S:3dbc54cc353e\",\n   \"claim\": \"db shows orphan span with missing parent belonging to payments or inventory\"\n  }\n ],\n \"uncertainties\": [\n  \"Exact resource state of the payments service is unknown due to missing telemetry coverage.\"\n ],\n \"additional_evidence_needed\": [\n  \"payments service container logs and resource metrics for the incident window\"\n ],\n \"proposed_action\": {\n  \"description\": \"Check the status and logs of the payments service deployment or container.\",\n  \"dry_run_command\": \"kubectl describe deployment payments\"\n }\n}",
+          "thoughtSignature": "EqQBCqEBAVjVB3vpHZlAcjJ+hALlrxZyn+GqsBqxxQ9vXd5stA+BPv+B1Z+Dc3+nVkn3JqTafZtUGzyJKKBLtNOmdaYgoLh2DvM8nqDdOF0RsFudHpovV9Dmo9/dUv2/CNsXT1VXN+fKi98tPLMPWEx/0dwGqMCCK320rrEXJVnjdM8vOqdlpmpm2I+WQJtUJSh1Zn0r7hkEB6fmnJmceRpgXIDXnTU="
+         }
+        ],
+        "role": "model"
+       },
+       "finishReason": "STOP",
+       "index": 0
+      }
+     ],
+     "usageMetadata": {
+      "promptTokenCount": 5766,
+      "candidatesTokenCount": 497,
+      "totalTokenCount": 6263,
+      "promptTokensDetails": [
+       {
+        "modality": "TEXT",
+        "tokenCount": 5766
+       }
+      ],
+      "serviceTier": "standard"
+     },
+     "modelVersion": "gemini-3.5-flash-lite",
+     "responseId": "jLoWa5v4MtLFjNAPrprl8Qo"
+    }
+   },
+   {
+    "kind": "repair",
+    "ok": true,
+    "model": "gemini-3.5-flash-lite",
+    "input_tokens": 6923,
+    "output_tokens": 407,
+    "thoughts_tokens": 0,
+    "latency_s": 2.469,
+    "http_attempts": 1,
+    "finish_reason": "STOP",
+    "cached": false,
+    "retry_log": [],
+    "thinking_level": "(model default)",
+    "spacing_wait_s": 1.938,
+    "response_text": "{\n \"abstain\": false,\n \"abstain_reason\": null,\n \"root_cause_component\": \"payments\",\n \"mechanism\": \"process_crash\",\n \"affected_components\": [\n  \"orders\",\n  \"gateway\"\n ],\n \"confidence\": 0.95,\n \"hypotheses\": [\n  {\n   \"component\": \"payments\",\n   \"mechanism\": \"process_crash\",\n   \"likelihood\": 0.95,\n   \"supporting_eids\": [\n    \"L:orders:64\",\n    \"L:orders:67\"\n   ],\n   \"contradicting_eids\": [],\n   \"rationale\": \"The payments service has complete telemetry omission and no spans or metrics are present. The orders service reports errors and warnings indicating that calls to payments failed with 503 errors in service orders (L:orders:64, L:orders:67).\"\n  }\n ],\n \"evidence\": [\n  {\n   \"eid\": \"L:orders:64\",\n   \"claim\": \"orders service logs warn: retrying call to payments: payments returned 503\"\n  },\n  {\n   \"eid\": \"L:orders:67\",\n   \"claim\": \"orders service logs error: call to payments failed: payments returned 503\"\n  }\n ],\n \"uncertainties\": [\n  \"Exact resource state and failure mechanism of the payments service are unknown due to a complete lack of telemetry for service payments.\"\n ],\n \"additional_evidence_needed\": [\n  \"payments service container logs and resource metrics for the incident window\"\n ],\n \"proposed_action\": {\n  \"description\": \"Check the status and logs of the payments service deployment.\",\n  \"dry_run_command\": \"kubectl describe deployment payments\"\n }\n}",
+    "raw_response": {
+     "candidates": [
+      {
+       "content": {
+        "parts": [
+         {
+          "text": "{\n \"abstain\": false,\n \"abstain_reason\": null,\n \"root_cause_component\": \"payments\",\n \"mechanism\": \"process_crash\",\n \"affected_components\": [\n  \"orders\",\n  \"gateway\"\n ],\n \"confidence\": 0.95,\n \"hypotheses\": [\n  {\n   \"component\": \"payments\",\n   \"mechanism\": \"process_crash\",\n   \"likelihood\": 0.95,\n   \"supporting_eids\": [\n    \"L:orders:64\",\n    \"L:orders:67\"\n   ],\n   \"contradicting_eids\": [],\n   \"rationale\": \"The payments service has complete telemetry omission and no spans or metrics are present. The orders service reports errors and warnings indicating that calls to payments failed with 503 errors in service orders (L:orders:64, L:orders:67).\"\n  }\n ],\n \"evidence\": [\n  {\n   \"eid\": \"L:orders:64\",\n   \"claim\": \"orders service logs warn: retrying call to payments: payments returned 503\"\n  },\n  {\n   \"eid\": \"L:orders:67\",\n   \"claim\": \"orders service logs error: call to payments failed: payments returned 503\"\n  }\n ],\n \"uncertainties\": [\n  \"Exact resource state and failure mechanism of the payments service are unknown due to a complete lack of telemetry for service payments.\"\n ],\n \"additional_evidence_needed\": [\n  \"payments service container logs and resource metrics for the incident window\"\n ],\n \"proposed_action\": {\n  \"description\": \"Check the status and logs of the payments service deployment.\",\n  \"dry_run_command\": \"kubectl describe deployment payments\"\n }\n}",
+          "thoughtSignature": "EqQBCqEBAVjVB3sElotG3fGelByKA1jxztl6+GW65hu0pP6IFNx42IPzfMmC97wt0ahvC9M/BWd0m3faNXuRuSGefWP+EMGS+UNfHwWbS3SErd826StGf1JRnfVCihCky3MopWZD9qBhBnDX6oIwAuy6u15mE4YUHVG0vo4ErilB8um3XCt/x9Mxie2FkFf0z1rwvy+upDT9FitpA9YNj6SAsfTAgLw="
+         }
+        ],
+        "role": "model"
+       },
+       "finishReason": "STOP",
+       "index": 0
+      }
+     ],
+     "usageMetadata": {
+      "promptTokenCount": 6923,
+      "candidatesTokenCount": 407,
+      "totalTokenCount": 7330,
+      "promptTokensDetails": [
+       {
+        "modality": "TEXT",
+        "tokenCount": 6923
+       }
+      ],
+      "serviceTier": "standard"
+     },
+     "modelVersion": "gemini-3.5-flash-lite",
+     "responseId": "kboWa7miEf3l4t4P2YKGWA"
+    }
+   }
+  ],
+  "schema_errors": [],
+  "budget_cap_hit": false
+ }
+}

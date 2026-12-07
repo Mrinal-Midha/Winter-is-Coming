@@ -1,0 +1,188 @@
+{
+ "client": "gemini",
+ "llm_used": true,
+ "method": "B+",
+ "incident_id": "inc-77ad345433",
+ "run_id": "S07-7",
+ "scenario_id": "S07",
+ "split": "dev",
+ "reserve": false,
+ "source": "benchmark",
+ "run_path": "benchmark/S07-7",
+ "telemetry_sha256": "5ae44a02243a37aa609e281f80a883699e8cbdfe22d22ff2e60010276da8cb5a",
+ "topology_sha256": "8c14aedf3c4672152e451b5cf72872edff04b68906d1be70fd52fdd6c177c4ac",
+ "status": "ok",
+ "failure": null,
+ "diagnosis": {
+  "run_id": "inc-77ad345433",
+  "abstain": false,
+  "abstain_reason": null,
+  "root_cause_component": "db",
+  "mechanism": "latency_injection",
+  "affected_components": [
+   "gateway",
+   "orders",
+   "payments",
+   "inventory"
+  ],
+  "confidence": 0.95,
+  "hypotheses": [
+   {
+    "component": "db",
+    "mechanism": "latency_injection",
+    "likelihood": 0.95,
+    "supporting_eids": [
+     "L:db:119",
+     "L:db:178",
+     "M:db:p95_latency_ms:220",
+     "S:c4de3802b59e",
+     "S:c717d7e924e3"
+    ],
+    "contradicting_eids": [],
+    "rationale": "Database operations experience intermittent high latency and slow query warnings (e.g. UPDATE stock taking >500ms), causing downstream payment retries and timeouts across dependent services."
+   },
+   {
+    "component": "payments",
+    "mechanism": "latency_injection",
+    "likelihood": 0.05,
+    "supporting_eids": [
+     "L:payments:45",
+     "L:payments:48"
+    ],
+    "contradicting_eids": [
+     "L:db:119",
+     "L:db:178"
+    ],
+    "rationale": "Payments timeouts are observed, but logs show they are direct consequences of underlying DB query timeouts."
+   }
+  ],
+  "evidence": [
+   {
+    "eid": "L:db:119",
+    "claim": "Database logs slow query: UPDATE stock took 571ms."
+   },
+   {
+    "eid": "L:db:178",
+    "claim": "Database logs slow query: UPDATE stock took 350ms."
+   },
+   {
+    "eid": "M:db:p95_latency_ms:220",
+    "claim": "Database p95 latency spikes to 570.5ms."
+   },
+   {
+    "eid": "S:c4de3802b59e",
+    "claim": "UPDATE stock span takes 570.6ms."
+   },
+   {
+    "eid": "S:c717d7e924e3",
+    "claim": "UPDATE stock span takes 355.1ms."
+   }
+  ],
+  "uncertainties": [
+   "Whether the database latency injection is caused by scheduled maintenance tasks, internal locking, or resource starvation."
+  ],
+  "additional_evidence_needed": [
+   "Database lock contention metrics",
+   "Active query profiles during latency spikes"
+  ],
+  "proposed_action": {
+   "description": "Inspect active database connections and long-running queries to identify the source of write latency.",
+   "dry_run_command": "SHOW PROCESSLIST;",
+   "requires_approval": true
+  },
+  "usage": {
+   "model": "gemini-3.5-flash-lite",
+   "calls": 1,
+   "input_tokens": 104527,
+   "output_tokens": 738,
+   "latency_s": 16.734
+  },
+  "human_review": {
+   "state": "pending"
+  }
+ },
+ "usage": {
+  "model": "gemini-3.5-flash-lite",
+  "calls": 1,
+  "input_tokens": 104527,
+  "output_tokens": 738,
+  "latency_s": 16.734,
+  "http_retries": 2,
+  "http_429": 0,
+  "cache_hits": 0,
+  "spacing_wait_s": 179.547,
+  "cost_usd": 0.0
+ },
+ "truncation": {
+  "records_offered": 1085,
+  "records_included": 1085,
+  "records_dropped": 0,
+  "truncated": false,
+  "token_cap": 120000,
+  "prompt_tokens_est": 51387
+ },
+ "raw_responses": [
+  "{\n  \"abstain\": false,\n  \"abstain_reason\": null,\n  \"root_cause_component\": \"db\",\n  \"mechanism\": \"latency_injection\",\n  \"affected_components\": [\n    \"gateway\",\n    \"orders\",\n    \"payments\",\n    \"inventory\"\n  ],\n  \"confidence\": 0.95,\n  \"hypotheses\": [\n    {\n      \"component\": \"db\",\n      \"mechanism\": \"latency_injection\",\n      \"likelihood\": 0.95,\n      \"supporting_eids\": [\n        \"L:db:119\",\n        \"L:db:178\",\n        \"M:db:p95_latency_ms:220\",\n        \"S:c4de3802b59e\",\n        \"S:c717d7e924e3\"\n      ],\n      \"contradicting_eids\": [],\n      \"rationale\": \"Database operations experience intermittent high latency and slow query warnings (e.g. UPDATE stock taking >500ms), causing downstream payment retries and timeouts across dependent services.\"\n    },\n    {\n      \"component\": \"payments\",\n      \"mechanism\": \"latency_injection\",\n      \"likelihood\": 0.05,\n      \"supporting_eids\": [\n        \"L:payments:45\",\n        \"L:payments:48\"\n      ],\n      \"contradicting_eids\": [\n        \"L:db:119\",\n        \"L:db:178\"\n      ],\n      \"rationale\": \"Payments timeouts are observed, but logs show they are direct consequences of underlying DB query timeouts.\"\n    }\n  ],\n  \"evidence\": [\n    {\n      \"eid\": \"L:db:119\",\n      \"claim\": \"Database logs slow query: UPDATE stock took 571ms.\"\n    },\n    {\n      \"eid\": \"L:db:178\",\n      \"claim\": \"Database logs slow query: UPDATE stock took 350ms.\"\n    },\n    {\n      \"eid\": \"M:db:p95_latency_ms:220\",\n      \"claim\": \"Database p95 latency spikes to 570.5ms.\"\n    },\n    {\n      \"eid\": \"S:c4de3802b59e\",\n      \"claim\": \"UPDATE stock span takes 570.6ms.\"\n    },\n    {\n      \"eid\": \"S:c717d7e924e3\",\n      \"claim\": \"UPDATE stock span takes 355.1ms.\"\n    }\n  ],\n  \"uncertainties\": [\n    \"Whether the database latency injection is caused by scheduled maintenance tasks, internal locking, or resource starvation.\"\n  ],\n  \"additional_evidence_needed\": [\n    \"Database lock contention metrics\",\n    \"Active query profiles during latency spikes\"\n  ],\n  \"proposed_action\": {\n    \"description\": \"Inspect active database connections and long-running queries to identify the source of write latency.\",\n    \"dry_run_command\": \"SHOW PROCESSLIST;\"\n  }\n}"
+ ],
+ "config": {
+  "client": "gemini",
+  "model": "gemini-3.5-flash-lite",
+  "price_input_per_1m": 0.0,
+  "price_output_per_1m": 0.0,
+  "max_calls": 4,
+  "max_http_retries": 4,
+  "min_call_interval_s": 4.5,
+  "request_timeout_s": 300.0,
+  "temperature": 0.0,
+  "thinking_level": "(model default)",
+  "max_output_tokens": 8192,
+  "params": {
+   "baseline_frac": 0.25,
+   "metric_k_sigma": 4.0,
+   "metric_rel": 0.5,
+   "metric_floor": {
+    "p95_latency_ms": 50.0,
+    "error_rate": 0.02,
+    "request_rate": 5.0,
+    "cpu_pct": 15.0,
+    "mem_mb": 50.0,
+    "pool_in_use": 2.0,
+    "pool_size": 0.5
+   },
+   "span_slow_factor": 3.0,
+   "span_slow_floor_ms": 100.0,
+   "span_onset_time": "end",
+   "silence_factor": 2.0,
+   "default_interval_s": 15.0,
+   "onset_tolerance_s": null,
+   "ambiguity_margin": 0.2,
+   "min_confidence": 0.5,
+   "abstain_confidence_cap": 0.4,
+   "verifier_penalty": 0.5,
+   "consistency_penalty": 0.7,
+   "max_suspects": 3,
+   "max_log_templates_per_service": 4,
+   "max_traces": 3,
+   "bundle_token_cap": 6000
+  },
+  "params_sha256": "3f895f125cc8409fda7dcfdd8d0104ab731df59e984706d7f19a7a187c28c661",
+  "token_cap_A_B": 120000,
+  "token_spacing": {
+   "input_tokens_per_window": 150000,
+   "window_s": 65.0,
+   "est_chars_per_token": 2.0
+  },
+  "call_cap_C": 4,
+  "topology_sha256": "8c14aedf3c4672152e451b5cf72872edff04b68906d1be70fd52fdd6c177c4ac"
+ },
+ "commit": "11f569b2f255631cd8d2da94fe6ebec1f0126152",
+ "dirty": true,
+ "timestamp": "2026-12-07T12:37:25Z",
+ "wall_s": 0.359,
+ "derived_from": "B",
+ "bplus": {
+  "attempted": false,
+  "reason": "B passed validation: B+ is B's output, no repair call",
+  "b_source": "this run"
+ }
+}

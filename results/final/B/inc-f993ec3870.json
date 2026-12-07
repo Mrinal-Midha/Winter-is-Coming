@@ -1,0 +1,166 @@
+{
+ "client": "gemini",
+ "llm_used": true,
+ "method": "B",
+ "incident_id": "inc-f993ec3870",
+ "run_id": "S08-7",
+ "scenario_id": "S08",
+ "split": "dev",
+ "reserve": false,
+ "source": "benchmark",
+ "run_path": "benchmark/S08-7",
+ "telemetry_sha256": "f99378710da7b40596b3475a1fbec86c73311f931f4e9b25c75c24614f8a03a7",
+ "topology_sha256": "8c14aedf3c4672152e451b5cf72872edff04b68906d1be70fd52fdd6c177c4ac",
+ "status": "invalid_output",
+ "failure": {
+  "kind": "schema",
+  "message": "diagnosis: hypotheses[0]: malformed eids in supporting_eids: ['L:210', 'L:211', 'L:212', 'L:213']; diagnosis: evidence[0] malformed eid 'L:210'; diagnosis: evidence[1] malformed eid 'L:211'; diagnosis: evidence[2] malformed eid 'L:213'",
+  "errors": [
+   "diagnosis: hypotheses[0]: malformed eids in supporting_eids: ['L:210', 'L:211', 'L:212', 'L:213']",
+   "diagnosis: evidence[0] malformed eid 'L:210'",
+   "diagnosis: evidence[1] malformed eid 'L:211'",
+   "diagnosis: evidence[2] malformed eid 'L:213'"
+  ]
+ },
+ "diagnosis": {
+  "run_id": "inc-f993ec3870",
+  "abstain": false,
+  "abstain_reason": null,
+  "root_cause_component": "payments",
+  "mechanism": "error_injection",
+  "affected_components": [
+   "gateway",
+   "orders"
+  ],
+  "confidence": 0.95,
+  "hypotheses": [
+   {
+    "component": "payments",
+    "mechanism": "error_injection",
+    "likelihood": 0.95,
+    "supporting_eids": [
+     "L:210",
+     "L:211",
+     "L:212",
+     "L:213",
+     "S:1a207fb8d3ec"
+    ],
+    "contradicting_eids": [],
+    "rationale": "Payments service throws an unhandled RuntimeError (status 500) during a charge request, causing downstream propagation where orders and gateway return 502/504 errors."
+   }
+  ],
+  "evidence": [
+   {
+    "eid": "L:210",
+    "claim": "Payments logs unhandled error while processing charge with RuntimeError exception."
+   },
+   {
+    "eid": "L:211",
+    "claim": "Orders logs call to payments failed: payments returned 500."
+   },
+   {
+    "eid": "L:213",
+    "claim": "Gateway logs POST /api/checkout 502."
+   },
+   {
+    "eid": "S:1a207fb8d3ec",
+    "claim": "Span shows charge operation on payments failing with status error."
+   }
+  ],
+  "uncertainties": [],
+  "additional_evidence_needed": [],
+  "proposed_action": {
+   "description": "Inspect error logs and recent code/configuration changes in the payments service to identify the root cause of the RuntimeError.",
+   "dry_run_command": "kubectl logs -l service=payments --tail=100",
+   "requires_approval": true
+  },
+  "usage": {
+   "model": "gemini-3.5-flash-lite",
+   "calls": 1,
+   "input_tokens": 99509,
+   "output_tokens": 481,
+   "latency_s": 3.859
+  },
+  "human_review": {
+   "state": "pending"
+  }
+ },
+ "usage": {
+  "model": "gemini-3.5-flash-lite",
+  "calls": 1,
+  "input_tokens": 99509,
+  "output_tokens": 481,
+  "latency_s": 3.859,
+  "http_retries": 0,
+  "http_429": 0,
+  "cache_hits": 0,
+  "spacing_wait_s": 2.282,
+  "cost_usd": 0.0
+ },
+ "truncation": {
+  "records_offered": 1044,
+  "records_included": 1044,
+  "records_dropped": 0,
+  "truncated": false,
+  "token_cap": 120000,
+  "prompt_tokens_est": 49402
+ },
+ "raw_responses": [
+  "{\n  \"abstain\": false,\n  \"abstain_reason\": null,\n  \"root_cause_component\": \"payments\",\n  \"mechanism\": \"error_injection\",\n  \"affected_components\": [\n    \"gateway\",\n    \"orders\"\n  ],\n  \"confidence\": 0.95,\n  \"hypotheses\": [\n    {\n      \"component\": \"payments\",\n      \"mechanism\": \"error_injection\",\n      \"likelihood\": 0.95,\n      \"supporting_eids\": [\n        \"L:210\",\n        \"L:211\",\n        \"L:212\",\n        \"L:213\",\n        \"S:1a207fb8d3ec\"\n      ],\n      \"contradicting_eids\": [],\n      \"rationale\": \"Payments service throws an unhandled RuntimeError (status 500) during a charge request, causing downstream propagation where orders and gateway return 502/504 errors.\"\n    }\n  ],\n  \"evidence\": [\n    {\n      \"eid\": \"L:210\",\n      \"claim\": \"Payments logs unhandled error while processing charge with RuntimeError exception.\"\n    },\n    {\n      \"eid\": \"L:211\",\n      \"claim\": \"Orders logs call to payments failed: payments returned 500.\"\n    },\n    {\n      \"eid\": \"L:213\",\n      \"claim\": \"Gateway logs POST /api/checkout 502.\"\n    },\n    {\n      \"eid\": \"S:1a207fb8d3ec\",\n      \"claim\": \"Span shows charge operation on payments failing with status error.\"\n    }\n  ],\n  \"uncertainties\": [],\n  \"additional_evidence_needed\": [],\n  \"proposed_action\": {\n    \"description\": \"Inspect error logs and recent code/configuration changes in the payments service to identify the root cause of the RuntimeError.\",\n    \"dry_run_command\": \"kubectl logs -l service=payments --tail=100\"\n  }\n}"
+ ],
+ "config": {
+  "client": "gemini",
+  "model": "gemini-3.5-flash-lite",
+  "price_input_per_1m": 0.0,
+  "price_output_per_1m": 0.0,
+  "max_calls": 4,
+  "max_http_retries": 4,
+  "min_call_interval_s": 4.5,
+  "request_timeout_s": 300.0,
+  "temperature": 0.0,
+  "thinking_level": "(model default)",
+  "max_output_tokens": 8192,
+  "params": {
+   "baseline_frac": 0.25,
+   "metric_k_sigma": 4.0,
+   "metric_rel": 0.5,
+   "metric_floor": {
+    "p95_latency_ms": 50.0,
+    "error_rate": 0.02,
+    "request_rate": 5.0,
+    "cpu_pct": 15.0,
+    "mem_mb": 50.0,
+    "pool_in_use": 2.0,
+    "pool_size": 0.5
+   },
+   "span_slow_factor": 3.0,
+   "span_slow_floor_ms": 100.0,
+   "span_onset_time": "end",
+   "silence_factor": 2.0,
+   "default_interval_s": 15.0,
+   "onset_tolerance_s": null,
+   "ambiguity_margin": 0.2,
+   "min_confidence": 0.5,
+   "abstain_confidence_cap": 0.4,
+   "verifier_penalty": 0.5,
+   "consistency_penalty": 0.7,
+   "max_suspects": 3,
+   "max_log_templates_per_service": 4,
+   "max_traces": 3,
+   "bundle_token_cap": 6000
+  },
+  "params_sha256": "3f895f125cc8409fda7dcfdd8d0104ab731df59e984706d7f19a7a187c28c661",
+  "token_cap_A_B": 120000,
+  "token_spacing": {
+   "input_tokens_per_window": 150000,
+   "window_s": 65.0,
+   "est_chars_per_token": 2.0
+  },
+  "call_cap_C": 4,
+  "topology_sha256": "8c14aedf3c4672152e451b5cf72872edff04b68906d1be70fd52fdd6c177c4ac"
+ },
+ "commit": "11f569b2f255631cd8d2da94fe6ebec1f0126152",
+ "dirty": true,
+ "timestamp": "2026-12-07T12:38:34Z",
+ "wall_s": 6.484
+}

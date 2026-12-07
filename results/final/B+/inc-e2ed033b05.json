@@ -1,0 +1,226 @@
+{
+ "client": "gemini",
+ "llm_used": true,
+ "method": "B+",
+ "incident_id": "inc-e2ed033b05",
+ "run_id": "S04-7",
+ "scenario_id": "S04",
+ "split": "dev",
+ "reserve": false,
+ "source": "benchmark",
+ "run_path": "benchmark/S04-7",
+ "telemetry_sha256": "9b2f03c31ce050b10197c2f88f19ed1a7a64999d92a3ee26435765888f5118cc",
+ "topology_sha256": "8c14aedf3c4672152e451b5cf72872edff04b68906d1be70fd52fdd6c177c4ac",
+ "status": "ok",
+ "failure": null,
+ "diagnosis": {
+  "run_id": "inc-e2ed033b05",
+  "abstain": false,
+  "abstain_reason": null,
+  "root_cause_component": "inventory",
+  "mechanism": "resource_exhaustion",
+  "affected_components": [
+   "orders",
+   "gateway"
+  ],
+  "confidence": 0.95,
+  "hypotheses": [
+   {
+    "component": "inventory",
+    "mechanism": "resource_exhaustion",
+    "likelihood": 0.95,
+    "supporting_eids": [
+     "L:inventory:69",
+     "M:inventory:pool_in_use:236",
+     "S:67f5a027dac4"
+    ],
+    "contradicting_eids": [],
+    "rationale": "The inventory service experienced database connection pool exhaustion (pool_size=10, in_use=10), causing inventory operations to time out waiting for a db connection, which in turn caused upstream failures in orders and gateway."
+   },
+   {
+    "component": "inventory",
+    "mechanism": "latency_injection",
+    "likelihood": 0.05,
+    "supporting_eids": [
+     "S:67f5a027dac4"
+    ],
+    "contradicting_eids": [
+     "L:inventory:69"
+    ],
+    "rationale": "Latencies increased on inventory reserves, but explicit logs showing pool exhaustion refute this being purely artificial latency injection."
+   }
+  ],
+  "evidence": [
+   {
+    "eid": "L:inventory:69",
+    "claim": "Inventory service timed out waiting for a db connection after 1000ms with pool_size=10 and in_use=10."
+   },
+   {
+    "eid": "M:inventory:pool_in_use:236",
+    "claim": "Inventory connection pool usage reached 10 out of 10."
+   },
+   {
+    "eid": "S:67f5a027dac4",
+    "claim": "Inventory reserve span timed out."
+   }
+  ],
+  "uncertainties": [
+   "Exact source of leaked or long-held database connections within the inventory service."
+  ],
+  "additional_evidence_needed": [
+   "Database active query logs to see which statements held connections in inventory."
+  ],
+  "proposed_action": {
+   "description": "Inspect inventory service database connection pooling configuration and active clients.",
+   "dry_run_command": "kubectl exec deploy/inventory -- netstat -an | grep 5432",
+   "requires_approval": true
+  },
+  "usage": {
+   "model": "gemini-3.5-flash-lite",
+   "calls": 2,
+   "input_tokens": 216108,
+   "output_tokens": 1230,
+   "latency_s": 26.015
+  },
+  "human_review": {
+   "state": "pending"
+  }
+ },
+ "usage": {
+  "model": "gemini-3.5-flash-lite",
+  "calls": 2,
+  "input_tokens": 216108,
+  "output_tokens": 1230,
+  "latency_s": 26.015,
+  "http_retries": 3,
+  "http_429": 0,
+  "cache_hits": 0,
+  "spacing_wait_s": 299.266,
+  "cost_usd": 0.0
+ },
+ "truncation": {
+  "records_offered": 1146,
+  "records_included": 1146,
+  "records_dropped": 0,
+  "truncated": false,
+  "token_cap": 120000,
+  "prompt_tokens_est": 53600
+ },
+ "raw_responses": [
+  "{\n  \"abstain\": false,\n  \"abstain_reason\": null,\n  \"root_cause_component\": \"inventory\",\n  \"mechanism\": \"resource_exhaustion\",\n  \"affected_components\": [\n    \"orders\",\n    \"gateway\"\n  ],\n  \"confidence\": 0.95,\n  \"hypotheses\": [\n    {\n      \"component\": \"inventory\",\n      \"mechanism\": \"resource_exhaustion\",\n      \"likelihood\": 0.95,\n      \"supporting_eids\": [\n        \"L:69\",\n        \"M:inventory:pool_in_use:236\",\n        \"S:67f5a027dac4\"\n      ],\n      \"contradicting_eids\": [],\n      \"rationale\": \"The inventory service experienced database connection pool exhaustion (pool_size=10, in_use=10), causing inventory operations to time out waiting for a db connection, which in turn caused upstream failures in orders and gateway.\"\n    },\n    {\n      \"component\": \"inventory\",\n      \"mechanism\": \"latency_injection\",\n      \"likelihood\": 0.05,\n      \"supporting_eids\": [\n        \"S:67f5a027dac4\"\n      ],\n      \"contradicting_eids\": [\n        \"L:69\"\n      ],\n      \"rationale\": \"Latencies increased on inventory reserves, but explicit logs showing pool exhaustion refute this being purely artificial latency injection.\"\n    }\n  ],\n  \"evidence\": [\n    {\n      \"eid\": \"L:69\",\n      \"claim\": \"Inventory service timed out waiting for a db connection after 1000ms with pool_size=10 and in_use=10.\"\n    },\n    {\n      \"eid\": \"M:inventory:pool_in_use:236\",\n      \"claim\": \"Inventory connection pool usage reached 10 out of 10.\"\n    },\n    {\n      \"eid\": \"S:67f5a027dac4\",\n      \"claim\": \"Inventory reserve span timed out.\"\n    }\n  ],\n  \"uncertainties\": [\n    \"Exact source of leaked or long-held database connections within the inventory service.\"\n  ],\n  \"additional_evidence_needed\": [\n    \"Database active query logs to see which statements held connections in inventory.\"\n  ],\n  \"proposed_action\": {\n    \"description\": \"Inspect inventory service database connection pooling configuration and active clients.\",\n    \"dry_run_command\": \"kubectl exec deploy/inventory -- netstat -an | grep 5432\"\n  }\n}",
+  "{\n  \"abstain\": false,\n  \"abstain_reason\": null,\n  \"root_cause_component\": \"inventory\",\n  \"mechanism\": \"resource_exhaustion\",\n  \"affected_components\": [\n    \"orders\",\n    \"gateway\"\n  ],\n  \"confidence\": 0.95,\n  \"hypotheses\": [\n    {\n      \"component\": \"inventory\",\n      \"mechanism\": \"resource_exhaustion\",\n      \"likelihood\": 0.95,\n      \"supporting_eids\": [\n        \"L:inventory:69\",\n        \"M:inventory:pool_in_use:236\",\n        \"S:67f5a027dac4\"\n      ],\n      \"contradicting_eids\": [],\n      \"rationale\": \"The inventory service experienced database connection pool exhaustion (pool_size=10, in_use=10), causing inventory operations to time out waiting for a db connection, which in turn caused upstream failures in orders and gateway.\"\n    },\n    {\n      \"component\": \"inventory\",\n      \"mechanism\": \"latency_injection\",\n      \"likelihood\": 0.05,\n      \"supporting_eids\": [\n        \"S:67f5a027dac4\"\n      ],\n      \"contradicting_eids\": [\n        \"L:inventory:69\"\n      ],\n      \"rationale\": \"Latencies increased on inventory reserves, but explicit logs showing pool exhaustion refute this being purely artificial latency injection.\"\n    }\n  ],\n  \"evidence\": [\n    {\n      \"eid\": \"L:inventory:69\",\n      \"claim\": \"Inventory service timed out waiting for a db connection after 1000ms with pool_size=10 and in_use=10.\"\n    },\n    {\n      \"eid\": \"M:inventory:pool_in_use:236\",\n      \"claim\": \"Inventory connection pool usage reached 10 out of 10.\"\n    },\n    {\n      \"eid\": \"S:67f5a027dac4\",\n      \"claim\": \"Inventory reserve span timed out.\"\n    }\n  ],\n  \"uncertainties\": [\n    \"Exact source of leaked or long-held database connections within the inventory service.\"\n  ],\n  \"additional_evidence_needed\": [\n    \"Database active query logs to see which statements held connections in inventory.\"\n  ],\n  \"proposed_action\": {\n    \"description\": \"Inspect inventory service database connection pooling configuration and active clients.\",\n    \"dry_run_command\": \"kubectl exec deploy/inventory -- netstat -an | grep 5432\"\n  }\n}"
+ ],
+ "config": {
+  "client": "gemini",
+  "model": "gemini-3.5-flash-lite",
+  "price_input_per_1m": 0.0,
+  "price_output_per_1m": 0.0,
+  "max_calls": 4,
+  "max_http_retries": 4,
+  "min_call_interval_s": 4.5,
+  "request_timeout_s": 300.0,
+  "temperature": 0.0,
+  "thinking_level": "(model default)",
+  "max_output_tokens": 8192,
+  "params": {
+   "baseline_frac": 0.25,
+   "metric_k_sigma": 4.0,
+   "metric_rel": 0.5,
+   "metric_floor": {
+    "p95_latency_ms": 50.0,
+    "error_rate": 0.02,
+    "request_rate": 5.0,
+    "cpu_pct": 15.0,
+    "mem_mb": 50.0,
+    "pool_in_use": 2.0,
+    "pool_size": 0.5
+   },
+   "span_slow_factor": 3.0,
+   "span_slow_floor_ms": 100.0,
+   "span_onset_time": "end",
+   "silence_factor": 2.0,
+   "default_interval_s": 15.0,
+   "onset_tolerance_s": null,
+   "ambiguity_margin": 0.2,
+   "min_confidence": 0.5,
+   "abstain_confidence_cap": 0.4,
+   "verifier_penalty": 0.5,
+   "consistency_penalty": 0.7,
+   "max_suspects": 3,
+   "max_log_templates_per_service": 4,
+   "max_traces": 3,
+   "bundle_token_cap": 6000
+  },
+  "params_sha256": "3f895f125cc8409fda7dcfdd8d0104ab731df59e984706d7f19a7a187c28c661",
+  "token_cap_A_B": 120000,
+  "token_spacing": {
+   "input_tokens_per_window": 150000,
+   "window_s": 65.0,
+   "est_chars_per_token": 2.0
+  },
+  "call_cap_C": 4,
+  "topology_sha256": "8c14aedf3c4672152e451b5cf72872edff04b68906d1be70fd52fdd6c177c4ac"
+ },
+ "commit": "11f569b2f255631cd8d2da94fe6ebec1f0126152",
+ "dirty": true,
+ "timestamp": "2026-12-07T12:27:08Z",
+ "wall_s": 130.469,
+ "derived_from": "B",
+ "bplus": {
+  "attempted": true,
+  "call_index": 2,
+  "validation_errors": [
+   "diagnosis: hypotheses[0]: malformed eids in supporting_eids: ['L:69']",
+   "diagnosis: hypotheses[1]: malformed eids in contradicting_eids: ['L:69']",
+   "diagnosis: evidence[0] malformed eid 'L:69'"
+  ],
+  "original_top": [
+   false,
+   "inventory",
+   "resource_exhaustion",
+   [
+    "inventory",
+    "resource_exhaustion"
+   ]
+  ],
+  "repaired_top": [
+   false,
+   "inventory",
+   "resource_exhaustion",
+   [
+    "inventory",
+    "resource_exhaustion"
+   ]
+  ],
+  "contract": "bplus-contract-v3",
+  "eid_changes": [
+   {
+    "index": 0,
+    "old": "L:69",
+    "new": "L:inventory:69"
+   }
+  ],
+  "claim_changes": [],
+  "outside_evidence_changed": [],
+  "evidence_problems": [],
+  "hypothesis_eid_fixes": [
+   {
+    "hypothesis": 0,
+    "field": "supporting_eids",
+    "index": 0,
+    "old": "L:69",
+    "new": "L:inventory:69"
+   },
+   {
+    "hypothesis": 1,
+    "field": "contradicting_eids",
+    "index": 0,
+    "old": "L:69",
+    "new": "L:inventory:69"
+   }
+  ],
+  "accepted": true,
+  "outcome": "accepted",
+  "b_source": "this run"
+ }
+}

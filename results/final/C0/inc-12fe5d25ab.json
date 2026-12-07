@@ -1,0 +1,161 @@
+{
+ "client": "gemini",
+ "llm_used": true,
+ "method": "C0",
+ "incident_id": "inc-12fe5d25ab",
+ "run_id": "S06-7",
+ "scenario_id": "S06",
+ "split": "dev",
+ "reserve": false,
+ "source": "benchmark",
+ "run_path": "benchmark/S06-7",
+ "telemetry_sha256": "ea34fe1bf96e8716435d66e9b4446e3293fd211bcee658fca6d1a7d012744d44",
+ "topology_sha256": "8c14aedf3c4672152e451b5cf72872edff04b68906d1be70fd52fdd6c177c4ac",
+ "status": "ok",
+ "failure": null,
+ "diagnosis": {
+  "run_id": "inc-12fe5d25ab",
+  "abstain": false,
+  "abstain_reason": null,
+  "root_cause_component": "payments",
+  "mechanism": "process_crash",
+  "affected_components": [
+   "gateway",
+   "orders"
+  ],
+  "confidence": 0.95,
+  "hypotheses": [
+   {
+    "component": "payments",
+    "mechanism": "process_crash",
+    "likelihood": 0.95,
+    "supporting_eids": [
+     "L:payments:43",
+     "L:orders:44",
+     "L:gateway:51",
+     "S:044a869b21ec",
+     "S:6d3a878c6964"
+    ],
+    "contradicting_eids": [],
+    "rationale": "The payments service logged a fatal error indicating process exit at 19:47:38.044 (L:payments:43), resulting in immediate connection failures from its callers: orders began failing to connect to payments at 19:47:39.919 (L:orders:44) and gateway experienced downstream timeouts starting at 19:47:41.425 (L:gateway:51, S:6d3a878c6964)."
+   }
+  ],
+  "evidence": [
+   {
+    "eid": "L:payments:43",
+    "claim": "payments logged a critical fatal error and process exit at 19:47:38.044."
+   },
+   {
+    "eid": "L:orders:44",
+    "claim": "orders logged connection failures to payments starting at 19:47:39.919."
+   },
+   {
+    "eid": "L:gateway:51",
+    "claim": "gateway logged checkout failures due to timeouts calling orders starting at 19:47:41.425."
+   },
+   {
+    "eid": "S:044a869b21ec",
+    "claim": "orders span timed out calling downstream services."
+   },
+   {
+    "eid": "S:6d3a878c6964",
+    "claim": "gateway span timed out on POST /api/checkout."
+   }
+  ],
+  "uncertainties": [],
+  "additional_evidence_needed": [],
+  "proposed_action": {
+   "description": "Inspect payments deployment status and container logs for crash details.",
+   "dry_run_command": "kubectl describe pod -l app=payments",
+   "requires_approval": true
+  },
+  "usage": {
+   "model": "gemini-3.5-flash-lite",
+   "calls": 1,
+   "input_tokens": 5448,
+   "output_tokens": 617,
+   "latency_s": 6.656
+  },
+  "human_review": {
+   "state": "pending"
+  }
+ },
+ "usage": {
+  "model": "gemini-3.5-flash-lite",
+  "calls": 1,
+  "input_tokens": 5448,
+  "output_tokens": 617,
+  "latency_s": 6.656,
+  "http_retries": 1,
+  "http_429": 0,
+  "cache_hits": 0,
+  "spacing_wait_s": 0.109,
+  "cost_usd": 0.0
+ },
+ "truncation": {
+  "records_offered": 852,
+  "records_included": 852,
+  "records_dropped": 0,
+  "truncated": false,
+  "bundle_items_dropped": 0
+ },
+ "raw_responses": [
+  "{\n \"abstain\": false,\n \"abstain_reason\": null,\n \"root_cause_component\": \"payments\",\n \"mechanism\": \"process_crash\",\n \"affected_components\": [\n  \"gateway\",\n  \"orders\"\n ],\n \"confidence\": 0.95,\n \"hypotheses\": [\n  {\n   \"component\": \"payments\",\n   \"mechanism\": \"process_crash\",\n   \"likelihood\": 0.95,\n   \"supporting_eids\": [\n    \"L:payments:43\",\n    \"L:orders:44\",\n    \"L:gateway:51\",\n    \"S:044a869b21ec\",\n    \"S:6d3a878c6964\"\n   ],\n   \"contradicting_eids\": [],\n   \"rationale\": \"The payments service logged a fatal error indicating process exit at 19:47:38.044 (L:payments:43), resulting in immediate connection failures from its callers: orders began failing to connect to payments at 19:47:39.919 (L:orders:44) and gateway experienced downstream timeouts starting at 19:47:41.425 (L:gateway:51, S:6d3a878c6964).\"\n  }\n ],\n \"evidence\": [\n  {\n   \"eid\": \"L:payments:43\",\n   \"claim\": \"payments logged a critical fatal error and process exit at 19:47:38.044.\"\n  },\n  {\n   \"eid\": \"L:orders:44\",\n   \"claim\": \"orders logged connection failures to payments starting at 19:47:39.919.\"\n  },\n  {\n   \"eid\": \"L:gateway:51\",\n   \"claim\": \"gateway logged checkout failures due to timeouts calling orders starting at 19:47:41.425.\"\n  },\n  {\n   \"eid\": \"S:044a869b21ec\",\n   \"claim\": \"orders span timed out calling downstream services.\"\n  },\n  {\n   \"eid\": \"S:6d3a878c6964\",\n   \"claim\": \"gateway span timed out on POST /api/checkout.\"\n  }\n ],\n \"uncertainties\": [],\n \"additional_evidence_needed\": [],\n \"proposed_action\": {\n  \"description\": \"Inspect payments deployment status and container logs for crash details.\",\n  \"dry_run_command\": \"kubectl describe pod -l app=payments\"\n }\n}"
+ ],
+ "config": {
+  "client": "gemini",
+  "model": "gemini-3.5-flash-lite",
+  "price_input_per_1m": 0.0,
+  "price_output_per_1m": 0.0,
+  "max_calls": 4,
+  "max_http_retries": 4,
+  "min_call_interval_s": 4.5,
+  "request_timeout_s": 300.0,
+  "temperature": 0.0,
+  "thinking_level": "(model default)",
+  "max_output_tokens": 8192,
+  "params": {
+   "baseline_frac": 0.25,
+   "metric_k_sigma": 4.0,
+   "metric_rel": 0.5,
+   "metric_floor": {
+    "p95_latency_ms": 50.0,
+    "error_rate": 0.02,
+    "request_rate": 5.0,
+    "cpu_pct": 15.0,
+    "mem_mb": 50.0,
+    "pool_in_use": 2.0,
+    "pool_size": 0.5
+   },
+   "span_slow_factor": 3.0,
+   "span_slow_floor_ms": 100.0,
+   "span_onset_time": "end",
+   "silence_factor": 2.0,
+   "default_interval_s": 15.0,
+   "onset_tolerance_s": null,
+   "ambiguity_margin": 0.2,
+   "min_confidence": 0.5,
+   "abstain_confidence_cap": 0.4,
+   "verifier_penalty": 0.5,
+   "consistency_penalty": 0.7,
+   "max_suspects": 3,
+   "max_log_templates_per_service": 4,
+   "max_traces": 3,
+   "bundle_token_cap": 6000
+  },
+  "params_sha256": "3f895f125cc8409fda7dcfdd8d0104ab731df59e984706d7f19a7a187c28c661",
+  "token_cap_A_B": 120000,
+  "token_spacing": {
+   "input_tokens_per_window": 150000,
+   "window_s": 65.0,
+   "est_chars_per_token": 2.0
+  },
+  "call_cap_C": 4,
+  "topology_sha256": "8c14aedf3c4672152e451b5cf72872edff04b68906d1be70fd52fdd6c177c4ac"
+ },
+ "commit": "11f569b2f255631cd8d2da94fe6ebec1f0126152",
+ "dirty": true,
+ "timestamp": "2026-12-07T12:32:56Z",
+ "wall_s": 0.328,
+ "derived_from": "C"
+}

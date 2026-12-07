@@ -1,0 +1,180 @@
+{
+ "client": "gemini",
+ "llm_used": true,
+ "method": "B",
+ "incident_id": "inc-fc64bc9689",
+ "run_id": "S20-7",
+ "scenario_id": "S20",
+ "split": "test",
+ "reserve": false,
+ "source": "benchmark",
+ "run_path": "benchmark/S20-7",
+ "telemetry_sha256": "5763c77dd48262d4cbfcedafd8c31cabb666a6fafcdab713601fe53740cfc732",
+ "topology_sha256": "8c14aedf3c4672152e451b5cf72872edff04b68906d1be70fd52fdd6c177c4ac",
+ "status": "invalid_output",
+ "failure": {
+  "kind": "schema",
+  "message": "diagnosis: hypotheses[0]: malformed eids in supporting_eids: ['L:65', 'L:73']; diagnosis: hypotheses[1]: malformed eids in supporting_eids: ['L:81', 'L:94']; diagnosis: hypotheses[1]: malformed eids in contradicting_eids: ['L:65', 'L:73']; diagnosis: evidence[0] malformed eid 'L:65'; diagnosis: evidence[1] malformed eid 'L:73'",
+  "errors": [
+   "diagnosis: hypotheses[0]: malformed eids in supporting_eids: ['L:65', 'L:73']",
+   "diagnosis: hypotheses[1]: malformed eids in supporting_eids: ['L:81', 'L:94']",
+   "diagnosis: hypotheses[1]: malformed eids in contradicting_eids: ['L:65', 'L:73']",
+   "diagnosis: evidence[0] malformed eid 'L:65'",
+   "diagnosis: evidence[1] malformed eid 'L:73'"
+  ]
+ },
+ "diagnosis": {
+  "run_id": "inc-fc64bc9689",
+  "abstain": false,
+  "abstain_reason": null,
+  "root_cause_component": "inventory",
+  "mechanism": "error_injection",
+  "affected_components": [
+   "orders",
+   "gateway"
+  ],
+  "confidence": 0.95,
+  "hypotheses": [
+   {
+    "component": "inventory",
+    "mechanism": "error_injection",
+    "likelihood": 0.95,
+    "supporting_eids": [
+     "L:65",
+     "L:73",
+     "S:1d14a033fdab",
+     "S:7846cd99b774"
+    ],
+    "contradicting_eids": [],
+    "rationale": "Inventory service repeatedly throws unhandled RuntimeError exceptions (status 500) during get_stock and reserve operations, which propagate upstream to orders and cause 502 errors at the gateway."
+   },
+   {
+    "component": "orders",
+    "mechanism": "error_injection",
+    "likelihood": 0.05,
+    "supporting_eids": [
+     "L:81",
+     "L:94"
+    ],
+    "contradicting_eids": [
+     "L:65",
+     "L:73"
+    ],
+    "rationale": "Orders service returns 500/502 errors when calling inventory, but logs clearly indicate inventory itself is failing first with internal errors."
+   }
+  ],
+  "evidence": [
+   {
+    "eid": "L:65",
+    "claim": "Inventory service logs an unhandled error while processing get_stock with RuntimeError."
+   },
+   {
+    "eid": "L:73",
+    "claim": "Inventory service logs an unhandled error while processing reserve with RuntimeError."
+   },
+   {
+    "eid": "S:7846cd99b774",
+    "claim": "Inventory reserve span fails with status error."
+   }
+  ],
+  "uncertainties": [
+   "Exact triggering cause of the RuntimeError within the inventory service code."
+  ],
+  "additional_evidence_needed": [
+   "Inventory service internal stack traces or debug logs for the RuntimeError exceptions."
+  ],
+  "proposed_action": {
+   "description": "Inspect inventory service application logs and recent deployments or feature flags for injected errors.",
+   "dry_run_command": "kubectl logs -l service=inventory --tail=200",
+   "requires_approval": true
+  },
+  "usage": {
+   "model": "gemini-3.5-flash-lite",
+   "calls": 1,
+   "input_tokens": 95295,
+   "output_tokens": 601,
+   "latency_s": 4.859
+  },
+  "human_review": {
+   "state": "pending"
+  }
+ },
+ "usage": {
+  "model": "gemini-3.5-flash-lite",
+  "calls": 1,
+  "input_tokens": 95295,
+  "output_tokens": 601,
+  "latency_s": 4.859,
+  "http_retries": 0,
+  "http_429": 0,
+  "cache_hits": 0,
+  "spacing_wait_s": 5.172,
+  "cost_usd": 0.0
+ },
+ "truncation": {
+  "records_offered": 1022,
+  "records_included": 1022,
+  "records_dropped": 0,
+  "truncated": false,
+  "token_cap": 120000,
+  "prompt_tokens_est": 47694
+ },
+ "raw_responses": [
+  "{\n  \"abstain\": false,\n  \"abstain_reason\": null,\n  \"root_cause_component\": \"inventory\",\n  \"mechanism\": \"error_injection\",\n  \"affected_components\": [\n    \"orders\",\n    \"gateway\"\n  ],\n  \"confidence\": 0.95,\n  \"hypotheses\": [\n    {\n      \"component\": \"inventory\",\n      \"mechanism\": \"error_injection\",\n      \"likelihood\": 0.95,\n      \"supporting_eids\": [\n        \"L:65\",\n        \"L:73\",\n        \"S:1d14a033fdab\",\n        \"S:7846cd99b774\"\n      ],\n      \"contradicting_eids\": [],\n      \"rationale\": \"Inventory service repeatedly throws unhandled RuntimeError exceptions (status 500) during get_stock and reserve operations, which propagate upstream to orders and cause 502 errors at the gateway.\"\n    },\n    {\n      \"component\": \"orders\",\n      \"mechanism\": \"error_injection\",\n      \"likelihood\": 0.05,\n      \"supporting_eids\": [\n        \"L:81\",\n        \"L:94\"\n      ],\n      \"contradicting_eids\": [\n        \"L:65\",\n        \"L:73\"\n      ],\n      \"rationale\": \"Orders service returns 500/502 errors when calling inventory, but logs clearly indicate inventory itself is failing first with internal errors.\"\n    }\n  ],\n  \"evidence\": [\n    {\n      \"eid\": \"L:65\",\n      \"claim\": \"Inventory service logs an unhandled error while processing get_stock with RuntimeError.\"\n    },\n    {\n      \"eid\": \"L:73\",\n      \"claim\": \"Inventory service logs an unhandled error while processing reserve with RuntimeError.\"\n    },\n    {\n      \"eid\": \"S:7846cd99b774\",\n      \"claim\": \"Inventory reserve span fails with status error.\"\n    }\n  ],\n  \"uncertainties\": [\n    \"Exact triggering cause of the RuntimeError within the inventory service code.\"\n  ],\n  \"additional_evidence_needed\": [\n    \"Inventory service internal stack traces or debug logs for the RuntimeError exceptions.\"\n  ],\n  \"proposed_action\": {\n    \"description\": \"Inspect inventory service application logs and recent deployments or feature flags for injected errors.\",\n    \"dry_run_command\": \"kubectl logs -l service=inventory --tail=200\"\n  }\n}"
+ ],
+ "config": {
+  "client": "gemini",
+  "model": "gemini-3.5-flash-lite",
+  "price_input_per_1m": 0.0,
+  "price_output_per_1m": 0.0,
+  "max_calls": 4,
+  "max_http_retries": 4,
+  "min_call_interval_s": 4.5,
+  "request_timeout_s": 300.0,
+  "temperature": 0.0,
+  "thinking_level": "(model default)",
+  "max_output_tokens": 8192,
+  "params": {
+   "baseline_frac": 0.25,
+   "metric_k_sigma": 4.0,
+   "metric_rel": 0.5,
+   "metric_floor": {
+    "p95_latency_ms": 50.0,
+    "error_rate": 0.02,
+    "request_rate": 5.0,
+    "cpu_pct": 15.0,
+    "mem_mb": 50.0,
+    "pool_in_use": 2.0,
+    "pool_size": 0.5
+   },
+   "span_slow_factor": 3.0,
+   "span_slow_floor_ms": 100.0,
+   "span_onset_time": "end",
+   "silence_factor": 2.0,
+   "default_interval_s": 15.0,
+   "onset_tolerance_s": null,
+   "ambiguity_margin": 0.2,
+   "min_confidence": 0.5,
+   "abstain_confidence_cap": 0.4,
+   "verifier_penalty": 0.5,
+   "consistency_penalty": 0.7,
+   "max_suspects": 3,
+   "max_log_templates_per_service": 4,
+   "max_traces": 3,
+   "bundle_token_cap": 6000
+  },
+  "params_sha256": "3f895f125cc8409fda7dcfdd8d0104ab731df59e984706d7f19a7a187c28c661",
+  "token_cap_A_B": 120000,
+  "token_spacing": {
+   "input_tokens_per_window": 150000,
+   "window_s": 65.0,
+   "est_chars_per_token": 2.0
+  },
+  "call_cap_C": 4,
+  "topology_sha256": "8c14aedf3c4672152e451b5cf72872edff04b68906d1be70fd52fdd6c177c4ac"
+ },
+ "commit": "11f569b2f255631cd8d2da94fe6ebec1f0126152",
+ "dirty": false,
+ "timestamp": "2026-12-07T13:59:49Z",
+ "wall_s": 10.36
+}

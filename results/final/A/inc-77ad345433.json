@@ -1,0 +1,162 @@
+{
+ "client": "gemini",
+ "llm_used": true,
+ "method": "A",
+ "incident_id": "inc-77ad345433",
+ "run_id": "S07-7",
+ "scenario_id": "S07",
+ "split": "dev",
+ "reserve": false,
+ "source": "benchmark",
+ "run_path": "benchmark/S07-7",
+ "telemetry_sha256": "5ae44a02243a37aa609e281f80a883699e8cbdfe22d22ff2e60010276da8cb5a",
+ "topology_sha256": "8c14aedf3c4672152e451b5cf72872edff04b68906d1be70fd52fdd6c177c4ac",
+ "status": "ok",
+ "failure": null,
+ "diagnosis": {
+  "run_id": "inc-77ad345433",
+  "abstain": false,
+  "abstain_reason": null,
+  "root_cause_component": "db",
+  "mechanism": "latency_injection",
+  "affected_components": [
+   "payments",
+   "orders",
+   "gateway"
+  ],
+  "confidence": 0.95,
+  "hypotheses": [
+   {
+    "component": "db",
+    "mechanism": "latency_injection",
+    "likelihood": 0.95,
+    "supporting_eids": [
+     "L:db:119",
+     "L:db:178",
+     "L:payments:45",
+     "L:payments:48"
+    ],
+    "contradicting_eids": [],
+    "rationale": "Database operations experience noticeable latency spikes as reported by slow queries and downstream payment timeouts when querying the database, leading to retries, 504 errors from payments, and 502 errors from orders and gateway."
+   }
+  ],
+  "evidence": [
+   {
+    "eid": "L:db:119",
+    "claim": "Database logs slow query UPDATE stock took 571ms."
+   },
+   {
+    "eid": "L:db:178",
+    "claim": "Database logs slow query UPDATE stock took 350ms."
+   },
+   {
+    "eid": "L:payments:45",
+    "claim": "Payments service encounters timeouts calling db."
+   },
+   {
+    "eid": "L:payments:48",
+    "claim": "Payments service logs call to db failed due to timeout."
+   }
+  ],
+  "uncertainties": [
+   "Exact source injection mechanism or tool used to trigger the database latency."
+  ],
+  "additional_evidence_needed": [
+   "System metrics (CPU, memory, disk I/O) on the database node during the incident timeframe."
+  ],
+  "proposed_action": {
+   "description": "Inspect database performance metrics and active connections/locks to ensure no query locks or unintended latency injections are occurring.",
+   "dry_run_command": "PGPASSWORD=postgres psql -h db -U postgres -c 'SELECT pid, query, age(clock_timestamp(), query_start), state FROM pg_stat_activity WHERE state != '",
+   "requires_approval": true
+  },
+  "usage": {
+   "model": "gemini-3.5-flash-lite",
+   "calls": 1,
+   "input_tokens": 25056,
+   "output_tokens": 548,
+   "latency_s": 24.0
+  },
+  "human_review": {
+   "state": "pending"
+  }
+ },
+ "usage": {
+  "model": "gemini-3.5-flash-lite",
+  "calls": 1,
+  "input_tokens": 25056,
+  "output_tokens": 548,
+  "latency_s": 24.0,
+  "http_retries": 3,
+  "http_429": 0,
+  "cache_hits": 0,
+  "spacing_wait_s": 45.891,
+  "cost_usd": 0.0
+ },
+ "truncation": {
+  "records_offered": 222,
+  "records_included": 222,
+  "records_dropped": 0,
+  "truncated": false,
+  "token_cap": 120000,
+  "prompt_tokens_est": 14256,
+  "records_offered_all_files": 1085
+ },
+ "raw_responses": [
+  "{\n  \"abstain\": false,\n  \"abstain_reason\": null,\n  \"root_cause_component\": \"db\",\n  \"mechanism\": \"latency_injection\",\n  \"affected_components\": [\n    \"payments\",\n    \"orders\",\n    \"gateway\"\n  ],\n  \"confidence\": 0.95,\n  \"hypotheses\": [\n    {\n      \"component\": \"db\",\n      \"mechanism\": \"latency_injection\",\n      \"likelihood\": 0.95,\n      \"supporting_eids\": [\n        \"L:db:119\",\n        \"L:db:178\",\n        \"L:payments:45\",\n        \"L:payments:48\"\n      ],\n      \"contradicting_eids\": [],\n      \"rationale\": \"Database operations experience noticeable latency spikes as reported by slow queries and downstream payment timeouts when querying the database, leading to retries, 504 errors from payments, and 502 errors from orders and gateway.\"\n    }\n  ],\n  \"evidence\": [\n    {\n      \"eid\": \"L:db:119\",\n      \"claim\": \"Database logs slow query UPDATE stock took 571ms.\"\n    },\n    {\n      \"eid\": \"L:db:178\",\n      \"claim\": \"Database logs slow query UPDATE stock took 350ms.\"\n    },\n    {\n      \"eid\": \"L:payments:45\",\n      \"claim\": \"Payments service encounters timeouts calling db.\"\n    },\n    {\n      \"eid\": \"L:payments:48\",\n      \"claim\": \"Payments service logs call to db failed due to timeout.\"\n    }\n  ],\n  \"uncertainties\": [\n    \"Exact source injection mechanism or tool used to trigger the database latency.\"\n  ],\n  \"additional_evidence_needed\": [\n    \"System metrics (CPU, memory, disk I/O) on the database node during the incident timeframe.\"\n  ],\n  \"proposed_action\": {\n    \"description\": \"Inspect database performance metrics and active connections/locks to ensure no query locks or unintended latency injections are occurring.\",\n    \"dry_run_command\": \"PGPASSWORD=postgres psql -h db -U postgres -c 'SELECT pid, query, age(clock_timestamp(), query_start), state FROM pg_stat_activity WHERE state != '\"}\n  }"
+ ],
+ "config": {
+  "client": "gemini",
+  "model": "gemini-3.5-flash-lite",
+  "price_input_per_1m": 0.0,
+  "price_output_per_1m": 0.0,
+  "max_calls": 4,
+  "max_http_retries": 4,
+  "min_call_interval_s": 4.5,
+  "request_timeout_s": 300.0,
+  "temperature": 0.0,
+  "thinking_level": "(model default)",
+  "max_output_tokens": 8192,
+  "params": {
+   "baseline_frac": 0.25,
+   "metric_k_sigma": 4.0,
+   "metric_rel": 0.5,
+   "metric_floor": {
+    "p95_latency_ms": 50.0,
+    "error_rate": 0.02,
+    "request_rate": 5.0,
+    "cpu_pct": 15.0,
+    "mem_mb": 50.0,
+    "pool_in_use": 2.0,
+    "pool_size": 0.5
+   },
+   "span_slow_factor": 3.0,
+   "span_slow_floor_ms": 100.0,
+   "span_onset_time": "end",
+   "silence_factor": 2.0,
+   "default_interval_s": 15.0,
+   "onset_tolerance_s": null,
+   "ambiguity_margin": 0.2,
+   "min_confidence": 0.5,
+   "abstain_confidence_cap": 0.4,
+   "verifier_penalty": 0.5,
+   "consistency_penalty": 0.7,
+   "max_suspects": 3,
+   "max_log_templates_per_service": 4,
+   "max_traces": 3,
+   "bundle_token_cap": 6000
+  },
+  "params_sha256": "3f895f125cc8409fda7dcfdd8d0104ab731df59e984706d7f19a7a187c28c661",
+  "token_cap_A_B": 120000,
+  "token_spacing": {
+   "input_tokens_per_window": 150000,
+   "window_s": 65.0,
+   "est_chars_per_token": 2.0
+  },
+  "call_cap_C": 4,
+  "topology_sha256": "8c14aedf3c4672152e451b5cf72872edff04b68906d1be70fd52fdd6c177c4ac"
+ },
+ "commit": "11f569b2f255631cd8d2da94fe6ebec1f0126152",
+ "dirty": true,
+ "timestamp": "2026-12-07T12:34:07Z",
+ "wall_s": 70.219
+}

@@ -1,0 +1,179 @@
+{
+ "client": "gemini",
+ "llm_used": true,
+ "method": "B+",
+ "incident_id": "inc-18a56a86f7",
+ "run_id": "S02-7",
+ "scenario_id": "S02",
+ "split": "dev",
+ "reserve": false,
+ "source": "benchmark",
+ "run_path": "benchmark/S02-7",
+ "telemetry_sha256": "82c1fe90acce5d11a8082daabab99ca1641a31f55344743ead2ba3e654411201",
+ "topology_sha256": "8c14aedf3c4672152e451b5cf72872edff04b68906d1be70fd52fdd6c177c4ac",
+ "status": "ok",
+ "failure": null,
+ "diagnosis": {
+  "run_id": "inc-18a56a86f7",
+  "abstain": false,
+  "abstain_reason": null,
+  "root_cause_component": "db",
+  "mechanism": "latency_injection",
+  "affected_components": [
+   "gateway",
+   "orders",
+   "inventory"
+  ],
+  "confidence": 0.95,
+  "hypotheses": [
+   {
+    "component": "db",
+    "mechanism": "latency_injection",
+    "likelihood": 0.95,
+    "supporting_eids": [
+     "L:db:46",
+     "L:db:52",
+     "L:db:54",
+     "S:c840392448ec",
+     "M:db:p95_latency_ms:158"
+    ],
+    "contradicting_eids": [
+     "M:db:error_rate:157"
+    ],
+    "rationale": "Database operations (UPDATE stock and SELECT stock) experience consistent query latencies exceeding 1 second starting around timestamp 19:41:15. This propagates upward causing downstream timeouts in inventory, orders, and gateway without throwing actual database errors."
+   },
+   {
+    "component": "inventory",
+    "mechanism": "resource_exhaustion",
+    "likelihood": 0.05,
+    "supporting_eids": [
+     "M:inventory:pool_in_use:173",
+     "M:inventory:error_rate:169"
+    ],
+    "contradicting_eids": [
+     "L:inventory:69"
+    ],
+    "rationale": "Inventory pool exhaustion occurs as a secondary symptom due to waiting on slow database queries, rather than being the root cause."
+   }
+  ],
+  "evidence": [
+   {
+    "eid": "L:db:46",
+    "claim": "Database logs slow query: UPDATE stock took 1217ms"
+   },
+   {
+    "eid": "M:db:p95_latency_ms:158",
+    "claim": "Database p95 latency jumps to over 1304ms at 19:41:20"
+   },
+   {
+    "eid": "S:c840392448ec",
+    "claim": "Span for db UPDATE stock takes 1216.3ms"
+   }
+  ],
+  "uncertainties": [
+   "Exact source or mechanism of database latency injection (e.g., lock contention vs synthetic delay)."
+  ],
+  "additional_evidence_needed": [
+   "Database active locks and query execution plan diagnostics."
+  ],
+  "proposed_action": {
+   "description": "Inspect active database queries and connection locks to identify the source of query latency.",
+   "dry_run_command": "SELECT pid, query, age(clock_timestamp(), query_start), state FROM pg_stat_activity WHERE state != 'idle';",
+   "requires_approval": true
+  },
+  "usage": {
+   "model": "gemini-3.5-flash-lite",
+   "calls": 1,
+   "input_tokens": 149364,
+   "output_tokens": 706,
+   "latency_s": 4.063
+  },
+  "human_review": {
+   "state": "pending"
+  }
+ },
+ "usage": {
+  "model": "gemini-3.5-flash-lite",
+  "calls": 1,
+  "input_tokens": 149364,
+  "output_tokens": 706,
+  "latency_s": 4.063,
+  "http_retries": 0,
+  "http_429": 0,
+  "cache_hits": 0,
+  "spacing_wait_s": 60.891,
+  "cost_usd": 0.0
+ },
+ "truncation": {
+  "records_offered": 1477,
+  "records_included": 1477,
+  "records_dropped": 0,
+  "truncated": false,
+  "token_cap": 120000,
+  "prompt_tokens_est": 75262
+ },
+ "raw_responses": [
+  "{\n  \"abstain\": false,\n  \"abstain_reason\": null,\n  \"root_cause_component\": \"db\",\n  \"mechanism\": \"latency_injection\",\n  \"affected_components\": [\n    \"gateway\",\n    \"orders\",\n    \"inventory\"\n  ],\n  \"confidence\": 0.95,\n  \"hypotheses\": [\n    {\n      \"component\": \"db\",\n      \"mechanism\": \"latency_injection\",\n      \"likelihood\": 0.95,\n      \"supporting_eids\": [\n        \"L:db:46\",\n        \"L:db:52\",\n        \"L:db:54\",\n        \"S:c840392448ec\",\n        \"M:db:p95_latency_ms:158\"\n      ],\n      \"contradicting_eids\": [\n        \"M:db:error_rate:157\"\n      ],\n      \"rationale\": \"Database operations (UPDATE stock and SELECT stock) experience consistent query latencies exceeding 1 second starting around timestamp 19:41:15. This propagates upward causing downstream timeouts in inventory, orders, and gateway without throwing actual database errors.\"\n    },\n    {\n      \"component\": \"inventory\",\n      \"mechanism\": \"resource_exhaustion\",\n      \"likelihood\": 0.05,\n      \"supporting_eids\": [\n        \"M:inventory:pool_in_use:173\",\n        \"M:inventory:error_rate:169\"\n      ],\n      \"contradicting_eids\": [\n        \"L:inventory:69\"\n      ],\n      \"rationale\": \"Inventory pool exhaustion occurs as a secondary symptom due to waiting on slow database queries, rather than being the root cause.\"\n    }\n  ],\n  \"evidence\": [\n    {\n      \"eid\": \"L:db:46\",\n      \"claim\": \"Database logs slow query: UPDATE stock took 1217ms\"\n    },\n    {\n      \"eid\": \"M:db:p95_latency_ms:158\",\n      \"claim\": \"Database p95 latency jumps to over 1304ms at 19:41:20\"\n    },\n    {\n      \"eid\": \"S:c840392448ec\",\n      \"claim\": \"Span for db UPDATE stock takes 1216.3ms\"\n    }\n  ],\n  \"uncertainties\": [\n    \"Exact source or mechanism of database latency injection (e.g., lock contention vs synthetic delay).\"\n  ],\n  \"additional_evidence_needed\": [\n    \"Database active locks and query execution plan diagnostics.\"\n  ],\n  \"proposed_action\": {\n    \"description\": \"Inspect active database queries and connection locks to identify the source of query latency.\",\n    \"dry_run_command\": \"SELECT pid, query, age(clock_timestamp(), query_start), state FROM pg_stat_activity WHERE state != 'idle';\"\n  }\n}"
+ ],
+ "config": {
+  "client": "gemini",
+  "model": "gemini-3.5-flash-lite",
+  "price_input_per_1m": 0.0,
+  "price_output_per_1m": 0.0,
+  "max_calls": 4,
+  "max_http_retries": 4,
+  "min_call_interval_s": 4.5,
+  "request_timeout_s": 300.0,
+  "temperature": 0.0,
+  "thinking_level": "(model default)",
+  "max_output_tokens": 8192,
+  "params": {
+   "baseline_frac": 0.25,
+   "metric_k_sigma": 4.0,
+   "metric_rel": 0.5,
+   "metric_floor": {
+    "p95_latency_ms": 50.0,
+    "error_rate": 0.02,
+    "request_rate": 5.0,
+    "cpu_pct": 15.0,
+    "mem_mb": 50.0,
+    "pool_in_use": 2.0,
+    "pool_size": 0.5
+   },
+   "span_slow_factor": 3.0,
+   "span_slow_floor_ms": 100.0,
+   "span_onset_time": "end",
+   "silence_factor": 2.0,
+   "default_interval_s": 15.0,
+   "onset_tolerance_s": null,
+   "ambiguity_margin": 0.2,
+   "min_confidence": 0.5,
+   "abstain_confidence_cap": 0.4,
+   "verifier_penalty": 0.5,
+   "consistency_penalty": 0.7,
+   "max_suspects": 3,
+   "max_log_templates_per_service": 4,
+   "max_traces": 3,
+   "bundle_token_cap": 6000
+  },
+  "params_sha256": "3f895f125cc8409fda7dcfdd8d0104ab731df59e984706d7f19a7a187c28c661",
+  "token_cap_A_B": 120000,
+  "token_spacing": {
+   "input_tokens_per_window": 150000,
+   "window_s": 65.0,
+   "est_chars_per_token": 2.0
+  },
+  "call_cap_C": 4,
+  "topology_sha256": "8c14aedf3c4672152e451b5cf72872edff04b68906d1be70fd52fdd6c177c4ac"
+ },
+ "commit": "11f569b2f255631cd8d2da94fe6ebec1f0126152",
+ "dirty": false,
+ "timestamp": "2026-12-07T12:13:38Z",
+ "wall_s": 0.329,
+ "derived_from": "B",
+ "bplus": {
+  "attempted": false,
+  "reason": "B passed validation: B+ is B's output, no repair call",
+  "b_source": "this run"
+ }
+}
