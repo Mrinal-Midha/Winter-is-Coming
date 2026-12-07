@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Winter Is Coming · Incident Investigator</title>
+<style>
+:root{
+  --bg:#0a0e16; --panel:#111827; --panel2:#0f1522; --line:#1f2a3d; --line2:#2a3850;
+  --text:#e8eef9; --muted:#9aa9c2; --faint:#7d8ca6;
+  --cyan:#4cc9f0; --red:#ff5d6c; --amber:#ffb020; --green:#3ddc97; --violet:#8b7cf6; --grey:#6b7c99;
+  --r:12px; --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;min-height:100vh}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer}
+.mono{font-family:var(--mono)}
+header{display:flex;align-items:center;gap:14px;padding:0 20px;height:62px;border-bottom:1px solid var(--line);background:var(--panel2);position:sticky;top:0;z-index:10}
+.logo{display:flex;align-items:center;gap:10px;font-weight:650;font-size:16px;white-space:nowrap}
+.logo i{width:26px;height:26px;border-radius:8px;background:linear-gradient(135deg,var(--cyan),var(--violet));display:inline-block}
+.logo small{color:var(--muted);font-weight:500;font-size:14px}
+.picker{display:flex;align-items:center;gap:8px;background:var(--panel);border:1px solid var(--line2);border-radius:9px;padding:4px 6px 4px 12px}
+.picker label{color:var(--muted);font-size:14px}
+.picker select{background:transparent;border:0;font-weight:600;font-size:15px;padding:4px;min-width:150px}
+.picker select option{background:var(--panel)}
+.chk{display:flex;align-items:center;gap:7px;font-size:14px;color:var(--muted);white-space:nowrap}
+.chip{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line2);border-radius:999px;padding:4px 11px;font-size:13px;color:var(--muted);white-space:nowrap}
+.chip .dot{width:7px;height:7px;border-radius:50%;background:currentColor}
+.chip.ro{color:var(--green);border-color:#1d4a3a;background:#0e2a22}
+.spacer{flex:1}
+.btn{background:var(--cyan);color:#05212b;border:0;border-radius:9px;padding:9px 18px;font-weight:650;font-size:15px;white-space:nowrap}
+.btn:disabled{background:#26415a;color:#9fb6cc;cursor:progress}
+.btn.ghost{background:transparent;color:var(--text);border:1px solid var(--line2)}
+.badge{display:inline-flex;align-items:center;gap:8px;border-radius:999px;padding:5px 13px;font-size:14px;font-weight:650;border:1px solid;white-space:nowrap}
+.badge .dot{width:8px;height:8px;border-radius:50%;background:currentColor}
+.badge[hidden]{display:none}
+.layout{display:grid;grid-template-columns:230px 1fr;min-height:calc(100vh - 62px)}
+nav{border-right:1px solid var(--line);padding:16px 12px;background:var(--panel2);overflow:auto}
+nav h6{font-size:13px;letter-spacing:.8px;color:var(--faint);margin:8px 8px 8px;text-transform:uppercase;font-weight:650}
+.item{display:block;width:100%;text-align:left;background:transparent;border:0;border-radius:8px;padding:8px 10px;margin-bottom:2px;color:var(--muted);font-size:14px}
+.item b{color:var(--text);font-weight:600;font-size:14px}
+.item small{display:block;font-size:13px;color:var(--faint)}
+.item:hover{background:#121c30}.item.on{background:#16213a}.item.on b{color:var(--cyan)}
+nav .note{margin:18px 8px 0;font-size:13px;color:var(--faint);border-top:1px solid var(--line);padding-top:12px}
+main{padding:18px 22px 40px;min-width:0}
+.banner{border-radius:var(--r);padding:12px 16px;margin-bottom:14px;font-size:15px;border:1px solid}
+.banner[hidden]{display:none}
+.grid{display:grid;grid-template-columns:repeat(12,1fr);gap:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:16px 18px;min-width:0}
+.card h3{font-size:13px;letter-spacing:.8px;color:var(--muted);text-transform:uppercase;font-weight:650;margin-bottom:12px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.c-hero{grid-column:span 8;background:linear-gradient(135deg,#171126 0%,#111827 55%);border-color:#2f2547}
+.c-unc{grid-column:span 4}
+.c-graph{grid-column:span 12}
+.c-evid{grid-column:span 7}
+.c-side{grid-column:span 5;display:flex;flex-direction:column;gap:14px}
+.eyebrow{font-size:13px;letter-spacing:1px;color:var(--red);font-weight:700;text-transform:uppercase}
+.hero-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:6px;flex-wrap:wrap}
+.origin{font-size:42px;font-weight:700;letter-spacing:-.5px;line-height:1.15;margin:4px 0 8px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.pill{font-size:16px;font-weight:600;background:#3a1820;color:#ff9aa5;border:1px solid #5a2430;border-radius:8px;padding:4px 12px;letter-spacing:0;font-family:var(--mono)}
+.why{color:#c3cee2;max-width:760px;margin-bottom:14px;font-size:15px}
+.meta{display:flex;gap:28px;align-items:flex-start;flex-wrap:wrap}
+.meta small{color:var(--muted);display:block;margin-bottom:5px;font-size:13px}
+.lik{min-width:220px}
+.lik b{font-size:22px}
+.lik em{font-style:normal;font-size:13px;color:var(--faint);margin-left:8px}
+.bar{height:8px;border-radius:99px;background:#1b2538;overflow:hidden;margin-top:6px}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--cyan),var(--violet));border-radius:99px}
+.tag{display:inline-block;border:1px solid #5a4410;background:#2a2008;color:#ffcf6b;border-radius:7px;padding:2px 9px;font-size:14px;margin:0 6px 4px 0}
+.ok{color:var(--green)}.warnc{color:var(--amber)}
+.list{list-style:none}
+.list li{padding:9px 0;border-bottom:1px solid var(--line)}
+.list li:last-child{border-bottom:0}
+.list b{display:block;font-weight:600;font-size:15px}
+.list .s{color:var(--muted);font-size:14px;display:block}
+.toggles{display:flex;gap:22px;flex-wrap:wrap;margin-bottom:12px}
+.tog{display:flex;flex-direction:column;gap:2px;max-width:330px}
+.tog label{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:600;cursor:pointer;color:var(--text)}
+.tog small{font-size:13px;color:var(--muted);padding-left:26px}
+.tog i{display:inline-block;width:22px;height:12px;border-radius:3px}
+.sw-dep{border:2px solid #8796b0;background:#1a2336}
+.sw-sym{border:2.5px solid var(--amber);background:transparent}
+.sw-inf{border:2.5px dashed var(--red);background:transparent}
+.graphwrap{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:8px;overflow-x:auto}
+.graphwrap svg{display:block;margin:0 auto;max-width:1180px}
+svg text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.tl{position:relative;padding-left:24px}
+.tl:before{content:"";position:absolute;left:8px;top:8px;bottom:8px;width:2px;background:var(--line2)}
+.ev{position:relative;display:block;width:100%;text-align:left;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:10px}
+.ev:hover,.ev.sel{border-color:var(--cyan);background:#0f1b2c}
+.ev:before{content:"";position:absolute;left:-21px;top:15px;width:11px;height:11px;border-radius:50%;background:var(--bg);border:2px solid var(--amber)}
+.ev.root:before{border-color:var(--red);background:var(--red)}
+.ev .id{color:var(--cyan);font-size:14px;font-weight:650}
+.ev .t{color:var(--muted);font-size:14px;margin-left:8px}
+.ev .m{margin-top:3px;color:#c3cee2;font-size:14px}
+.sev{float:right;font-size:13px;font-weight:700;border-radius:6px;padding:1px 8px}
+.sev.c{background:#3a1820;color:#ff9aa5}.sev.e{background:#3a2210;color:#ffb27a}.sev.w{background:#2a2008;color:#ffcf6b}.sev.i{background:#152033;color:#9aa9c2}
+.hint{color:var(--faint);font-size:13px;margin-top:4px}
+.act{background:var(--panel2);border:1px dashed var(--line2);border-radius:10px;padding:12px 14px;margin-bottom:10px}
+.act .st{float:right;font-size:13px;color:var(--amber)}
+.act code{display:block;margin-top:6px;font:13px var(--mono);color:var(--muted)}
+.usage{display:grid;grid-template-columns:1fr 1fr;gap:12px 18px}
+.usage small{display:block;color:var(--muted);font-size:13px}
+.usage b{font-size:16px;font-weight:650;word-break:break-word}
+.drawer{position:fixed;top:0;right:0;bottom:0;width:460px;max-width:100%;background:#0c1220;border-left:1px solid var(--line2);box-shadow:-20px 0 50px rgba(0,0,0,.5);padding:20px;transform:translateX(105%);transition:transform .18s ease;z-index:30;overflow:auto}
+.drawer.open{transform:none}
+.drawer h4{font-size:13px;letter-spacing:.8px;color:var(--muted);text-transform:uppercase;margin:14px 0 6px}
+.drawer .did{font-size:20px;font-weight:700;color:var(--cyan);margin-bottom:6px;font-family:var(--mono);word-break:break-all}
+.kv{display:grid;grid-template-columns:110px 1fr;gap:7px 10px;margin:10px 0}
+.kv dt{color:var(--muted);font-size:14px}.kv dd{font-size:14px;word-break:break-word}
+pre{background:#080c14;border:1px solid var(--line);border-radius:10px;padding:12px;font:13px/1.55 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;color:#cfe3ff}
+.x{float:right;background:transparent;border:1px solid var(--line2);border-radius:8px;padding:4px 12px;color:var(--muted);font-size:14px}
+.sk{background:linear-gradient(90deg,#141c2d 25%,#1b2640 37%,#141c2d 63%);background-size:400% 100%;animation:sh 1.3s infinite;border-radius:10px}
+@keyframes sh{0%{background-position:100% 50%}100%{background-position:0 50%}}
+.emptybox{border:1px dashed var(--line2);border-radius:var(--r);padding:80px 20px;text-align:center;color:var(--muted);font-size:15px}
+.emptybox b{display:block;font-size:20px;color:var(--text);margin-bottom:8px}
+[hidden]{display:none !important}
+@media (max-width:1200px){.c-hero,.c-unc,.c-evid,.c-side{grid-column:span 12}}
+@media (max-width:900px){.layout{grid-template-columns:1fr}nav{display:none}header{flex-wrap:wrap;height:auto;padding:10px}}
+</style>
+</head>
+<body data-state="empty">
+<header>
+  <div class="logo"><i></i>Winter Is Coming <small>Incident Investigator</small></div>
+  <div class="picker"><label for="run">Incident</label><select id="run" aria-label="Incident to investigate"></select></div>
+  <label class="chk" title="Off: the run skips the local response cache. Without a key this server never calls the model, so the run fails."><input type="checkbox" id="cache" checked> Use response cache</label>
+  <span class="chip ro"><span class="dot"></span>Read-only · nothing is executed</span>
+  <span class="spacer"></span>
+  <span id="badge" class="badge" hidden><span class="dot"></span><span id="badgeText"></span></span>
+  <button class="btn" id="go">Investigate</button>
+</header>
+
+<div class="layout">
+<nav aria-label="Investigations">
+  <h6>Saved replays</h6>
+  <div id="savedList"></div>
+  <h6 style="margin-top:16px">This session</h6>
+  <div id="liveList"></div>
+  <div class="note">Dependency graph, first anomalies and ranking are computed from telemetry. Only the root-cause diagnosis comes from the model.</div>
+</nav>
+
+<main>
+  <div id="banner" class="banner" hidden></div>
+  <div id="ctxBanner" class="banner" hidden style="color:#ffcf6b;background:#2a2008;border-color:#5a4410"></div>
+
+  <div id="skeleton" hidden>
+    <div class="grid">
+      <div class="sk" style="grid-column:span 8;height:210px"></div><div class="sk" style="grid-column:span 4;height:210px"></div>
+      <div class="sk" style="grid-column:span 12;height:300px"></div>
+      <div class="sk" style="grid-column:span 7;height:240px"></div><div class="sk" style="grid-column:span 5;height:240px"></div>
+    </div>
+  </div>
+
+  <div id="empty"><div class="emptybox"><b>Select an incident to investigate</b>Choose an incident above and press Investigate, or open a saved replay on the left.</div></div>
+
+  <div id="content" class="grid" hidden>
+    <section class="card c-hero" id="hero"></section>
+    <section class="card c-unc"><h3>Uncertainty &amp; alternatives</h3><div id="unc"></div></section>
+
+    <section class="card c-graph">
+      <h3>Service dependency view</h3>
+      <div class="toggles" id="toggles">
+        <div class="tog"><label><input type="checkbox" id="tDep" checked><i class="sw-dep"></i>Dependencies</label>
+          <small>Topology facts: who calls whom, from the system map.</small></div>
+        <div class="tog"><label><input type="checkbox" id="tSym" checked><i class="sw-sym"></i>Observed symptoms</label>
+          <small>Telemetry facts: first anomaly per service, from logs, metrics and spans.</small></div>
+        <div class="tog" id="togInf"><label><input type="checkbox" id="tInf" checked><i class="sw-inf"></i>Inferred root cause</label>
+          <small>Model diagnosis, checked by the verifier. Not a fact.</small></div>
+      </div>
+      <div class="graphwrap"><svg id="graph" role="img" aria-label="Service dependency graph"></svg></div>
+    </section>
+
+    <section class="card c-evid">
+      <h3><span id="evTitle">Evidence timeline</span><span class="chip">click an ID for the raw record</span></h3>
+      <div class="tl" id="timeline"></div>
+      <p class="hint" id="ranking"></p>
+      <p class="hint" id="contrast"></p>
+    </section>
+
+    <div class="c-side">
+      <section class="card" id="actCard">
+        <h3>Suggested next step (dry run)</h3>
+        <div id="act"></div>
+        <p class="hint">Read-only. Suggested actions are shown as dry runs and are never executed.</p>
+      </section>
+      <section class="card"><h3>Run details</h3><div class="usage" id="details"></div></section>
+    </div>
+  </div>
+</main>
+</div>
+
+<aside class="drawer" id="drawer" aria-label="Raw record inspector">
+  <button class="x" id="close">Close</button>
+  <h4 style="margin-top:0">Raw record inspector</h4>
+  <div id="drawerBody"></div>
+</aside>
+
+<script id="view-logic">
+// Pure functions: everything the page shows is derived here from the API's view object (GET /demo/incidents/{key}).
+// No DOM access, so tests run them under Node against real API responses. Nothing is invented: a field the
+// record does not contain is not shown.
+var VL = (function () {
+  const LABELS = { cached: "Cached model response", fresh: "Fresh model execution", replay: "Saved investigation replay",
+    unknown: "Unknown execution mode", failed: "Failed", mock: "Mock client (no model)", loading: "Investigating…" };
+  const COLORS = { cached: ["#4cc9f0", "#0c2733", "#1b4a60"], fresh: ["#3ddc97", "#0e2a22", "#1d4a3a"],
+    replay: ["#a99cff", "#1a1633", "#3a3270"], unknown: ["#b4c0d6", "#151d2d", "#2a3850"],
+    failed: ["#ffb020", "#2a2008", "#5a4410"], mock: ["#d9a6ff", "#24133a", "#4a2a70"], loading: ["#4cc9f0", "#0c2733", "#1b4a60"] };
+
+  function stateOf(view) {                       // page state: empty | loading | backend execution mode
+    if (!view) return "empty";
+    if (view.status === "running") return "loading";
+    const k = (view.mode || {}).key;
+    if (k === "saved") return "replay";
+    if (view.status === "failed" || k === "failed") return "failed";
+    if (k === "cached" || k === "fresh" || k === "mock") return k;
+    return "unknown";
+  }
+  function badgeFor(view) {
+    const s = stateOf(view);
+    if (s === "empty") return null;
+    return { state: s, label: LABELS[s], color: COLORS[s] };
+  }
+  function callNumbers(view) {
+    const e = (view && view.execution) || {};
+    if (e.calls_attempted == null) return null;
+    return `Calls attempted ${e.calls_attempted} · responses received ${e.responses_received ?? 0} · ` +
+      `from cache ${e.cached_responses ?? 0} · HTTP requests sent ${e.http_requests_sent ?? 0}`;
+  }
+  function bannerFor(view) {
+    const s = stateOf(view), e = (view && view.execution) || {};
+    if (s === "empty") return null;
+    if (s === "loading") return "Investigating: the engine is analysing the telemetry and producing a diagnosis for this incident…";
+    if (s === "cached") return `Cached model response: no new model call was made. The answer was replayed from the local response cache (${e.cached_responses} cached response, ${e.http_requests_sent} HTTP requests sent).`;
+    if (s === "fresh") return `Fresh model execution: the answer came from a model call made for this run (${e.http_requests_sent} HTTP request(s) sent).`;
+    if (s === "replay") {
+      const m = view.saved_meta || {};
+      return `Saved investigation replay: this is a stored record${m.file ? " (" + m.file + ")" : ""}. No model was called this session; the analysis was recomputed from the saved telemetry.`;
+    }
+    if (s === "failed") {
+      const kinds = (e.failure_kinds || []).filter(Boolean), msg = view.failure && view.failure.message;
+      return `Failed: no diagnosis was produced. ${callNumbers(view) || ""}${kinds.length ? ". Failure: " + kinds.join(", ") : ""}${msg ? " (" + msg + ")" : ""}.`;
+    }
+    if (s === "mock") return "Mock client: a canned answer for plumbing tests, not a model result. Never used in metrics.";
+    return "Unknown execution mode: the record does not prove whether this answer came from a fresh model call or the cache.";
+  }
+  function contextNote(view) {
+    if (!view || !view.extra_context_used || !view.alert) return null;
+    const a = view.alert;
+    return `Extra context used: the alert (${[a.service, a.summary].filter(Boolean).join(": ")}) was sent to the model, so this prompt differs from the benchmark prompt.`;
+  }
+  function hasDiagnosis(view) { return !!(view && view.diagnosis && stateOf(view) !== "failed"); }
+  function heroFor(view) {
+    const s = stateOf(view);
+    if (s === "failed") return { kind: "failed", calls: callNumbers(view) };
+    if (!hasDiagnosis(view)) return null;
+    const d = view.diagnosis, h = (d.hypotheses || [])[0] || null, ec = view.evidence_check;
+    const base = { likelihood: d.confidence, affected: d.affected_components || [], nHyp: (d.hypotheses || []).length,
+      resolves: ec ? `${ec.resolve} of ${ec.cited} cited IDs resolve to raw telemetry` : null };
+    if (d.abstain) return { kind: "abstained", reason: d.abstain_reason, ...base };
+    return { kind: "diagnosis", component: d.root_cause_component, mechanism: d.mechanism,
+      rationale: h ? h.rationale : null, ...base };
+  }
+  function layersFor(view) {
+    const c = view && view.causal;
+    return { dependencies: !!(c && c.topology), symptoms: !!(c && c.symptoms), inferred: !!(c && hasDiagnosis(view)) };
+  }
+  function contrastLine(view) {
+    const r = view && view.causal && view.causal.symptoms && view.causal.symptoms.error_count_ranking;
+    if (!r || !r.length) return null;
+    return "ERROR/CRITICAL log counts (shown for contrast, not used for ranking): " + r.map(x => `${x[0]} ${x[1]}`).join(", ");
+  }
+  function rankingLine(view) {
+    const r = view && view.causal && view.causal.symptoms && view.causal.symptoms.ranking;
+    if (!r || !r.length) return null;
+    return "Time-aware ranking (telemetry): " + r.map(x => x.service).join(" → ");
+  }
+  function hhmmss(ts) { return typeof ts === "string" && ts.length >= 23 ? ts.slice(11, 23) : (ts || ""); }
+  function timelineFor(view) {
+    const s = stateOf(view);
+    if (s === "failed" || !hasDiagnosis(view)) {
+      const on = (view && view.causal && view.causal.symptoms.onsets) || [];
+      return { title: "First anomalies (from telemetry)", items: on.map(o => ({ eid: o.eid, time: o.onset,
+        sev: o.signal, text: `${o.service} · ${((o.signals || {})[o.signal] || {}).detail || o.signal}`, root: false })) };
+    }
+    const sup = new Set((((view.diagnosis.hypotheses || [])[0] || {}).supporting_eids) || []);
+    return { title: "Evidence timeline", items: (view.evidence_items || []).map(i => ({ eid: i.eid, time: hhmmss(i.timestamp),
+      sev: i.level || i.span_status || i.kind || "", text: `${i.service || ""}${i.claim ? " · " + i.claim : ""}`,
+      root: sup.has(i.eid) && !view.diagnosis.abstain, resolves: i.resolves })) };
+  }
+  function actionFor(view) {
+    if (!hasDiagnosis(view)) return null;
+    const pa = view.diagnosis.proposed_action || {};
+    if (!pa.description && !pa.dry_run_command) return null;
+    return { description: pa.description || "", command: pa.dry_run_command || "" };
+  }
+  function runDetails(view) {
+    if (!view || stateOf(view) === "loading") return [];
+    const d = view.diagnosis || {}, u = d.usage || {}, rows = [], ec = view.evidence_check, bs = view.bundle_stats;
+    if (u.model) rows.push(["Model", u.model]);
+    if (view.prompt && view.prompt.version) rows.push(["Method / prompt", "C · " + view.prompt.version]);
+    if (u.input_tokens != null && u.output_tokens != null && stateOf(view) !== "failed") rows.push(["Input / output tokens", `${u.input_tokens.toLocaleString("en-US")} / ${u.output_tokens.toLocaleString("en-US")}`]);
+    if (u.latency_s != null && stateOf(view) !== "failed") rows.push(["Model latency", `${u.latency_s} s`]);
+    const e = view.execution || {};
+    if (e.calls_attempted != null) rows.push(["Calls", `${e.calls_attempted} attempted · ${e.cached_responses ?? 0} from cache · ${e.http_requests_sent ?? 0} HTTP sent`]);
+    if (bs && bs.eids != null) rows.push(["Evidence bundle", `${bs.eids} records`]);
+    if (ec && hasDiagnosis(view)) rows.push(["Evidence resolves", `${ec.resolve} of ${ec.cited}`]);
+    if (view.saved_meta && view.saved_meta.timestamp) rows.push(["Stored record", `${view.saved_meta.timestamp} · ${String(view.saved_meta.commit || "").slice(0, 7)}`]);
+    return rows;
+  }
+  function sevClass(sev) {
+    const s = String(sev || "").toUpperCase();
+    return s === "CRITICAL" ? "c" : (s === "ERROR" || s === "TIMEOUT") ? "e" : (s === "WARN" || s === "WARNING") ? "w" : "i";
+  }
+  return { LABELS, stateOf, badgeFor, bannerFor, contextNote, heroFor, layersFor, contrastLine, rankingLine,
+    timelineFor, actionFor, runDetails, callNumbers, hhmmss, sevClass, hasDiagnosis };
+})();
+if (typeof module !== "undefined") module.exports = VL;
+</script>
+
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+let current = null, pollTimer = null, busy = false;
+
+async function api(method, url, body) {
+  const r = await fetch(url, { method, headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(r.status === 404 ? "Not found" : (j.detail || ("HTTP " + r.status)));
+  return j;
+}
+
+// ---------------------------------------------------------------- lists and picker (allowed incidents only)
+async function loadIncidents() {
+  const data = await api("GET", "/demo/incidents");
+  const sel = $("#run"), keep = sel.value;
+  sel.innerHTML = data.startable.map(r => `<option value="${esc(r.run)}">${esc(r.run)}${r.kind === "dev benchmark" ? " (dev)" : ""}</option>`).join("");
+  if (keep) sel.value = keep;
+  $("#savedList").innerHTML = data.saved.slice().sort((a, b) => a.run.localeCompare(b.run)).map(s => `<button class="item ${current && current.key === s.key ? "on" : ""}" data-key="${esc(s.key)}"><b>${esc(s.run)}</b><small>stored record</small></button>`).join("")
+    || `<small class="hint" style="padding:0 10px">none</small>`;
+  $("#liveList").innerHTML = data.live.map(l => `<button class="item ${current && current.key === l.key ? "on" : ""}" data-key="${esc(l.key)}"><b>${esc(l.run)}</b><small>${esc(l.mode)}</small></button>`).join("")
+    || `<small class="hint" style="padding:0 10px;display:block">No investigations yet.</small>`;
+}
+document.addEventListener("click", e => {
+  const it = e.target.closest(".item"); if (it) { openIncident(it.dataset.key); return; }
+  const ev = e.target.closest("[data-eid]"); if (ev && current) openRecord(ev.dataset.eid);
+});
+
+// ---------------------------------------------------------------- investigate / open / poll
+async function investigate(run) {
+  if (busy) return;
+  setBusy(true);
+  renderLoading(run);
+  try {
+    const res = await api("POST", "/demo/investigate", { run, use_cache: $("#cache").checked });
+    await openIncident(res.key);
+  } catch (e) { setBusy(false); showError(e.message); }
+}
+$("#go").onclick = () => investigate($("#run").value);
+
+async function openIncident(key) {
+  clearTimeout(pollTimer);
+  let v;
+  try { v = await api("GET", "/demo/incidents/" + encodeURIComponent(key)); }
+  catch (e) { setBusy(false); showError(e.message); return; }
+  current = v;
+  if (v.run) $("#run").value = v.run;
+  history.replaceState(null, "", "#key=" + encodeURIComponent(key));
+  render(v);
+  loadIncidents();
+  if (VL.stateOf(v) === "loading") { setBusy(true); pollTimer = setTimeout(() => openIncident(key), 700); }
+  else setBusy(false);
+}
+function setBusy(on) { busy = on; const b = $("#go"); b.disabled = on; b.textContent = on ? "Investigating…" : "Investigate"; }
+
+// ---------------------------------------------------------------- render
+function setBadge(view) {
+  const b = VL.badgeFor(view), el = $("#badge");
+  if (!b) { el.hidden = true; return; }
+  el.hidden = false; $("#badgeText").textContent = b.label;
+  el.style.cssText = `color:${b.color[0]};background:${b.color[1]};border-color:${b.color[2]}`;
+}
+function setBanner(view) {
+  const t = VL.bannerFor(view), el = $("#banner"), b = VL.badgeFor(view);
+  el.hidden = !t; if (!t) return;
+  el.textContent = t; el.style.cssText = `color:${b.color[0]};background:${b.color[1]};border-color:${b.color[2]}`;
+  const c = VL.contextNote(view); $("#ctxBanner").hidden = !c; if (c) $("#ctxBanner").textContent = c;
+}
+function show(which) {
+  document.body.dataset.state = which;
+  $("#empty").hidden = which !== "empty"; $("#skeleton").hidden = which !== "loading"; $("#content").hidden = which === "empty" || which === "loading";
+}
+function renderLoading(run) {
+  const v = { status: "running", run };
+  setBadge(v); setBanner(v); $("#ctxBanner").hidden = true; show("loading");
+}
+function showError(msg) {
+  setBadge(null); show("empty");
+  const el = $("#banner"); el.hidden = false; el.textContent = "Could not load: " + msg;
+  el.style.cssText = "color:#ff9aa5;background:#2a1218;border-color:#5a2430";
+}
+function render(v) {
+  const s = VL.stateOf(v);
+  setBadge(v); setBanner(v);
+  if (s === "loading") { show("loading"); return; }
+  show("content");
+  renderHero(v); renderUnc(v); renderGraph(v); renderTimeline(v); renderAction(v); renderDetails(v);
+}
+
+function renderHero(v) {
+  const h = VL.heroFor(v), el = $("#hero");
+  if (!h) { el.innerHTML = `<div class="eyebrow" style="color:var(--muted)">No diagnosis in this record</div>`; return; }
+  if (h.kind === "failed") {
+    el.innerHTML = `<div class="eyebrow" style="color:var(--amber)">No diagnosis available</div>
+      <div class="origin" style="font-size:32px">The model did not answer</div>
+      <p class="why">${esc(h.calls || "")}. The dependency view, first anomalies and ranking below are computed from telemetry without the model, so they are still valid, but no root cause is claimed.</p>
+      <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><button class="btn ghost" id="retry">Retry investigation</button>
+      <span class="hint" style="margin:0">Runs this incident again. With the response cache on, it replays a saved response if one exists; without a key this server never calls the model.</span></div>`;
+    $("#retry").onclick = () => investigate(v.run);
+    return;
+  }
+  const lik = typeof h.likelihood === "number" ? h.likelihood : null;
+  const likHtml = lik === null ? "" : `<div class="lik"><small>Model-reported likelihood</small><b>${lik.toFixed(2)}</b><em>not calibrated</em>
+      <div class="bar"><i style="width:${Math.round(Math.max(0, Math.min(1, lik)) * 100)}%"></i></div></div>`;
+  const aff = h.affected.length ? `<div><small>Affected upstream callers</small>${h.affected.map(a => `<span class="tag">${esc(a)}</span>`).join("")}</div>` : "";
+  const res = h.resolves ? `<div><small>Supporting evidence</small><span class="mono ok" style="font-size:14px">${esc(h.resolves)}</span></div>` : "";
+  if (h.kind === "abstained") {
+    el.innerHTML = `<div class="hero-top"><span class="eyebrow" style="color:var(--amber)">No single root cause claimed</span><span class="chip">${h.nHyp} hypotheses · abstained</span></div>
+      <div class="origin" style="font-size:32px">The model abstained</div><p class="why">${esc(h.reason || "")}</p><div class="meta">${likHtml}${aff}${res}</div>`;
+    return;
+  }
+  el.innerHTML = `<div class="hero-top"><span class="eyebrow">Likely originating component</span><span class="chip">${h.nHyp} hypothesis${h.nHyp === 1 ? "" : "es"} · no abstention</span></div>
+    <div class="origin">${esc(h.component)} <span class="pill">${esc(h.mechanism)}</span></div>
+    ${h.rationale ? `<p class="why">${esc(h.rationale)}</p>` : ""}
+    <div class="meta">${likHtml}${aff}${res}</div>`;
+}
+
+function renderUnc(v) {
+  const el = $("#unc");
+  if (!VL.hasDiagnosis(v)) { el.innerHTML = `<p class="hint" style="font-size:14px">Not available. Without a model answer there are no hypotheses, no stated uncertainty and no verifier result. The evidence on this page is computed from telemetry only.</p>`; return; }
+  const d = v.diagnosis, hy = d.hypotheses || [], vf = v.verifier || {};
+  const alt = hy.length > 1 ? hy.slice(1).map(x => `${esc(x.component)} / ${esc(x.mechanism)} (likelihood ${x.likelihood})`).join("<br>")
+    : (hy.length === 1 ? `None returned (single hypothesis, likelihood ${hy[0].likelihood})` : "None");
+  const fp = (vf.first_pass || []).length ? (vf.first_pass || []).map(x => esc(x.kind)).join(", ") : "no problems";
+  el.innerHTML = `<ul class="list">
+    <li><b>Uncertainty stated</b><span class="s">${(d.uncertainties || []).length ? d.uncertainties.map(esc).join("<br>") : "None stated by the model"}</span></li>
+    <li><b>Alternative hypotheses</b><span class="s">${alt}</span></li>
+    <li><b>Additional evidence needed</b><span class="s">${(d.additional_evidence_needed || []).length ? d.additional_evidence_needed.map(esc).join("<br>") : "None"}</span></li>
+    <li><b>Verifier</b><span class="s">First pass: ${fp} · repaired: ${vf.repaired ? "yes" : "no"} · abstention gates fired: ${(vf.gates_fired || []).length ? esc(vf.gates_fired.join(", ")) : "none"}</span></li></ul>`;
+}
+
+// ---------------------------------------------------------------- dependency graph (layout computed from the topology)
+const NW = 172, NH = 56, COLW = 255, MX = 24, ROWGAP = 196, TOP = 70;
+function layout(edges, extra) {
+  const nodes = [...new Set(edges.flat().concat(extra))];
+  const parents = Object.fromEntries(nodes.map(n => [n, edges.filter(e => e[1] === n).map(e => e[0])]));
+  const depth = {}; const d = n => depth[n] ?? (depth[n] = parents[n].length ? 1 + Math.max(...parents[n].map(d)) : 0);
+  nodes.forEach(d);
+  const cols = {}; nodes.forEach(n => (cols[depth[n]] = cols[depth[n]] || []).push(n));
+  const maxRows = Math.max(...Object.values(cols).map(c => c.length));
+  const H = TOP + (maxRows - 1) * ROWGAP + NH + 86, pos = {};
+  Object.entries(cols).forEach(([c, ns]) => {
+    const span = (ns.length - 1) * ROWGAP, y0 = TOP + ((maxRows - 1) * ROWGAP - span) / 2;
+    ns.forEach((n, i) => pos[n] = { x: MX + Number(c) * COLW, y: y0 + i * ROWGAP });
+  });
+  const W = MX * 2 + (Math.max(...Object.keys(cols).map(Number))) * COLW + NW;
+  return { nodes, pos, W, H };
+}
+function renderGraph(v) {
+  const L = v.causal, svg = $("#graph");
+  if (!L) { svg.innerHTML = ""; return; }
+  const edges = (L.topology.edges || []).map(s => s.split(" -> "));
+  const unobs = new Set(L.topology.unobserved_services || []);
+  const g = layout(edges, [...unobs]);
+  svg.setAttribute("viewBox", `0 0 ${g.W} ${g.H}`); svg.setAttribute("width", "100%");
+  const onset = {}; (L.symptoms.onsets || []).forEach((o, i) => onset[o.service] = { ...o, order: i + 1 });
+  const inf = VL.hasDiagnosis(v) ? L.inferred : null;
+  const root = inf && !inf.abstain ? inf.root_cause_component : null;
+  const affected = new Set(inf && !inf.abstain ? inf.affected_components || [] : []);
+  const obs = L.topology.observed_edges || {};
+  let dep = "", base = "", sym = "", infl = "";
+  edges.forEach(([a, b]) => {
+    const p = g.pos[a], q = g.pos[b], x1 = p.x + NW, y1 = p.y + NH / 2, x2 = q.x - 4, y2 = q.y + NH / 2, mx = (x1 + x2) / 2;
+    dep += `<path d="M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}" fill="none" stroke="#8796b0" stroke-width="2" marker-end="url(#adep)"><title>${esc(a)} calls ${esc(b)} (${obs[a + " -> " + b] || 0} spans observed)</title></path>`;
+  });
+  g.nodes.forEach(n => {
+    const p = g.pos[n], dim = unobs.has(n);
+    base += `<g><rect x="${p.x}" y="${p.y}" width="${NW}" height="${NH}" rx="11" fill="#111a2b" stroke="${dim ? "#3a4a66" : "#6b7c99"}" stroke-width="1.6" ${dim ? 'stroke-dasharray="5 4"' : ""}/>
+      <text x="${p.x + NW / 2}" y="${p.y + 34}" text-anchor="middle" fill="${dim ? "#7d8ca6" : "#e8eef9"}" font-size="16" font-weight="650">${esc(n)}</text></g>`;
+    if (dim) dep += `<text x="${p.x + NW / 2}" y="${p.y + NH + 22}" text-anchor="middle" fill="#9aa9c2" font-size="13">no telemetry</text>`;
+    const o = onset[n];
+    if (o) {
+      sym += `<rect x="${p.x - 3}" y="${p.y - 3}" width="${NW + 6}" height="${NH + 6}" rx="13" fill="none" stroke="#ffb020" stroke-width="2.5"/>
+        <g transform="translate(${p.x},${p.y + NH + 10})"><rect width="${NW}" height="46" rx="8" fill="#2a2008" stroke="#5a4410"/>
+        <text x="${NW / 2}" y="19" text-anchor="middle" fill="#ffcf6b" font-size="13" font-weight="700">FIRST ANOMALY #${o.order}</text>
+        <text x="${NW / 2}" y="37" text-anchor="middle" fill="#ffe2a0" font-size="13" font-family="ui-monospace,Consolas,monospace">${esc(String(o.onset).slice(0, 12))} ${esc(o.signal)}</text></g>`;
+    } else if (!dim) {
+      sym += `<text x="${p.x + NW / 2}" y="${p.y + NH + 24}" text-anchor="middle" fill="#9aa9c2" font-size="13">no anomaly observed</text>`;
+    }
+    if (n === root) {
+      infl += `<rect x="${p.x - 8}" y="${p.y - 8}" width="${NW + 16}" height="${NH + 16}" rx="15" fill="rgba(255,93,108,.08)" stroke="#ff5d6c" stroke-width="3" stroke-dasharray="8 5"/>
+        <g transform="translate(${p.x - 8},${p.y - 56})"><rect width="${NW + 16}" height="40" rx="8" fill="#3a1820" stroke="#ff5d6c" stroke-dasharray="5 4"/>
+        <text x="${(NW + 16) / 2}" y="17" text-anchor="middle" fill="#ff9aa5" font-size="13" font-weight="700">INFERRED ORIGIN (model)</text>
+        <text x="${(NW + 16) / 2}" y="33" text-anchor="middle" fill="#ffc2c9" font-size="13" font-family="ui-monospace,Consolas,monospace">${esc(inf.mechanism || "")}</text></g>`;
+    } else if (affected.has(n)) {
+      infl += `<rect x="${p.x - 8}" y="${p.y - 8}" width="${NW + 16}" height="${NH + 16}" rx="15" fill="none" stroke="#ff5d6c" stroke-width="1.6" stroke-dasharray="4 5"/>
+        <text x="${p.x + NW / 2}" y="${p.y - 15}" text-anchor="middle" fill="#ff9aa5" font-size="13">affected caller (model)</text>`;
+    }
+  });
+  svg.innerHTML = `<defs><marker id="adep" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#8796b0"/></marker></defs>
+    <g id="gDep">${dep}</g><g id="gBase">${base}</g><g id="gSym">${sym}</g><g id="gInf">${infl}</g>`;
+  const lay = VL.layersFor(v);
+  $("#togInf").hidden = !lay.inferred;
+  applyToggles();
+}
+function applyToggles() {
+  const vis = (id, on) => { const el = document.getElementById(id); if (el) el.style.display = on ? "" : "none"; };
+  vis("gDep", $("#tDep").checked); vis("gSym", $("#tSym").checked); vis("gInf", $("#tInf").checked && !$("#togInf").hidden);
+}
+["#tDep", "#tSym", "#tInf"].forEach(id => $(id).addEventListener("change", applyToggles));
+
+function renderTimeline(v) {
+  const t = VL.timelineFor(v);
+  $("#evTitle").textContent = t.title;
+  $("#timeline").innerHTML = t.items.map(i => `<button class="ev ${i.root ? "root" : ""}" ${i.eid ? `data-eid="${esc(i.eid)}"` : ""}>
+      ${i.sev ? `<span class="sev ${VL.sevClass(i.sev)}">${esc(String(i.sev).toUpperCase())}</span>` : ""}
+      <span class="id mono">${esc(i.eid || "(no record id)")}</span><span class="t mono">${esc(i.time)}</span>
+      <div class="m">${esc(i.text)}${i.resolves === false ? ' · <span class="warnc">does not resolve</span>' : ""}</div></button>`).join("")
+    || `<p class="hint" style="font-size:14px">No items.</p>`;
+  const r = VL.rankingLine(v), c = VL.contrastLine(v);
+  $("#ranking").hidden = !r; $("#ranking").textContent = r || "";
+  $("#contrast").hidden = !c; $("#contrast").textContent = c || "";
+}
+function renderAction(v) {
+  const a = VL.actionFor(v);
+  $("#actCard").hidden = !a;
+  if (!a) return;
+  $("#act").innerHTML = `<div class="act"><span class="st">proposed · not executed</span><b style="font-size:15px">${esc(a.description)}</b>
+    ${a.command ? `<code>dry run (shown, never run): ${esc(a.command)}</code>` : ""}</div>`;
+}
+function renderDetails(v) {
+  $("#details").innerHTML = VL.runDetails(v).map(([k, val]) => `<div><small>${esc(k)}</small><b>${esc(val)}</b></div>`).join("")
+    || `<p class="hint">No run details in this record.</p>`;
+}
+
+// ---------------------------------------------------------------- raw-record drawer
+async function openRecord(eid) {
+  document.querySelectorAll(".ev").forEach(x => x.classList.toggle("sel", x.dataset.eid === eid));
+  $("#drawerBody").innerHTML = `<p class="hint">Loading ${esc(eid)}…</p>`; $("#drawer").classList.add("open");
+  try {
+    const r = await api("GET", `/demo/incidents/${encodeURIComponent(current.key)}/records/${encodeURIComponent(eid)}`);
+    const cited = (r.cited_by || []).map(c => c.role === "evidence" ? `evidence: ${esc(c.claim || "")}` : `${esc(c.role)} for hypothesis ${esc(c.hypothesis || "")}`);
+    const lvl = r.level || (r.span_status ? `span status ${r.span_status}` : null);
+    const rows = [["Source file", r.file], ["Line", r.line], ["Timestamp", r.timestamp], ["Level", lvl], ["Service", r.service],
+      ["Duration", r.duration_ms != null ? r.duration_ms + " ms" : null]].filter(x => x[1] != null && x[1] !== "");
+    $("#drawerBody").innerHTML = `<div class="did">${esc(r.eid)}</div>
+      <dl class="kv">${rows.map(([k, val]) => `<dt>${esc(k)}</dt><dd class="${k === "Source file" || k === "Timestamp" ? "mono" : ""}">${esc(val)}</dd>`).join("")}
+      <dt>Cited by</dt><dd>${cited.length ? `<ul style="padding-left:18px">${cited.map(c => `<li style="margin-bottom:4px">${c}</li>`).join("")}</ul>` : "not cited by the diagnosis"}</dd></dl>
+      <h4>Original line, verbatim</h4><pre>${esc(r.raw_line)}</pre>`;
+    history.replaceState(null, "", "#key=" + encodeURIComponent(current.key) + "&record=" + encodeURIComponent(eid));
+  } catch (e) { $("#drawerBody").innerHTML = `<p class="banner" style="color:#ff9aa5;background:#2a1218;border-color:#5a2430">${esc(e.message)}</p>`; }
+}
+function closeDrawer() { $("#drawer").classList.remove("open"); document.querySelectorAll(".ev").forEach(x => x.classList.remove("sel"));
+  if (current) history.replaceState(null, "", "#key=" + encodeURIComponent(current.key)); }
+$("#close").onclick = closeDrawer;
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeDrawer(); });
+
+// ---------------------------------------------------------------- start: optional deep link #key=...&record=...
+(async function init() {
+  await loadIncidents().catch(e => showError(e.message));
+  const p = new URLSearchParams(location.hash.slice(1));
+  if (p.get("key")) { await openIncident(p.get("key")); if (p.get("record") && current && VL.stateOf(current) !== "loading") openRecord(p.get("record")); }
+  else show("empty");
+})();
+</script>
+</body>
+</html>

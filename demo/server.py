@@ -13,6 +13,7 @@ Isolation (all enforced server-side):
   - No /docs, /redoc or /openapi.json.
 
 Routes:
+  GET  /demo/app                             the investigation page (demo/static/index.html)
   GET  /demo/incidents                       allowlisted runs that can be started, saved dev results, live ones
   POST /demo/investigate                     start an investigation of an allowlisted run (alert fields optional)
   GET  /demo/incidents/{key}                 one incident: execution fields + mode, diagnosis, causal layers
@@ -31,6 +32,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from fastapi import BackgroundTasks, FastAPI, HTTPException
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from pipeline.bundle import build_bundle
@@ -55,6 +57,7 @@ SAVED_KEY_RE = re.compile(r"^saved-(inc-[0-9a-f]{10})$")
 CREATED_PREFIX = "created-"
 TELEMETRY_FILES = {"L": "logs.jsonl", "M": "metrics.jsonl", "S": "spans.jsonl"}
 APPROVE_BLOCK_NOTE = "records a local review decision only; nothing is executed"
+PAGE = Path(__file__).resolve().parent / "static" / "index.html"
 
 
 def state_dir() -> Path:
@@ -224,9 +227,37 @@ def raw_record(run_dir: Path, eid: str, diagnosis: dict | None = None) -> dict:
     return {"eid": eid, "file": f"telemetry/{fname}", "line": int(rec["n"]), "raw_line": raw,
             "description": describe(rec), "service": rec.get("service"), "redacted_in_engine": redacted,
             "kind": {"L": "log", "M": "metric", "S": "span"}[eid[0]],
+            # timestamp exactly as written in the raw line: ts for logs and metrics, start_ts for spans
+            "timestamp": parsed.get("start_ts") if eid.startswith("S:") else parsed.get("ts"),
+            "duration_ms": parsed.get("duration_ms") if eid.startswith("S:") else None,
             "level": parsed.get("level") if eid.startswith("L:") else None,
             "span_status": parsed.get("status") if eid.startswith("S:") else None,
             "cited_by": cited_locations(diagnosis).get(eid, [])}
+
+
+def evidence_items(run_dir: Path | None, diagnosis: dict | None) -> list[dict] | None:
+    """The model's cited evidence, each item enriched from telemetry (timestamp, level/status, service, kind),
+    in time order. Items whose eid does not resolve are kept and marked resolves=False."""
+    if run_dir is None or not diagnosis:
+        return None
+    out, seen = [], set()
+    index = _telemetry(str(Path(run_dir).resolve())).index
+    for e in diagnosis.get("evidence") or []:
+        eid = e.get("eid")
+        if not eid or eid in seen:
+            continue
+        seen.add(eid)
+        if eid not in index:
+            out.append({"eid": eid, "claim": e.get("claim"), "resolves": False})
+            continue
+        r = raw_record(run_dir, eid, diagnosis)
+        out.append({"eid": eid, "claim": e.get("claim"), "resolves": True, "service": r["service"], "kind": r["kind"],
+                    "timestamp": r["timestamp"], "level": r["level"], "span_status": r["span_status"],
+                    "_t": index[eid]["t"]})
+    out.sort(key=lambda x: x.get("_t", float("inf")))
+    for x in out:
+        x.pop("_t", None)
+    return out
 
 
 # ---------------------------------------------------------------- execution-mode fields
@@ -244,22 +275,30 @@ def call_summary(llm_calls: list[dict] | None) -> dict:
 
 
 def mode_of(source: str, status: str | None, client: str | None, cache_hits, calls: dict) -> dict:
-    """Fresh / Cached / Saved replay / No model response / Mock / Unknown, established only from the record."""
+    """Execution mode, established only from the record. Cached and Fresh are shown only when the record PROVES them:
+      cached = completed, cache_hits >= 1, every response came from the cache and 0 HTTP requests were sent
+      fresh  = completed, cache_hits == 0, at least one response, none from the cache, >= 1 HTTP request sent
+    anything else that completed is "Unknown execution mode"."""
     if source == "saved":
         return {"key": "saved", "label": "Saved investigation replay",
-                "detail": "stored result opened from results/dev/C; no model call was made now"}
+                "detail": "stored record read from results/dev/C; no model was called this session"}
     if status == "running":
-        return {"key": "running", "label": "Running", "detail": ""}
+        return {"key": "running", "label": "Investigating", "detail": ""}
     if client == "mock":
         return {"key": "mock", "label": "Mock client (no model)", "detail": "canned answer; never used in metrics"}
     if status == "failed":
-        return {"key": "failed", "label": "No model response", "detail": "the model call failed"}
-    if isinstance(cache_hits, int) and cache_hits >= 1:
+        return {"key": "failed", "label": "Failed", "detail": "no diagnosis was produced"}
+    responses = calls.get("responses_received", 0)
+    cached = calls.get("cached_responses", 0)
+    sent = calls.get("http_requests_sent", 0)
+    if (status == "completed" and isinstance(cache_hits, int) and cache_hits >= 1 and responses >= 1
+            and cached == responses and sent == 0):
         return {"key": "cached", "label": "Cached model response",
-                "detail": f"{cache_hits} response(s) replayed from the local cache; no request sent"}
-    if status == "completed" and calls.get("calls_attempted", 0) > 0 and cache_hits == 0:
-        return {"key": "fresh", "label": "Fresh model execution", "detail": f"{calls['calls_attempted']} model call(s)"}
-    return {"key": "unknown", "label": "Unknown", "detail": "the record does not establish how the answer was produced"}
+                "detail": f"{cached} response(s) replayed from the local cache; 0 HTTP requests sent"}
+    if status == "completed" and cache_hits == 0 and responses >= 1 and cached == 0 and sent >= 1:
+        return {"key": "fresh", "label": "Fresh model execution", "detail": f"{sent} HTTP request(s) sent"}
+    return {"key": "unknown", "label": "Unknown execution mode",
+            "detail": "the record does not prove whether this answer came from a fresh call or the cache"}
 
 
 def causal_layers(analysis: dict, bundle: dict, diagnosis: dict) -> dict:
@@ -290,7 +329,8 @@ def _view(source, key, run, status, client, alert, diagnosis, cache_hits, llm_ca
                                                          **calls},
          "mode": mode_of(source, status, client, cache_hits, calls), "failure": failure, "diagnosis": diagnosis,
          "verifier": verifier, "approve_block_note": APPROVE_BLOCK_NOTE,
-         "bundle_stats": bundle_stats, "prompt": prompt, "evidence_check": evidence_check(run_dir, diagnosis)}
+         "bundle_stats": bundle_stats, "prompt": prompt, "evidence_check": evidence_check(run_dir, diagnosis),
+         "evidence_items": evidence_items(run_dir, diagnosis)}
     if diagnosis and analysis and bundle:
         v["causal"] = causal_layers(analysis, bundle, diagnosis)
         v["evidence_records"] = {it["eid"]: it["record"] for it in bundle.get("evidence", [])}
@@ -391,6 +431,11 @@ def create_demo_app(settings_factory=demo_settings, client_factory=demo_client) 
         stub = store.get(iid)
         rec.update(demo_run=run, created_at=stub["created_at"], alert=alert)
         store.save(rec)
+
+    @app.get("/demo/app")
+    def page():
+        """The investigation page (one static file, no external assets). "/" stays 404."""
+        return FileResponse(PAGE, media_type="text/html")
 
     @app.get("/demo/incidents")
     def incidents():

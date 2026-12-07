@@ -175,7 +175,7 @@ def test_s06_cache_replay_through_the_real_engine_path_without_a_key(env):
 
 def test_cache_miss_without_a_key_fails_and_sends_nothing(env):
     v = start(make_app("gemini", env / "empty_cache"), "S06-7").json()
-    assert v["status"] == "failed" and v["mode"]["label"] == "No model response"
+    assert v["status"] == "failed" and v["mode"]["label"] == "Failed" and v["diagnosis"]["abstain"] is True
     ex = v["execution"]
     assert ex["calls_attempted"] == 1 and ex["responses_received"] == 0 and ex["http_requests_sent"] == 0
     assert ex["failure_kinds"] == ["config"]
@@ -190,15 +190,23 @@ def test_alert_fields_mark_extra_context(env):
     assert sorted(x["extra_context_used"] for x in lst) == [False, True]
 
 
-def test_mode_labels():
+def test_mode_labels_require_proof():
     from demo.server import mode_of
-    calls = {"calls_attempted": 1}
-    assert mode_of("saved", "ok", "gemini", 0, calls)["label"] == "Saved investigation replay"
-    assert mode_of("live", "completed", "gemini", 0, calls)["label"] == "Fresh model execution"
-    assert mode_of("live", "completed", "gemini", 1, calls)["label"] == "Cached model response"
-    assert mode_of("live", "failed", "gemini", 0, calls)["label"] == "No model response"
-    assert mode_of("live", "completed", "gemini", None, {"calls_attempted": 0})["label"] == "Unknown"
-    assert mode_of("live", "completed", "mock", 0, calls)["label"] == "Mock client (no model)"
+    cached = {"responses_received": 1, "cached_responses": 1, "http_requests_sent": 0}
+    fresh = {"responses_received": 1, "cached_responses": 0, "http_requests_sent": 1}
+    assert mode_of("saved", "ok", "gemini", 0, fresh)["label"] == "Saved investigation replay"
+    assert mode_of("live", "completed", "gemini", 0, fresh)["label"] == "Fresh model execution"
+    assert mode_of("live", "completed", "gemini", 1, cached)["label"] == "Cached model response"
+    assert mode_of("live", "failed", "gemini", 0, {})["label"] == "Failed"
+    assert mode_of("live", "completed", "mock", 0, fresh)["label"] == "Mock client (no model)"
+    assert mode_of("live", "running", None, None, {})["key"] == "running"
+    # not proven -> Unknown execution mode
+    unknown = "Unknown execution mode"
+    assert mode_of("live", "completed", "gemini", None, fresh)["label"] == unknown            # no cache_hits field
+    assert mode_of("live", "completed", "gemini", 1, fresh)["label"] == unknown               # hit claimed, request sent
+    assert mode_of("live", "completed", "gemini", 0, {"responses_received": 0})["label"] == unknown
+    assert mode_of("live", "completed", "gemini", 1,
+                   {"responses_received": 2, "cached_responses": 1, "http_requests_sent": 1})["label"] == unknown
 
 
 def test_no_live_calls_even_if_a_key_is_in_the_environment(env, monkeypatch):
@@ -315,3 +323,41 @@ def test_error_count_contrast_equals_an_independent_count_of_the_log_file(env):
             counts[r["service"]] += 1
     v = make_app().get(f"/demo/incidents/{SAVED_S06}").json()
     assert dict(v["causal"]["symptoms"]["error_count_ranking"]) == dict(counts)
+
+
+
+# ---------------------------------------------------------------- frontend support
+
+def test_record_timestamp_is_the_raw_lines_own_timestamp(env):
+    c = make_app()
+    v = c.get(f"/demo/incidents/{SAVED_S06}").json()
+    for eid in ["L:payments:43", "L:orders:44", "L:gateway:51"]:
+        r = c.get(f"/demo/incidents/{SAVED_S06}/records/{eid}").json()
+        assert r["timestamp"] == json.loads(r["raw_line"])["ts"] and r["timestamp"].endswith("Z")
+    span = v["causal"]["symptoms"]["error_span_chains"][0][0]["eid"]
+    rs = c.get(f"/demo/incidents/{SAVED_S06}/records/{span}").json()
+    raw = json.loads(rs["raw_line"])
+    assert rs["timestamp"] == raw["start_ts"] and rs["duration_ms"] == raw["duration_ms"]
+    metric = next(x["eid"] for o in v["causal"]["symptoms"]["onsets"] for x in o["signals"].values()
+                  if (x.get("eid") or "").startswith("M:")) if any(
+        (x.get("eid") or "").startswith("M:") for o in v["causal"]["symptoms"]["onsets"] for x in o["signals"].values()) else None
+    if metric:
+        rm = c.get(f"/demo/incidents/{SAVED_S06}/records/{metric}").json()
+        assert rm["timestamp"] == json.loads(rm["raw_line"])["ts"] and rm["level"] is None
+
+
+def test_evidence_items_are_sourced_from_telemetry_in_time_order(env):
+    v = make_app().get(f"/demo/incidents/{SAVED_S06}").json()
+    items = v["evidence_items"]
+    assert [i["eid"] for i in items] == ["L:payments:43", "L:orders:44", "L:gateway:51"]
+    assert [i["timestamp"] for i in items] == sorted(i["timestamp"] for i in items)
+    claims = {e["eid"]: e["claim"] for e in v["diagnosis"]["evidence"]}
+    for i in items:
+        assert i["resolves"] and i["claim"] == claims[i["eid"]] and i["level"] and i["service"]
+
+
+def test_page_is_served_at_demo_app_and_root_stays_404(env):
+    c = make_app()
+    r = c.get("/demo/app")
+    assert r.status_code == 200 and r.headers["content-type"].startswith("text/html")
+    assert c.get("/").status_code == 404
