@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 from pathlib import Path
 
@@ -160,17 +161,30 @@ def test_mock_run_execution_fields(env):
     assert v["extra_context_used"] is False and v["alert"] is None and v["causal"]["topology"]["edges"]
 
 
-DEMO_CACHE = REPO / ".pipeline" / "cache"
+# The git-ignored local response cache. DEMO_TEST_CACHE points the tests at another checkout's cache (read-only).
+DEMO_CACHE = Path(os.environ.get("DEMO_TEST_CACHE") or REPO / ".pipeline" / "cache")
 
 
 @pytest.mark.skipif(not any(DEMO_CACHE.glob("d06f0fd0f001*.json")), reason="no local S06 cache entry (git-ignored)")
+def loaded_cache_entry(env: Path, key: str) -> tuple[Path, dict]:
+    """The cache entry this investigation actually replayed: the cache file whose stored text is exactly the response
+    text recorded in the investigation. The local cache is git-ignored and differs between checkouts (an entry can be
+    rewritten by a later live call with the same prompt), so tests compare against this entry, never a pinned one."""
+    rec = json.loads((env / "state" / "investigations" / f"{key}.json").read_text(encoding="utf-8"))
+    text = rec["llm_calls"][0]["response_text"]
+    hits = [p for p in DEMO_CACHE.glob("*.json") if json.loads(p.read_text(encoding="utf-8")).get("text") == text]
+    assert len(hits) == 1, f"{len(hits)} cache files hold the replayed response"
+    return hits[0], json.loads(text)
+
+
 def test_s06_cache_replay_through_the_real_engine_path_without_a_key(env):
-    saved = json.loads((REPO / "results/dev/C/inc-12fe5d25ab.json").read_text(encoding="utf-8"))
     v = start(make_app("gemini", DEMO_CACHE), "S06-7").json()
     assert v["status"] == "completed" and v["mode"]["label"] == "Cached model response"
     assert v["execution"]["cache_hits"] == 1 and v["execution"]["http_requests_sent"] == 0
+    path, answer = loaded_cache_entry(env, v["key"])
+    assert path.name.startswith("d06f0fd0f001")                       # the S06 C prompt's cache key
     for k in ("abstain", "root_cause_component", "mechanism", "confidence", "hypotheses", "evidence"):
-        assert v["diagnosis"][k] == saved["diagnosis"][k], k
+        assert v["diagnosis"][k] == answer[k], k                       # what the page shows == the entry replayed
 
 
 def test_cache_miss_without_a_key_fails_and_sends_nothing(env):
@@ -298,7 +312,11 @@ def test_saved_view_carries_bundle_stats_prompt_and_evidence_check(env):
 @pytest.mark.skipif(not any(DEMO_CACHE.glob("d06f0fd0f001*.json")), reason="no local S06 cache entry (git-ignored)")
 def test_live_cached_view_carries_the_same_fields(env):
     v = start(make_app("gemini", DEMO_CACHE), "S06-7").json()
-    assert v["bundle_stats"]["eids"] > 0 and v["prompt"]["version"] and v["evidence_check"]["resolve"] == 3
+    _, answer = loaded_cache_entry(env, v["key"])
+    cited = {e["eid"] for e in answer["evidence"]} | {x for h in answer["hypotheses"]
+                                                       for r in ("supporting_eids", "contradicting_eids") for x in h.get(r) or []}
+    assert v["bundle_stats"]["eids"] > 0 and v["prompt"]["version"]
+    assert v["evidence_check"] == {"cited": len(cited), "resolve": len(cited), "unresolved": []}
 
 
 def test_record_reports_level_and_where_it_is_cited(env):
