@@ -123,6 +123,8 @@ pre{background:#080c14;border:1px solid var(--line);border-radius:10px;padding:1
 .dialog select{background:var(--panel2);border:1px solid var(--line2);border-radius:8px;padding:7px 9px;font-size:15px}
 .dialog .btns{display:flex;justify-content:flex-end;gap:10px;margin-top:16px}
 .gate{display:inline-block;border:1px solid #5a4410;background:#2a2008;color:#ffcf6b;border-radius:7px;padding:2px 9px;font-size:14px;margin:0 6px 4px 0;font-family:var(--mono)}
+details.tech{margin-top:10px;border-top:1px solid var(--line);padding-top:8px}
+details.tech summary{cursor:pointer;color:var(--cyan);font-size:14px;font-weight:600}
 .setline{color:var(--muted);font-size:14px;margin:-6px 0 14px 2px}
 [hidden]{display:none !important}
 @media (max-width:1500px){.logo small{display:none}.picker select{max-width:230px}header{gap:10px}}
@@ -177,8 +179,8 @@ pre{background:#080c14;border:1px solid var(--line);border-radius:10px;padding:1
           <small>Topology facts: who calls whom, from the system map.</small></div>
         <div class="tog"><label><input type="checkbox" id="tSym" checked><i class="sw-sym"></i>Observed symptoms</label>
           <small>Telemetry facts: first anomaly per service, from logs, metrics and spans.</small></div>
-        <div class="tog" id="togInf"><label><input type="checkbox" id="tInf" checked><i class="sw-inf"></i>Inferred root cause</label>
-          <small>Model diagnosis, checked by the verifier. Not a fact.</small></div>
+        <div class="tog" id="togInf"><label><input type="checkbox" id="tInf" checked><i class="sw-inf"></i><span id="infLabel">Inferred root cause</span></label>
+          <small id="infCaption">Model diagnosis, checked by the verifier. Not a fact.</small></div>
       </div>
       <div class="graphwrap"><svg id="graph" role="img" aria-label="Service dependency graph"></svg></div>
     </section>
@@ -290,7 +292,7 @@ var VL = (function () {
       return `Saved investigation replay: this is a stored record${m.file ? " (" + m.file + ")" : ""}. No model was called this session; the analysis was recomputed from the saved telemetry.`;
     }
     if (s === "failed") return `${failureFor(view).sentence} ${callNumbers(view) || ""}.`;
-    if (s === "mock") return "Mock client: a canned answer for plumbing tests, not a model result. Never used in metrics.";
+    if (s === "mock") return "Mock client: this verifies the plumbing only. It is not AI inference.";
     return "Unknown execution mode: the record does not prove whether this answer came from a fresh model call or the cache.";
   }
   function contextNote(view) {
@@ -299,6 +301,30 @@ var VL = (function () {
     return `Extra context used: the alert (${[a.service, a.summary].filter(Boolean).join(": ")}) was sent to the model, so this prompt differs from the benchmark prompt.`;
   }
   function hasDiagnosis(view) { return !!(view && view.diagnosis && stateOf(view) !== "failed"); }
+  function isMock(view) { return stateOf(view) === "mock"; }
+  // labels that differ for a mock-client record: a canned plumbing-test answer must never look like inference
+  function labelsFor(view) {
+    return isMock(view)
+      ? { eyebrow: "Simulated result. No model was called.", likelihood: "Simulated likelihood (canned, not a model output)",
+          layer: "Simulated origin (plumbing test)", layerCaption: "Canned answer from the mock client. Not a model output and not a fact.",
+          originTag: "SIMULATED ORIGIN (plumbing test)", affectedTag: "affected caller (simulated)",
+          affected: "Affected upstream callers (simulated)", evidence: "Cited records (simulated answer)" }
+      : { eyebrow: "Likely originating component", likelihood: "Model-reported likelihood",
+          layer: "Inferred root cause", layerCaption: "Model diagnosis, checked by the verifier. Not a fact.",
+          originTag: "INFERRED ORIGIN (model)", affectedTag: "affected caller (model)",
+          affected: "Affected upstream callers", evidence: "Evidence timeline" };
+  }
+  function abstainSummary(view) {                // 2-3 plain lines, built only from the record
+    if (!abstained(view)) return null;
+    const c = view.causal || {}, missing = ((c.topology || {}).unobserved_services) || [], gates = ((view.verifier || {}).gates_fired) || [];
+    const hy = (view.diagnosis.hypotheses || []).slice(0, 2), lines = [];
+    if (missing.length) lines.push(`No telemetry was received from ${missing.join(", ")}, so what happened there cannot be observed or ruled out.`);
+    else if (gates.includes("insufficient_evidence")) lines.push("The telemetry does not contain enough evidence to observe or rule out the origin.");
+    if (gates.includes("ambiguity_margin") && hy.length === 2)
+      lines.push(`The two leading explanations (${hy[0].component} / ${hy[0].mechanism} and ${hy[1].component} / ${hy[1].mechanism}) are about equally likely.`);
+    lines.push(gates.length ? "So no root cause is named: the verifier's abstention gates fired." : "So the model named no root cause.");
+    return lines;
+  }
   function abstained(view) { return hasDiagnosis(view) && !!view.diagnosis.abstain; }
   function outcomeOf(view) {                     // what the investigation concluded (separate from execution mode)
     const s = stateOf(view);
@@ -312,11 +338,11 @@ var VL = (function () {
     if (s === "failed") { const f = failureFor(view); return { kind: "failed", failure: f.kind, headline: f.headline, sentence: f.sentence, calls: callNumbers(view) }; }
     if (!hasDiagnosis(view)) return null;
     const d = view.diagnosis, h = (d.hypotheses || [])[0] || null, ec = view.evidence_check;
-    const base = { likelihood: d.confidence, affected: d.affected_components || [], nHyp: (d.hypotheses || []).length,
+    const base = { simulated: isMock(view), likelihood: d.confidence, affected: d.affected_components || [], nHyp: (d.hypotheses || []).length,
       resolves: ec ? `${ec.resolve} of ${ec.cited} cited IDs resolve to raw telemetry` : null };
     if (d.abstain) return { kind: "abstained", reason: d.abstain_reason, gates: ((view.verifier || {}).gates_fired) || [],
       hypotheses: (d.hypotheses || []).map(x => ({ component: x.component, mechanism: x.mechanism, likelihood: x.likelihood })),
-      nHyp: base.nHyp, resolves: base.resolves };
+      nHyp: base.nHyp, resolves: base.resolves, simulated: base.simulated, summary: abstainSummary(view) };
     return { kind: "diagnosis", component: d.root_cause_component, mechanism: d.mechanism,
       rationale: h ? h.rationale : null, ...base };
   }
@@ -343,7 +369,7 @@ var VL = (function () {
         sev: o.signal, text: `${o.service} · ${((o.signals || {})[o.signal] || {}).detail || o.signal}`, root: false })) };
     }
     const sup = new Set((((view.diagnosis.hypotheses || [])[0] || {}).supporting_eids) || []);
-    return { title: "Evidence timeline", items: (view.evidence_items || []).map(i => ({ eid: i.eid, time: hhmmss(i.timestamp),
+    return { title: labelsFor(view).evidence, items: (view.evidence_items || []).map(i => ({ eid: i.eid, time: hhmmss(i.timestamp),
       sev: i.level || i.span_status || i.kind || "", text: `${i.service || ""}${i.claim ? " · " + i.claim : ""}`,
       root: sup.has(i.eid) && !view.diagnosis.abstain, resolves: i.resolves })) };
   }
@@ -356,10 +382,12 @@ var VL = (function () {
   function runDetails(view) {
     if (!view || stateOf(view) === "loading") return [];
     const d = view.diagnosis || {}, u = d.usage || {}, rows = [], ec = view.evidence_check, bs = view.bundle_stats;
-    if (u.model) rows.push(["Model", u.model]);
+    const mock = isMock(view);
+    if (mock) rows.push(["Model", "Mock client"]);
+    else if (u.model) rows.push(["Model", u.model]);
     if (view.prompt && view.prompt.version) rows.push(["Method / prompt", "C · " + view.prompt.version]);
-    if (u.input_tokens != null && u.output_tokens != null && stateOf(view) !== "failed") rows.push(["Input / output tokens", `${u.input_tokens.toLocaleString("en-US")} / ${u.output_tokens.toLocaleString("en-US")}`]);
-    if (u.latency_s != null && stateOf(view) !== "failed") rows.push(["Model latency", `${u.latency_s} s`]);
+    if (u.input_tokens != null && u.output_tokens != null && stateOf(view) !== "failed") rows.push([mock ? "Input / output tokens (simulated, not real)" : "Input / output tokens", `${u.input_tokens.toLocaleString("en-US")} / ${u.output_tokens.toLocaleString("en-US")}`]);
+    if (u.latency_s != null && stateOf(view) !== "failed") rows.push([mock ? "Latency (simulated, not real)" : "Model latency", `${u.latency_s} s`]);
     const e = view.execution || {};
     if (e.calls_attempted != null) rows.push(["Calls", `${e.calls_attempted} attempted · ${e.cached_responses ?? 0} from cache · ${e.http_requests_sent ?? 0} HTTP sent`]);
     if (bs && bs.eids != null) rows.push(["Evidence bundle", `${bs.eids} records`]);
@@ -379,7 +407,7 @@ var VL = (function () {
   }
   return { LABELS, stateOf, badgeFor, bannerFor, failureFor, contextNote, heroFor, layersFor, contrastLine, rankingLine,
     timelineFor, actionFor, runDetails, callNumbers, hhmmss, sevClass, hasDiagnosis, abstained, outcomeOf, setLine,
-    needsLiveConfirm };
+    needsLiveConfirm, isMock, labelsFor, abstainSummary };
 })();
 if (typeof module !== "undefined") module.exports = VL;
 </script>
@@ -508,21 +536,25 @@ function renderHero(v) {
     return;
   }
   const lik = typeof h.likelihood === "number" ? h.likelihood : null;
-  const likHtml = lik === null ? "" : `<div class="lik"><small>Model-reported likelihood</small><b>${lik.toFixed(2)}</b><em>not calibrated</em>
+  const LB = VL.labelsFor(v);
+  const likHtml = lik === null ? "" : `<div class="lik"><small>${esc(LB.likelihood)}</small><b>${lik.toFixed(2)}</b><em>not calibrated</em>
       <div class="bar"><i style="width:${Math.round(Math.max(0, Math.min(1, lik)) * 100)}%"></i></div></div>`;
-  const aff = (h.affected || []).length ? `<div><small>Affected upstream callers</small>${h.affected.map(a => `<span class="tag">${esc(a)}</span>`).join("")}</div>` : "";
+  const aff = (h.affected || []).length ? `<div><small>${esc(LB.affected)}</small>${h.affected.map(a => `<span class="tag">${esc(a)}</span>`).join("")}</div>` : "";
   const res = h.resolves ? `<div><small>Supporting evidence</small><span class="mono ok" style="font-size:14px">${esc(h.resolves)}</span></div>` : "";
   if (h.kind === "abstained") {
     const gates = h.gates.length ? h.gates.map(g => `<span class="gate">${esc(g)}</span>`).join("") : `<span class="s">none: the model abstained on its own</span>`;
     const hyps = h.hypotheses.length ? h.hypotheses.map(x => `<span class="tag">${esc(x.component)} / ${esc(x.mechanism)}${typeof x.likelihood === "number" ? " · " + x.likelihood.toFixed(2) : ""}</span>`).join("") : "none";
-    el.innerHTML = `<div class="hero-top"><span class="eyebrow" style="color:var(--amber)">Abstained: no root cause claimed</span><span class="chip">${h.nHyp} hypothes${h.nHyp === 1 ? "is" : "es"} · abstained</span></div>
+    const sim = h.simulated ? " (simulated)" : "";
+    el.innerHTML = `<div class="hero-top"><span class="eyebrow" style="color:var(--amber)">${h.simulated ? esc(LB.eyebrow) : "Abstained: no root cause claimed"}</span><span class="chip">${h.nHyp} hypothes${h.nHyp === 1 ? "is" : "es"} · abstained</span></div>
       <div class="origin" style="font-size:32px">Insufficient evidence to name a root cause</div>
-      <div class="meta" style="margin-bottom:10px"><div><small>Abstention gates fired (verifier)</small>${gates}</div>
-        <div><small>Competing hypotheses (model-reported likelihood, not calibrated)</small>${hyps}</div>${res}</div>
-      <small style="color:var(--muted);font-size:13px">Why</small><p class="why">${esc(h.reason || "")}</p>`;
+      <div class="summary" id="abstainSummary">${(h.summary || []).map(x => `<p class="why" style="margin-bottom:4px">${esc(x)}</p>`).join("")}</div>
+      <details class="tech" id="techReasoning"><summary>Technical reasoning</summary>
+        <div class="meta" style="margin:10px 0"><div><small>Abstention gates fired${h.simulated ? " (simulated, not a real verifier evaluation)" : " (verifier)"}</small>${gates}</div>
+          <div><small>Competing hypotheses${h.simulated ? " (simulated)" : " (model-reported likelihood, not calibrated)"}</small>${hyps}</div>${res}</div>
+        <small style="color:var(--muted);font-size:13px">Why${sim}</small><p class="why">${esc(h.reason || "")}</p></details>`;
     return;
   }
-  el.innerHTML = `<div class="hero-top"><span class="eyebrow">Likely originating component</span><span class="chip">${h.nHyp} hypothesis${h.nHyp === 1 ? "" : "es"} · no abstention</span></div>
+  el.innerHTML = `<div class="hero-top"><span class="eyebrow"${h.simulated ? ' style="color:#d9a6ff"' : ""}>${esc(LB.eyebrow)}</span><span class="chip">${h.nHyp} hypothesis${h.nHyp === 1 ? "" : "es"} · no abstention</span></div>
     <div class="origin">${esc(h.component)} <span class="pill">${esc(h.mechanism)}</span></div>
     ${h.rationale ? `<p class="why">${esc(h.rationale)}</p>` : ""}
     <div class="meta">${likHtml}${aff}${res}</div>`;
@@ -531,6 +563,7 @@ function renderHero(v) {
 function renderUnc(v) {
   const el = $("#unc");
   if (!VL.hasDiagnosis(v)) { el.innerHTML = `<p class="hint" style="font-size:14px">Not available. Without a model answer there are no hypotheses, no stated uncertainty and no verifier result. The evidence on this page is computed from telemetry only.</p>`; return; }
+  if (VL.isMock(v)) { el.innerHTML = `<ul class="list"><li><b>Simulated: not a real verifier evaluation</b><span class="s">The mock client returned a canned answer, so there are no real hypotheses, stated uncertainty or verifier results to show. This record only checks that the pipeline runs end to end.</span></li></ul>`; return; }
   const d = v.diagnosis, hy = d.hypotheses || [], vf = v.verifier || {};
   const alt = hy.length > 1 ? hy.slice(1).map(x => `${esc(x.component)} / ${esc(x.mechanism)} (likelihood ${x.likelihood})`).join("<br>")
     : (hy.length === 1 ? `None returned (single hypothesis, likelihood ${hy[0].likelihood})` : "None");
@@ -560,7 +593,8 @@ function layout(edges, extra) {
   return { nodes, pos, W, H };
 }
 function renderGraph(v) {
-  const L = v.causal, svg = $("#graph");
+  const L = v.causal, svg = $("#graph"), LB = VL.labelsFor(v);
+  $("#infLabel").textContent = LB.layer; $("#infCaption").textContent = LB.layerCaption;
   if (!L) { svg.innerHTML = ""; return; }
   const edges = (L.topology.edges || []).map(s => s.split(" -> "));
   const unobs = new Set(L.topology.unobserved_services || []);
@@ -593,11 +627,11 @@ function renderGraph(v) {
     if (n === root) {
       infl += `<rect x="${p.x - 8}" y="${p.y - 8}" width="${NW + 16}" height="${NH + 16}" rx="15" fill="rgba(255,93,108,.08)" stroke="#ff5d6c" stroke-width="3" stroke-dasharray="8 5"/>
         <g transform="translate(${p.x - 8},${p.y - 56})"><rect width="${NW + 16}" height="40" rx="8" fill="#3a1820" stroke="#ff5d6c" stroke-dasharray="5 4"/>
-        <text x="${(NW + 16) / 2}" y="17" text-anchor="middle" fill="#ff9aa5" font-size="13" font-weight="700">INFERRED ORIGIN (model)</text>
+        <text x="${(NW + 16) / 2}" y="17" text-anchor="middle" fill="#ff9aa5" font-size="13" font-weight="700">${esc(LB.originTag)}</text>
         <text x="${(NW + 16) / 2}" y="33" text-anchor="middle" fill="#ffc2c9" font-size="13" font-family="ui-monospace,Consolas,monospace">${esc(inf.mechanism || "")}</text></g>`;
     } else if (affected.has(n)) {
       infl += `<rect x="${p.x - 8}" y="${p.y - 8}" width="${NW + 16}" height="${NH + 16}" rx="15" fill="none" stroke="#ff5d6c" stroke-width="1.6" stroke-dasharray="4 5"/>
-        <text x="${p.x + NW / 2}" y="${p.y - 15}" text-anchor="middle" fill="#ff9aa5" font-size="13">affected caller (model)</text>`;
+        <text x="${p.x + NW / 2}" y="${p.y - 15}" text-anchor="middle" fill="#ff9aa5" font-size="13">${esc(LB.affectedTag)}</text>`;
     }
   });
   svg.innerHTML = `<defs><marker id="adep" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#8796b0"/></marker></defs>

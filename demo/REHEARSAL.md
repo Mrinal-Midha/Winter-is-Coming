@@ -5,35 +5,39 @@ All incidents shown are **dev incidents** (S01 to S10, the development split), n
 
 ## Before the session
 
-From the repository root (the `demo/round2` checkout, with the verified dev cache in `.pipeline/cache`):
+From the repository root (the `demo/round2` checkout, with the verified dev cache in `.pipeline/cache`), start two
+servers. They share the default state folder `.pipeline/demo`, so a fresh incident generated on one is listed on both.
 
 ```powershell
 python -m uvicorn demo.server:app --port 8010
 ```
 
-Open http://127.0.0.1:8010/demo/app in a window at least 1366 px wide (the sidebar is hidden below 900 px).
+```powershell
+$env:PIPELINE_CLIENT = "mock"; python -m uvicorn demo.server:app --port 8011
+```
 
-- Check once: pick `S06-7 (dev)`, press **Investigate**, and confirm the badge reads **Cached model response**.
-  If it reads **Failed** with "Configuration failure", the cache is missing: stop and copy it back.
-- Optional, for the last step: press **Generate fresh incident** in the sidebar about 5 minutes before the
-  session and let it finish (about 2 minutes). Do not generate one live in the 4-minute slot.
+- Port 8010 is the real client in cache-replay-only mode, used for every dev incident.
+- Port 8011 is the mock client, used only for the fresh incident.
+- Open http://127.0.0.1:8010/demo/app in a window at least 1366 px wide (the sidebar is hidden below 900 px), and
+  http://127.0.0.1:8011/demo/app in a second tab.
+- Check once: on 8010 pick `S06-7 (dev)`, press **Investigate**, and confirm the badge reads **Cached model
+  response**. If it reads **Failed** with "Configuration failure", the cache is missing: stop and copy it back.
+- About 5 minutes before the session, on 8011 press **Generate fresh incident** in the sidebar, pick a service and a
+  mechanism, and let it finish (about 2 minutes). Never generate one during the 4-minute slot.
 
 ## Script
 
 | Time | Click | Say |
 |---|---|---|
-| 0:00 | Pick **S06-7 (dev)** and press **Investigate**. | "An alert fired. The investigator reads the incident's logs, metrics and spans, builds the dependency view, finds the first anomaly per service, ranks suspects by time, and asks the model for a diagnosis." |
-| 0:15 | Point at the badge and banner: **Cached model response**, "0 HTTP requests sent". | "To be clear: this answer is replayed from a saved model response. No model call happens during this demo. The page says so whenever that is true." |
-| 0:25 | Point at the hero: **payments**, `process_crash`, likelihood 0.98 "not calibrated", **3 of 3 cited IDs resolve**. | "It names payments as the origin and gateway and orders as affected callers. The likelihood is what the model reported. It is not a calibrated probability. Every record ID it cites exists in the raw telemetry. The server checks that, not the model." |
-| 0:45 | In the evidence timeline, click **L:payments:43**. | "Every claim links to a record. This is line 43 of payments' log file, verbatim. Here is its timestamp, its level, and which part of the diagnosis cites it." Close the drawer. |
-| 1:05 | In the dependency view, untick **Inferred root cause**, then **Observed symptoms**, then tick both again. | "Three layers, kept apart on purpose. Grey: topology facts. Amber: what the telemetry showed, in order. Dashed red: the model's inference. That one is not a fact, and you can switch it off." |
-| 1:25 | Point at the line under the timeline: "ERROR/CRITICAL log counts … gateway 54, orders 27, payments 2". | "The loudest service is gateway, with 54 errors. A most-errors rule would blame it. The origin had only two error lines, and it failed first." |
-| 1:40 | Pick **S05-7 (dev)**, press **Investigate**. | "A second incident, nothing to do with S06: **orders**, `error_injection`, gateway affected, 5 of 5 IDs resolve. Same page, same checks." |
-| 2:00 | Pick **S10-7 (dev)**, press **Investigate**. | "Here inventory sent no telemetry at all. The investigator **abstains**. Two verifier gates fired, insufficient_evidence and ambiguity_margin. It shows two equally likely hypotheses and says what evidence it would need. There is no inferred layer in the graph, because nothing is claimed. Abstaining is an answer. It is not an error." |
-| 2:30 | Untick **Use response cache**, pick **S06-7**, press **Investigate**. | "And this is a real failure. With the cache off, the engine would have to call the model, and this server has no key. So it says exactly that: 'Configuration failure: no API key is set. No model call was made.' The telemetry layers and the ranking are still there because they don't need the model. No root cause is claimed." Tick **Use response cache** again. |
-| 3:00 | Point at the green chip **Read-only · nothing is executed** and the **Suggested next step (dry run)** card. | "The tool never acts on your system. A suggested action is shown as a dry-run command and is never executed." |
-| 3:15 | Optional: in the picker, choose the pre-generated `created-… (fresh)`, press **Investigate**. | "This incident was generated on this laptop a few minutes ago, so no answer for it is saved. Without a key it fails honestly as a configuration failure. With a key, the page first asks: 'This will make one live model call'." |
-| 3:40 | End. | "Every number here comes from the record. Live, cached, failed and abstained are all labelled differently." |
+| 0:00 | On 8010, pick **S06-7 (dev)** and press **Investigate**. Point at the badge: **Cached model response**, "0 HTTP requests sent". | "An alert fired. The investigator reads the logs, metrics and spans, builds the dependency view, finds the first anomaly per service, ranks suspects by time, and asks the model for a diagnosis. This answer is replayed from a saved model response: no model call happens in this demo, and the page says so." |
+| 0:20 | Point at the hero (**payments**, `process_crash`, likelihood 0.98 "not calibrated"), then the line under the timeline: "ERROR/CRITICAL log counts … gateway 54, orders 27, payments 2". | "Why payments, when gateway and orders show far more errors? Payments failed first: its first anomaly comes before orders' and gateway's, and they call it. Their errors are the knock-on effect. A most-errors rule would have blamed gateway. The likelihood is what the model reported, not a calibrated probability." |
+| 0:50 | In the evidence timeline, click **L:payments:43**, then **L:orders:44**. | "Every claim links to a real record. This is line 43 of payments' log file, verbatim, with its timestamp, its level, and which part of the diagnosis cites it. 3 of 3 cited IDs resolve. The server checks that, not the model." Close the drawer. |
+| 1:15 | In the dependency view, untick **Inferred root cause**, then tick it again. | "Three layers, kept apart on purpose. Grey: topology facts. Amber: what the telemetry showed, in order. Dashed red: the model's inference. That one is not a fact, and you can switch it off." |
+| 1:30 | Pick **S05-7 (dev)**, press **Investigate**. | "A different service and a different mechanism: **orders**, `error_injection`, gateway affected, 5 of 5 IDs resolve. Same page, same checks." |
+| 1:50 | Pick **S10-7 (dev)**, press **Investigate**. | "Here inventory sent no telemetry at all. The investigator **abstains**: the summary says what was missing and why no diagnosis is given. Under **Technical reasoning** are the two verifier gates that fired and two equally likely hypotheses. The graph has no inferred layer, because nothing is claimed. Abstaining is an answer, not an error." |
+| 2:25 | Switch to the 8011 tab. In the picker choose the pre-generated `created-… (fresh)`, press **Investigate**. | "This incident was generated on this laptop minutes ago: real services, one injected fault. This tab uses the **mock client**, and the page says so everywhere: 'Simulated result. No model was called.' This checks the plumbing only. It is not AI inference. A real model run on a fresh incident needs a live call. The page asks before making one, and we haven't validated that live yet." |
+| 3:00 | Point at the green chip **Read-only · nothing is executed** and the **Suggested next step (dry run)** card. | "To close. The tool never acts on your system: suggested actions are dry runs. It is efficient: about 6.5k input tokens per investigation against about 99k when the raw telemetry is sent. And on limitations: On eight diagnosable development cases, C scored 5/8, tying B, while A and B+ each scored 6/8. No accuracy superiority has been established. Demonstrated advantages are lower input-token usage, evidence traceability and correct abstention on the insufficient-evidence development case." |
+| 3:40 | End. | "Every number here comes from the record. Cached, fresh, failed, abstained and simulated are each labelled differently." |
 
 ## Not proven live
 
@@ -49,10 +53,9 @@ simulated API and are unproven live.
   ten: each resolves every cited ID and none shows Unknown. We showed S05, a different service and mechanism, and
   S10, the abstention. On the dev split C was wrong on S04 and S07 (wrong mechanism) and S08 (wrong service). On S09,
   which is ambiguous, it should have abstained and did not. Those are development figures, not the headline.
-- **Where is the model's accuracy evidence?** The benchmark, not this page. The honest result: **accuracy is
-  on par with the baselines.** On the dev split, C and the raw-telemetry baseline B both got 5 of 8 diagnosable
-  incidents exactly right. The held-out result comes from the final benchmark run, which this demo does not show.
-- **Then what is the advantage?** Three things:
+- **Where is the model's accuracy evidence?** The benchmark, not this page. On eight diagnosable development cases, C scored 5/8, tying B, while A and B+ each scored 6/8. No accuracy superiority has been established. Demonstrated advantages are lower input-token usage, evidence traceability and correct abstention on the insufficient-evidence development case. The
+  held-out result is separate and will be reported as measured. This demo does not show it.
+- **Then what is the advantage?** Three things, none of them accuracy:
   - **Evidence-grounded IDs.** On dev, 77 of 77 of C's cited IDs resolve to a real record; for B it was 65 of 81.
   - **Far fewer input tokens.** C's median prompt on dev is about 6.5k tokens; B's is about 99k.
   - **Abstention.** C says "insufficient evidence" instead of guessing, as on S10.
@@ -63,6 +66,11 @@ simulated API and are unproven live.
   The dev split was used while we built the tool, so these incidents are demonstrations, not held-out evidence. The
   held-out result is separate and will be reported as measured.
 - **Is the likelihood a confidence score?** No. It is what the model reported, and it is not calibrated.
+- **What happens without a key?** Untick **Use response cache** and investigate S06. The page reads
+  "Configuration failure: no API key is set. No model call was made." The telemetry layers and the ranking still show,
+  because they don't need the model.
+- **Is the fresh-incident result real inference?** Not in this demo. It runs on the mock client and is labelled
+  "Simulated result. No model was called." throughout.
 - **What if the model API is down?** The page shows "Provider error" with the error kind and the number of attempts
   from the record. That is different from a missing key, which reads "Configuration failure".
 - **Could it run a fix by itself?** No. There is no route that executes anything, and suggested actions are dry runs

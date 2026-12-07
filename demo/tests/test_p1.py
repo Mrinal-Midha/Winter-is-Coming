@@ -279,3 +279,31 @@ def test_every_saved_dev_replay_renders(env, run, tmp_path):
     if NODE:
         r = run_logic({"v": v}, tmp_path)["v"]
         assert r["state"] == "replay" and r["badge"] == "Saved investigation replay" and r["outcome"] in ("diagnosis", "abstained")
+
+
+# ---------------------------------------------------------------- mock presentation and abstention summary (view logic)
+
+@needs_node
+def test_mock_labels_are_simulated_and_real_labels_are_unchanged(env, tmp_path):
+    samples = {"mock": start(make_app("mock"), "S06-7").json(), "saved": make_app().get(f"/demo/incidents/{SAVED_S06}").json()}
+    r = run_logic(samples, tmp_path)
+    m, s = r["mock"], r["saved"]
+    assert m["banner"] == "Mock client: this verifies the plumbing only. It is not AI inference."
+    assert m["labels"]["eyebrow"] == "Simulated result. No model was called."
+    assert m["labels"]["likelihood"] == "Simulated likelihood (canned, not a model output)"
+    assert m["labels"]["layer"] == "Simulated origin (plumbing test)"
+    assert dict(m["details"])["Model"] == "Mock client"
+    assert "Input / output tokens (simulated, not real)" in dict(m["details"]) and "Latency (simulated, not real)" in dict(m["details"])
+    assert s["labels"]["eyebrow"] == "Likely originating component" and s["labels"]["likelihood"] == "Model-reported likelihood"
+    assert s["labels"]["layer"] == "Inferred root cause" and dict(s["details"])["Model"] == "gemini-3.5-flash-lite"
+    assert "Input / output tokens" in dict(s["details"]) and "Model latency" in dict(s["details"])
+
+
+@needs_node
+def test_abstention_has_a_plain_summary_built_from_the_record(env, tmp_path):
+    a = run_logic({"s10": make_app().get(f"/demo/incidents/{SAVED_S10}").json()}, tmp_path)["s10"]
+    assert a["abstainSummary"] == [
+        "No telemetry was received from inventory, so what happened there cannot be observed or ruled out.",
+        "The two leading explanations (inventory / process_crash and inventory / latency_injection) are about equally likely.",
+        "So no root cause is named: the verifier's abstention gates fired."]
+    assert json.loads(a["heroText"])["summary"] == a["abstainSummary"]
