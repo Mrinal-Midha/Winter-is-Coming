@@ -35,6 +35,11 @@ Open http://127.0.0.1:8010/demo/app in a window at least 1366 px wide (the sideb
 | 3:15 | Optional: in the picker, choose the pre-generated `created-… (fresh)`, press **Investigate**. | "This incident was generated on this laptop a few minutes ago, so no answer for it is saved. Without a key it fails honestly as a configuration failure. With a key, the page first asks: 'This will make one live model call'." |
 | 3:40 | End. | "Every number here comes from the record. Live, cached, failed and abstained are all labelled differently." |
 
+## Not proven live
+
+The fresh-incident flow, the live confirmation and the Provider error state have only been tested against a
+simulated API and are unproven live.
+
 ## Likely questions, honest answers
 
 - **Is this live or cached?** Cached. The badge says "Cached model response" and the banner shows 0 HTTP requests
@@ -51,6 +56,12 @@ Open http://127.0.0.1:8010/demo/app in a window at least 1366 px wide (the sideb
   - **Evidence-grounded IDs.** On dev, 77 of 77 of C's cited IDs resolve to a real record; for B it was 65 of 81.
   - **Far fewer input tokens.** C's median prompt on dev is about 6.5k tokens; B's is about 99k.
   - **Abstention.** C says "insufficient evidence" instead of guessing, as on S10.
+- **How did you choose the demo incidents?** From the dev split, because the saved C result is correct on them:
+  S06 (payments / process_crash) and S05 (orders / error_injection). S02 (db / latency_injection) was also correct,
+  but we passed it over because it scored lower on affected services (0.86, against 1.0 for S05). S10 shows a correct
+  abstention. C missed the ambiguous dev case, S09: it named orders / process_crash when it should have abstained.
+  The dev split was used while we built the tool, so these incidents are demonstrations, not held-out evidence. The
+  held-out result is separate and will be reported as measured.
 - **Is the likelihood a confidence score?** No. It is what the model reported, and it is not calibrated.
 - **What if the model API is down?** The page shows "Provider error" with the error kind and the number of attempts
   from the record. That is different from a missing key, which reads "Configuration failure".
