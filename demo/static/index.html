@@ -133,9 +133,16 @@ details.tech summary{cursor:pointer;color:var(--cyan);font-size:14px;font-weight
 @media (max-width:1500px){.logo small{display:none}.picker select{max-width:230px}header{gap:10px}}
 @media (max-width:1200px){.c-hero,.c-unc,.c-evid,.c-side{grid-column:span 12}}
 @media (max-width:900px){.layout{grid-template-columns:1fr}nav{display:none}header{flex-wrap:wrap;height:auto;padding:10px}}
+/* Presenter mode, opt-in with ?present=1 (screen sharing): everything about 125% larger, small text brighter.
+   Every rule here is scoped to body.present, so the page without the parameter is unchanged. */
+body.present{zoom:1.25;min-height:80vh;--muted:#c8d3e6;--faint:#aebbd2}
+body.present .layout{min-height:calc(80vh - 62px)}
+body.present .why,body.present .ev .m,body.present .dialog p{color:#dbe3f1}
+@media (max-width:1500px){body.present header{gap:6px;padding:0 12px}body.present .picker select{min-width:0;max-width:170px}}
 </style>
 </head>
 <body data-state="empty">
+<script>if (new URLSearchParams(location.search).get("present") === "1") document.body.classList.add("present");</script>
 <header>
   <div class="logo"><i></i>Winter Is Coming <small>Incident Investigator</small></div>
   <div class="picker"><label for="run">Incident</label><select id="run" aria-label="Incident to investigate"></select></div>
