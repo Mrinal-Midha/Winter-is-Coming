@@ -74,6 +74,7 @@ def test_every_page_state_is_derived_from_the_backend_record(samples, tmp_path):
         assert c["state"] == "cached" and c["badge"] == "Cached model response"
         assert "no new model call was made" in c["banner"] and c["layers"]["inferred"]
         assert dict(c["details"])["Calls"] == "1 attempted · 1 from cache · 0 HTTP sent"
+        assert "Original call latency (not this replay)" in dict(c["details"]) and "Model latency" not in dict(c["details"])
 
 
 @pytest.mark.skipif(NODE is None, reason="node not installed")

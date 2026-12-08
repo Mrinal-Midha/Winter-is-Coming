@@ -302,6 +302,7 @@ var VL = (function () {
   }
   function hasDiagnosis(view) { return !!(view && view.diagnosis && stateOf(view) !== "failed"); }
   function isMock(view) { return stateOf(view) === "mock"; }
+  function hypCount(n) { return `${n} ${n === 1 ? "hypothesis" : "hypotheses"}`; }
   // labels that differ for a mock-client record: a canned plumbing-test answer must never look like inference
   function labelsFor(view) {
     return isMock(view)
@@ -387,9 +388,11 @@ var VL = (function () {
     else if (u.model) rows.push(["Model", u.model]);
     if (view.prompt && view.prompt.version) rows.push(["Method / prompt", "C · " + view.prompt.version]);
     if (u.input_tokens != null && u.output_tokens != null && stateOf(view) !== "failed") rows.push([mock ? "Input / output tokens (simulated, not real)" : "Input / output tokens", `${u.input_tokens.toLocaleString("en-US")} / ${u.output_tokens.toLocaleString("en-US")}`]);
-    if (u.latency_s != null && stateOf(view) !== "failed") rows.push([mock ? "Latency (simulated, not real)" : "Model latency", `${u.latency_s} s`]);
+    if (u.latency_s != null && stateOf(view) !== "failed") rows.push([mock ? "Latency (simulated, not real)" : (stateOf(view) === "cached" || stateOf(view) === "replay") ? "Original call latency (not this replay)" : "Model latency", `${u.latency_s} s`]);
     const e = view.execution || {};
-    if (e.calls_attempted != null) rows.push(["Calls", `${e.calls_attempted} attempted · ${e.cached_responses ?? 0} from cache · ${e.http_requests_sent ?? 0} HTTP sent`]);
+    if (e.calls_attempted != null) rows.push(mock
+      ? ["Calls (simulated)", `${e.calls_attempted} simulated · 0 HTTP requests sent (mock client, no network call)`]
+      : ["Calls", `${e.calls_attempted} attempted · ${e.cached_responses ?? 0} from cache · ${e.http_requests_sent ?? 0} HTTP sent`]);
     if (bs && bs.eids != null) rows.push(["Evidence bundle", `${bs.eids} records`]);
     if (ec && hasDiagnosis(view)) rows.push(["Evidence resolves", `${ec.resolve} of ${ec.cited}`]);
     if (view.incident_set) rows.push(["Incident set", view.incident_set.label]);
@@ -407,7 +410,7 @@ var VL = (function () {
   }
   return { LABELS, stateOf, badgeFor, bannerFor, failureFor, contextNote, heroFor, layersFor, contrastLine, rankingLine,
     timelineFor, actionFor, runDetails, callNumbers, hhmmss, sevClass, hasDiagnosis, abstained, outcomeOf, setLine,
-    needsLiveConfirm, isMock, labelsFor, abstainSummary };
+    needsLiveConfirm, isMock, labelsFor, abstainSummary, hypCount };
 })();
 if (typeof module !== "undefined") module.exports = VL;
 </script>
@@ -545,7 +548,7 @@ function renderHero(v) {
     const gates = h.gates.length ? h.gates.map(g => `<span class="gate">${esc(g)}</span>`).join("") : `<span class="s">none: the model abstained on its own</span>`;
     const hyps = h.hypotheses.length ? h.hypotheses.map(x => `<span class="tag">${esc(x.component)} / ${esc(x.mechanism)}${typeof x.likelihood === "number" ? " · " + x.likelihood.toFixed(2) : ""}</span>`).join("") : "none";
     const sim = h.simulated ? " (simulated)" : "";
-    el.innerHTML = `<div class="hero-top"><span class="eyebrow" style="color:var(--amber)">${h.simulated ? esc(LB.eyebrow) : "Abstained: no root cause claimed"}</span><span class="chip">${h.nHyp} hypothes${h.nHyp === 1 ? "is" : "es"} · abstained</span></div>
+    el.innerHTML = `<div class="hero-top"><span class="eyebrow" style="color:var(--amber)">${h.simulated ? esc(LB.eyebrow) : "Abstained: no root cause claimed"}</span><span class="chip">${VL.hypCount(h.nHyp)} · abstained</span></div>
       <div class="origin" style="font-size:32px">Insufficient evidence to name a root cause</div>
       <div class="summary" id="abstainSummary">${(h.summary || []).map(x => `<p class="why" style="margin-bottom:4px">${esc(x)}</p>`).join("")}</div>
       <details class="tech" id="techReasoning"><summary>Technical reasoning</summary>
@@ -554,7 +557,7 @@ function renderHero(v) {
         <small style="color:var(--muted);font-size:13px">Why${sim}</small><p class="why">${esc(h.reason || "")}</p></details>`;
     return;
   }
-  el.innerHTML = `<div class="hero-top"><span class="eyebrow"${h.simulated ? ' style="color:#d9a6ff"' : ""}>${esc(LB.eyebrow)}</span><span class="chip">${h.nHyp} hypothesis${h.nHyp === 1 ? "" : "es"} · no abstention</span></div>
+  el.innerHTML = `<div class="hero-top"><span class="eyebrow"${h.simulated ? ' style="color:#d9a6ff"' : ""}>${esc(LB.eyebrow)}</span><span class="chip">${VL.hypCount(h.nHyp)} · no abstention</span></div>
     <div class="origin">${esc(h.component)} <span class="pill">${esc(h.mechanism)}</span></div>
     ${h.rationale ? `<p class="why">${esc(h.rationale)}</p>` : ""}
     <div class="meta">${likHtml}${aff}${res}</div>`;
