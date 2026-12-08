@@ -157,6 +157,10 @@ def test_mock_records_never_look_like_real_inference(mock_server):
             problems.append(f"{run}: badge {badge!r}")
         if banner != "Mock client: this verifies the plumbing only. It is not AI inference.":
             problems.append(f"{run}: banner {banner!r}")
+        visible = re.sub(r"<script.*?</script>", "", dom, flags=re.S)
+        if "Model-inferred" in visible or not re.search(r'<section class="card c-so" id="symOrigin"[^>]*\shidden[^>]*>'
+                                                        r'<p class="so-line" id="soLine"></p></section>', dom):
+            problems.append(f"{run}: symptom-origin panel shown on a mock record")
         for bad in ("Model-reported likelihood", "Inferred root cause", "model diagnosis", "INFERRED ORIGIN"):
             if bad.lower() in (hero + g).lower():
                 problems.append(f"{run}: hero/graph contains {bad!r}")
@@ -184,15 +188,19 @@ def test_mock_records_never_look_like_real_inference(mock_server):
 BASELINE_REF = "188c3eb"            # main before the panel: the hero must sit exactly where it did there
 SO_VIEWPORTS = [(1920, 1080), (1920, 950), (1536, 730), (1440, 900), (1366, 768), (1366, 650)]
 SO_MEASURE = """(() => { const r = s => { const e = document.querySelector(s); if (!e) return null; const b = e.getBoundingClientRect();
-  return {top: b.top, bottom: b.bottom, left: b.left, width: b.width, height: b.height, shown: e.offsetParent !== null}; };
+  return {top: b.top, bottom: b.bottom, left: b.left, right: b.right, width: b.width, height: b.height, shown: e.offsetParent !== null}; };
   const p = document.querySelector('#soLine'), shown = !!(p && p.offsetParent !== null);
-  return {hero: r('#hero'), panel: r('#symOrigin'), text: p ? p.textContent : null,
+  const read = [...document.querySelectorAll('#hero .origin, #hero > p.why, #abstainSummary p.why, #hero .mono.ok, #hero .lik b')]
+    .filter(e => e.offsetParent !== null).map(e => { const b = e.getBoundingClientRect();
+      return {what: e.className + ':' + e.innerText.slice(0, 30), top: b.top, bottom: b.bottom, right: b.right,
+              clipped: e.scrollWidth > e.clientWidth + 1}; });
+  return {hero: r('#hero'), panel: r('#symOrigin'), text: p ? p.textContent : null, read, vh: innerHeight,
           lines: shown ? Math.round(p.getBoundingClientRect().height / parseFloat(getComputedStyle(p).lineHeight)) : null,
           next: (document.querySelector('#hero').nextElementSibling || {}).id || null}; })()"""
 
 
 class Cdp:
-    """Minimal DevTools-protocol driver for one headless browser tab."""
+    """Minimal DevTools-protocol driver for one headless browser tab (browser cache off)."""
 
     def __init__(self, profile: Path):
         websocket = pytest.importorskip("websocket")
@@ -212,6 +220,7 @@ class Cdp:
                 assert time.time() - t0 < 30, "no page target"
                 time.sleep(0.1)
         self.ws, self.n = websocket.create_connection(page["webSocketDebuggerUrl"], timeout=60), 0
+        self.call("Page.enable")
         self.call("Network.enable")
         self.call("Network.setCacheDisabled", cacheDisabled=True)   # the baseline page has the same URL
 
@@ -226,14 +235,20 @@ class Cdp:
     def ev(self, js):
         return (self.call("Runtime.evaluate", expression=js, awaitPromise=True, returnByValue=True).get("result") or {}).get("value")
 
-    def measure(self, url: str, key: str, w: int, h: int) -> dict:
+    def wait(self, js, what, timeout=30):
+        t0 = time.time()
+        while not self.ev(js):
+            assert time.time() - t0 < timeout, f"timed out: {what}"
+            time.sleep(0.05)
+
+    def viewport(self, w: int, h: int):
         self.call("Emulation.setDeviceMetricsOverride", width=w, height=h, deviceScaleFactor=1, mobile=False)
+
+    def measure(self, url: str, key: str, w: int, h: int) -> dict:
+        self.viewport(w, h)
         self.call("Page.navigate", url="about:blank")
         self.call("Page.navigate", url=url)
-        t0 = time.time()
-        while self.ev(f"document.body && document.body.dataset.rendered === '{key}'") is not True:
-            assert time.time() - t0 < 30, f"{key} did not render at {w}x{h}"
-            time.sleep(0.05)
+        self.wait(f"document.body && document.body.dataset.rendered === '{key}'", f"{key} at {w}x{h}")
         time.sleep(0.3)
         self.ev("window.scrollTo(0, 0)")
         return self.ev(SO_MEASURE)
@@ -244,7 +259,32 @@ class Cdp:
         self.proc.wait(10)
 
 
-def test_symptom_origin_panel_geometry(live_server, monkeypatch):
+def expected_panel(view: dict) -> str | None:
+    """What the panel must say for this record, computed independently of the page."""
+    d = view.get("diagnosis") or {}
+    if view.get("status") not in ("completed", "ok") or d.get("abstain") or (view.get("mode") or {}).get("key") == "mock":
+        return None
+    sym = (view.get("causal") or {}).get("symptoms") or {}
+    rank = sym.get("error_count_ranking") or []
+    if not rank:
+        return None
+    top = max(c for _, c in rank)
+    tops = [s for s, c in rank if c == top]
+    origin = d.get("root_cause_component")
+    on = next((o for o in sym.get("onsets") or [] if o["service"] == origin), None)
+    if len(tops) != 1 or origin == tops[0] or not on or not on.get("eid"):
+        return None
+    oc = dict(rank).get(origin, 0)
+    text = (f"Most ERROR/CRITICAL log lines in captured incident telemetry: {tops[0]} ({top}). Model-inferred origin: "
+            f"{origin} ({oc}). First recorded {origin} anomaly: {on['onset']} UTC ({on['eid']}). Timing is evidence, not "
+            f"proof of causation.")
+    if oc == 0:
+        text += (" 0 means no matching ERROR/CRITICAL log lines in the captured telemetry under this counting definition; "
+                 "it does not mean the component was healthy.")
+    return text
+
+
+def test_symptom_origin_panel_geometry_and_readability(live_server, monkeypatch):
     from demo import server
     base, tmp = live_server
     old = subprocess.run(["git", "show", f"{BASELINE_REF}:demo/static/index.html"], cwd=server.REPO, capture_output=True)
@@ -275,21 +315,68 @@ def test_symptom_origin_panel_geometry(live_server, monkeypatch):
             problems.append(f"{run} {w}x{hgt}: hero moved or resized: {b['hero']} -> {m['hero']}")
         if m["next"] != "symOrigin":
             problems.append(f"{run}: the panel is not the hero's next sibling")
-        p = m["panel"]
-        if run == "S10-7":
-            if p["shown"] or p["height"] != 0:
-                problems.append(f"S10 {w}x{hgt}: panel present for an abstention")
+        # readability: answer, explanation and evidence fully inside the viewport and the hero, nothing clipped
+        if not m["read"]:
+            problems.append(f"{run} {w}x{hgt}: no hero text found")
+        for e in m["read"]:
+            if e["top"] < 0 or e["bottom"] > hgt or e["right"] > m["hero"]["right"] + 0.5 or e["clipped"]:
+                problems.append(f"{run} {w}x{hgt}: not fully readable: {e}")
+        p, want = m["panel"], expected_panel(views[run])
+        if want is None:
+            if p["shown"] or p["height"] != 0 or run != "S10-7":
+                problems.append(f"{run} {w}x{hgt}: panel state wrong (expected hidden)")
             continue
-        sym, d = views[run]["causal"]["symptoms"], views[run]["diagnosis"]
-        top = max(sym["error_count_ranking"], key=lambda r: r[1])
-        if not m["text"].startswith(f"Most ERROR/CRITICAL lines: {top[0]} ({top[1]}). Inferred origin: {d['root_cause_component']} ("):
-            problems.append(f"{run}: panel text {m['text']!r}")
+        if m["text"] != want:
+            problems.append(f"{run}: panel text {m['text']!r} != {want!r}")
         if not p["shown"] or p["top"] < m["hero"]["bottom"]:
             problems.append(f"{run} {w}x{hgt}: panel not shown below the hero ({p})")
         if (w, hgt) == (1920, 950) and not (0 <= p["top"] and p["bottom"] <= hgt):
             problems.append(f"{run} 1920x950: panel not fully visible ({p['top']:.0f}-{p['bottom']:.0f})")
         if (w, hgt) == (1366, 650) and not (0 <= p["top"] < hgt):
             problems.append(f"{run} 1366x650: panel top {p['top']:.0f} outside the viewport")
-        if w <= 1440 and m["lines"] != 1:
+        if m["lines"] > 2:
             problems.append(f"{run} {w}x{hgt}: panel wraps to {m['lines']} lines")
+    assert not problems, "\n".join(problems)
+
+
+def test_symptom_origin_follows_incident_switches_and_reloads(live_server):
+    """The real switching path (incident picker + Investigate), then a full page reload after each switch: the panel
+    always matches the incident on screen, with no stale callout from the previous one."""
+    base, tmp = live_server
+    cdp = Cdp(tmp / "cdp_switch_profile")
+    problems = []
+    try:
+        cdp.viewport(1920, 1080)
+        cdp.call("Page.navigate", url=f"{base}/demo/app")
+        cdp.wait("document.querySelector('#run') && document.querySelector('#run').options.length > 0", "picker")
+        for run in ("S06-7", "S10-7", "S06-7", "S05-7"):
+            old = cdp.ev("document.body.dataset.rendered || ''")
+            cdp.ev(f"const s = document.querySelector('#run'); s.value = '{run}'; s.dispatchEvent(new Event('change'));"
+                   " document.querySelector('#go').click(); 1")
+            cdp.wait(f"document.body.dataset.rendered && document.body.dataset.rendered !== '{old}'", f"switch to {run}", 60)
+            key = cdp.ev("document.body.dataset.rendered")
+            view = httpx.get(f"{base}/demo/incidents/{key}").json()
+            want = expected_panel(view)
+            for when in ("after switch", "after reload"):
+                if when == "after reload":
+                    if f"#key={key}" not in cdp.ev("location.hash"):
+                        problems.append(f"{run}: URL hash does not carry the current key")
+                    cdp.call("Page.reload", ignoreCache=True)
+                    cdp.wait(f"document.body && document.body.dataset.rendered === '{key}'", f"reload {run}")
+                time.sleep(0.3)
+                st = cdp.ev("""(() => { const c = document.querySelectorAll('#symOrigin'), p = document.querySelector('#soLine');
+                  return {n: c.length, shown: c.length === 1 && c[0].offsetParent !== null, text: p.textContent,
+                          picker: document.querySelector('#run').value, hero: document.querySelector('#hero').innerText}; })()""")
+                if st["n"] != 1:
+                    problems.append(f"{run} {when}: {st['n']} panels")
+                if want is None and (st["shown"] or st["text"]):
+                    problems.append(f"{run} {when}: stale or unexpected panel {st['text']!r}")
+                if want is not None and (not st["shown"] or st["text"] != want):
+                    problems.append(f"{run} {when}: panel {st['text']!r}, expected {want!r}")
+                if view["run"] != run:
+                    problems.append(f"{run} {when}: page shows {view['run']}")
+        if not problems and expected_panel(httpx.get(f"{base}/demo/incidents/{key}").json()) is None:
+            problems.append("the last incident (S05) should show the panel")
+    finally:
+        cdp.close()
     assert not problems, "\n".join(problems)

@@ -13,8 +13,15 @@ from test_demo_server import DEMO_CACHE, make_app, start, env  # noqa: F401  (fi
 from test_frontend import NODE, PAGE, run_logic
 
 pytestmark = pytest.mark.skipif(NODE is None, reason="node not installed")
-TEMPLATE = ("Most ERROR/CRITICAL lines: {noisiest} ({count}). Inferred origin: {origin} ({originCount}); "
-            "first anomaly observed {onset} ({eid}). Timing is evidence, not proof of cause.")
+TEMPLATE = ("Most ERROR/CRITICAL log lines in captured incident telemetry: {noisiest} ({count}). Model-inferred origin: "
+            "{origin} ({originCount}). First recorded {origin} anomaly: {onset} UTC ({eid}). Timing is evidence, not proof "
+            "of causation.")
+ZERO_NOTE = (" 0 means no matching ERROR/CRITICAL log lines in the captured telemetry under this counting definition; "
+             "it does not mean the component was healthy.")
+
+
+def expected(val: dict) -> str:
+    return TEMPLATE.format(**val) + (ZERO_NOTE if val["originCount"] == 0 else "")
 
 
 def saved(run: str) -> dict:
@@ -36,13 +43,35 @@ def test_shown_for_s06_and_s05_with_exact_values(env, tmp_path):
     assert r["S05"][0] == {"noisiest": "gateway", "count": 44, "origin": "orders", "originCount": 22,
                            "onset": "19:46:12.273", "eid": "S:17873b4b600a"}
     for name, (val, text) in r.items():
-        assert text == TEMPLATE.format(**val), name
+        assert text == TEMPLATE.format(**val) and ZERO_NOTE.strip() not in text, name
 
 
 def test_origin_with_no_error_lines_shows_zero(env, tmp_path):
     val, text = so({"S02": saved("S02-7")}, tmp_path)["S02"]
     assert val["origin"] == "db" and val["originCount"] == 0 and val["noisiest"] == "inventory"
-    assert "Inferred origin: db (0);" in text
+    assert text == expected(val)
+    assert "Model-inferred origin: db (0). First recorded db anomaly:" in text
+
+
+def test_zero_count_wording_does_not_imply_the_component_was_healthy(env, tmp_path):
+    text = so({"S02": saved("S02-7")}, tmp_path)["S02"][1]
+    assert text.endswith("Timing is evidence, not proof of causation." + ZERO_NOTE)
+    assert "it does not mean the component was healthy" in text
+    low = text.lower()
+    for implied in ("no errors", "was healthy.", "is healthy", "no problems", "error-free", "clean"):
+        assert implied not in low.replace("it does not mean the component was healthy.", ""), implied
+
+
+def test_onset_printed_as_utc_is_the_raw_records_utc_timestamp(env, tmp_path):
+    """The panel prints "UTC": the onset must equal the cited raw record's own timestamp, which carries a Z suffix."""
+    c = make_app()
+    for run in ("S06-7", "S05-7", "S02-7"):
+        v = saved(run)
+        val, text = so({"v": v}, tmp_path)["v"]
+        rec = c.get(f"/demo/incidents/{v['key']}/records/{val['eid']}").json()
+        assert rec["timestamp"].endswith("Z"), (run, rec["timestamp"])
+        assert rec["timestamp"][11:23] == val["onset"], (run, rec["timestamp"], val["onset"])
+        assert f"{val['onset']} UTC ({val['eid']})" in text
 
 
 @pytest.mark.skipif(not any(DEMO_CACHE.glob("d06f0fd0f001*.json")) or not any(DEMO_CACHE.glob("2042bafe*.json")),
@@ -133,12 +162,14 @@ def test_origin_is_the_diagnosis_component_not_the_ranking_order(env, tmp_path):
 
 def test_panel_wording_states_facts_only(env, tmp_path):
     text = so({"S06": saved("S06-7")}, tmp_path)["S06"][1]
-    assert text == ("Most ERROR/CRITICAL lines: gateway (54). Inferred origin: payments (2); first anomaly observed "
-                    "19:47:38.044 (L:payments:43). Timing is evidence, not proof of cause.")
-    assert "ERROR/CRITICAL" in text and "ERROR log counts" not in text
+    assert text == ("Most ERROR/CRITICAL log lines in captured incident telemetry: gateway (54). Model-inferred origin: "
+                    "payments (2). First recorded payments anomaly: 19:47:38.044 UTC (L:payments:43). Timing is evidence, "
+                    "not proof of causation.")
+    assert "ERROR/CRITICAL" in text and "ERROR log counts" not in text and "Model-inferred" in text
     low = text.lower()
-    for banned in ("parity", "proves", "proven", "proved", "confirmed", "root cause is", "the cause is", "always", "never",
-                   "fails", "wrong", "misleading", "better", "accuracy", "accurate", "faster", "outperform", "baseline"):
+    for banned in ("parity", "proves", "proven", "proved", "confirmed", "root cause is", "the cause is", "true origin",
+                   "actual origin", "always", "never", "fails", "wrong", "misleading", "better", "accuracy", "accurate",
+                   "faster", "outperform", "baseline", "first anomaly is the origin", "therefore"):
         assert banned not in low, banned
 
 
