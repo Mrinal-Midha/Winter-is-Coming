@@ -116,6 +116,7 @@ For the demo itself, use the mock-labelled fresh incident. A live call can be sl
   results/dev/C. The cached run replays the newer answer in this machine's local cache. Both name payments /
   process_crash with gateway and orders affected, and every cited ID resolves in both. The model's wording,
   likelihood and number of citations vary between calls.
+- **What is the line under the answer ("Most ERROR/CRITICAL log lines in captured incident telemetry …")?** A dev-scenario illustration, built only from the record and shown only when the component with the most ERROR/CRITICAL log lines is not the model-inferred origin. Say: "Here the component with the most error lines is not the one the model named; the line gives the named origin's first recorded anomaly time (UTC) and record ID so you can check the timing. Timing is evidence, not proof of causation, and this line is not a benchmark result."
 - **Is the likelihood a confidence score?** No. It is what the model reported, and it is not calibrated.
 - **What happens without a key?** It reads "Configuration failure: no API key is set. No model call was made."
   The telemetry layers and the ranking still show, because they don't need the model.

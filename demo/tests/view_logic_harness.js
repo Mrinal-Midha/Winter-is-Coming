@@ -21,6 +21,7 @@ for (const [name, v] of Object.entries(samples)) {
     rootEids: tl.items.filter(i => i.root).map(i => i.eid), action: act, details: VL.runDetails(v),
     calls: VL.callNumbers(v), outcome: VL.outcomeOf(v), failure: VL.failureFor(v), setLine: VL.setLine(v), labels: VL.labelsFor(v), abstainSummary: VL.abstainSummary(v),
     hypChip: hero && hero.nHyp != null ? VL.hypCount(hero.nHyp) : null,
+    symptomOrigin: VL.symptomOrigin(v), symptomOriginText: VL.symptomOriginText(VL.symptomOrigin(v)),
   };
 }
 process.stdout.write(JSON.stringify(out));

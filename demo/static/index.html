@@ -52,6 +52,9 @@ main{padding:18px 22px 40px;min-width:0}
 .c-hero{grid-column:span 8;background:linear-gradient(135deg,#171126 0%,#111827 55%);border-color:#2f2547}
 .c-unc{grid-column:span 4}
 .c-graph{grid-column:span 12}
+.c-so{grid-column:1/-1;grid-row:2;padding:9px 16px;border-left:3px solid var(--amber)}
+.c-so[hidden]{display:none}
+.so-line{font-size:14px;line-height:1.45;color:var(--text)}.so-line b{font-weight:650}.so-line .mono{color:var(--muted)}.so-line .caveat{color:var(--muted)}
 .c-evid{grid-column:span 7}
 .c-side{grid-column:span 5;display:flex;flex-direction:column;gap:14px}
 .eyebrow{font-size:13px;letter-spacing:1px;color:var(--red);font-weight:700;text-transform:uppercase}
@@ -170,6 +173,7 @@ details.tech summary{cursor:pointer;color:var(--cyan);font-size:14px;font-weight
 
   <div id="content" class="grid" hidden>
     <section class="card c-hero" id="hero"></section>
+    <section class="card c-so" id="symOrigin" aria-label="Symptom vs origin" hidden><p class="so-line" id="soLine"></p></section>
     <section class="card c-unc"><h3>Uncertainty &amp; alternatives</h3><div id="unc"></div></section>
 
     <section class="card c-graph">
@@ -347,6 +351,38 @@ var VL = (function () {
     return { kind: "diagnosis", component: d.root_cause_component, mechanism: d.mechanism,
       rationale: h ? h.rationale : null, ...base };
   }
+  // Symptom vs origin: shown only when the component the diagnosis names (the one in the hero) is not the one with
+  // the most ERROR/CRITICAL lines, and that component has a first-anomaly record with an evidence ID. Built only from
+  // record fields (causal.symptoms.error_count_ranking, causal.symptoms.onsets, the diagnosis); null otherwise.
+  function symptomOrigin(view) {
+    if (!view || isMock(view) || (view.status !== "completed" && view.status !== "ok")) return null;
+    if (!hasDiagnosis(view) || abstained(view)) return null;
+    const hero = heroFor(view);
+    if (!hero || hero.kind !== "diagnosis" || !hero.component) return null;
+    const sym = view.causal && view.causal.symptoms, rank = sym && sym.error_count_ranking;
+    if (!Array.isArray(rank) || !rank.length) return null;
+    const top = Math.max(...rank.map(r => r[1])), tops = rank.filter(r => r[1] === top);
+    if (tops.length !== 1) return null;                       // tie for the most ERROR/CRITICAL lines
+    const noisiest = tops[0][0], origin = hero.component;
+    if (origin === noisiest) return null;                     // count and diagnosis agree: nothing to contrast
+    const on = (sym.onsets || []).find(o => o.service === origin);
+    if (!on || !on.eid || !on.onset) return null;
+    const oc = rank.find(r => r[0] === origin);
+    return { noisiest, count: top, origin, originCount: oc ? oc[1] : 0, onset: on.onset, eid: on.eid };
+  }
+  function symptomOriginParts(so) {                         // [text, style] pieces; joined they are the panel text
+    if (!so) return null;
+    // onset is UTC: the pipeline parses the raw ...Z timestamps as UTC and formats them with fmt_ts (timezone.utc)
+    const lines = n => `${n} ${n === 1 ? "line" : "lines"}`;
+    const parts = [["Most ERROR/CRITICAL log lines in captured incident telemetry: ", ""], [so.noisiest, "b"],
+      [` (${lines(so.count)}). Model-inferred origin: `, ""], [so.origin, "b"], [` (${lines(so.originCount)}). First recorded `, ""],
+      [so.origin, ""], [` anomaly: ${so.onset} UTC (`, ""], [so.eid, "mono"], ["). ", ""],
+      ["Timing is evidence, not proof of causation.", "caveat"]];
+    if (so.originCount === 0) parts.push([" 0 means no matching ERROR/CRITICAL log lines in the captured telemetry under " +
+      "this counting definition; it does not mean the component was healthy.", "caveat"]);
+    return parts;
+  }
+  function symptomOriginText(so) { const p = symptomOriginParts(so); return p ? p.map(x => x[0]).join("") : null; }
   function layersFor(view) {
     const c = view && view.causal;
     return { dependencies: !!(c && c.topology), symptoms: !!(c && c.symptoms), inferred: !!(c && hasDiagnosis(view) && !abstained(view)) };
@@ -410,7 +446,7 @@ var VL = (function () {
   }
   return { LABELS, stateOf, badgeFor, bannerFor, failureFor, contextNote, heroFor, layersFor, contrastLine, rankingLine,
     timelineFor, actionFor, runDetails, callNumbers, hhmmss, sevClass, hasDiagnosis, abstained, outcomeOf, setLine,
-    needsLiveConfirm, isMock, labelsFor, abstainSummary, hypCount };
+    needsLiveConfirm, isMock, labelsFor, abstainSummary, hypCount, symptomOrigin, symptomOriginParts, symptomOriginText };
 })();
 if (typeof module !== "undefined") module.exports = VL;
 </script>
@@ -518,7 +554,7 @@ function render(v) {
   setBadge(v); setBanner(v);
   if (s === "loading") { show("loading"); return; }
   show("content");
-  renderHero(v); renderUnc(v); renderGraph(v); renderTimeline(v); renderAction(v); renderDetails(v);
+  renderHero(v); renderSymptomOrigin(v); renderUnc(v); renderGraph(v); renderTimeline(v); renderAction(v); renderDetails(v);
   document.body.dataset.rendered = v.key || "";
 }
 
@@ -563,6 +599,18 @@ function renderHero(v) {
     <div class="meta">${likHtml}${aff}${res}</div>`;
 }
 
+function renderSymptomOrigin(v) {           // values go in with textContent only
+  const parts = VL.symptomOriginParts(VL.symptomOrigin(v)), card = $("#symOrigin"), line = $("#soLine");
+  line.replaceChildren();
+  card.hidden = !parts;
+  if (!parts) return;
+  for (const [text, style] of parts) {
+    const n = document.createElement(style === "b" ? "b" : "span");
+    if (style && style !== "b") n.className = style;
+    n.textContent = text;
+    line.appendChild(n);
+  }
+}
 function renderUnc(v) {
   const el = $("#unc");
   if (!VL.hasDiagnosis(v)) { el.innerHTML = `<p class="hint" style="font-size:14px">Not available. Without a model answer there are no hypotheses, no stated uncertainty and no verifier result. The evidence on this page is computed from telemetry only.</p>`; return; }
