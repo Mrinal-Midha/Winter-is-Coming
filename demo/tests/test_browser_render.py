@@ -4,6 +4,7 @@ finish rendering (body data-rendered = the key), raise no uncaught error, and ne
 Skipped when no browser or no local dev cache is present."""
 from __future__ import annotations
 
+import json
 import os
 import re
 import socket
@@ -175,4 +176,120 @@ def test_mock_records_never_look_like_real_inference(mock_server):
                 problems.append(f"{run}: simulated origin tag missing in the graph")
             if "Input / output tokens (simulated, not real)" not in dom or "Latency (simulated, not real)" not in dom:
                 problems.append(f"{run}: tokens/latency not marked simulated")
+    assert not problems, "\n".join(problems)
+
+
+# ---------------------------------------------------------------- symptom vs origin panel: geometry in a real browser
+
+BASELINE_REF = "188c3eb"            # main before the panel: the hero must sit exactly where it did there
+SO_VIEWPORTS = [(1920, 1080), (1920, 950), (1536, 730), (1440, 900), (1366, 768), (1366, 650)]
+SO_MEASURE = """(() => { const r = s => { const e = document.querySelector(s); if (!e) return null; const b = e.getBoundingClientRect();
+  return {top: b.top, bottom: b.bottom, left: b.left, width: b.width, height: b.height, shown: e.offsetParent !== null}; };
+  const p = document.querySelector('#soLine'), shown = !!(p && p.offsetParent !== null);
+  return {hero: r('#hero'), panel: r('#symOrigin'), text: p ? p.textContent : null,
+          lines: shown ? Math.round(p.getBoundingClientRect().height / parseFloat(getComputedStyle(p).lineHeight)) : null,
+          next: (document.querySelector('#hero').nextElementSibling || {}).id || null}; })()"""
+
+
+class Cdp:
+    """Minimal DevTools-protocol driver for one headless browser tab."""
+
+    def __init__(self, profile: Path):
+        websocket = pytest.importorskip("websocket")
+        self.proc = subprocess.Popen([BROWSER, "--headless=new", "--disable-gpu", "--hide-scrollbars",
+                                      f"--user-data-dir={profile}", "--remote-debugging-port=0", "about:blank"],
+                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        port_file, t0 = profile / "DevToolsActivePort", time.time()
+        while not port_file.exists() or len(port_file.read_text().split()) < 2:
+            assert time.time() - t0 < 30, "browser did not start"
+            time.sleep(0.1)
+        port = port_file.read_text().split()[0]
+        while True:
+            try:
+                page = next(t for t in httpx.get(f"http://127.0.0.1:{port}/json").json() if t["type"] == "page")
+                break
+            except Exception:
+                assert time.time() - t0 < 30, "no page target"
+                time.sleep(0.1)
+        self.ws, self.n = websocket.create_connection(page["webSocketDebuggerUrl"], timeout=60), 0
+        self.call("Network.enable")
+        self.call("Network.setCacheDisabled", cacheDisabled=True)   # the baseline page has the same URL
+
+    def call(self, method, **params):
+        self.n += 1
+        self.ws.send(json.dumps({"id": self.n, "method": method, "params": params}))
+        while True:
+            r = json.loads(self.ws.recv())
+            if r.get("id") == self.n:
+                return r.get("result", {})
+
+    def ev(self, js):
+        return (self.call("Runtime.evaluate", expression=js, awaitPromise=True, returnByValue=True).get("result") or {}).get("value")
+
+    def measure(self, url: str, key: str, w: int, h: int) -> dict:
+        self.call("Emulation.setDeviceMetricsOverride", width=w, height=h, deviceScaleFactor=1, mobile=False)
+        self.call("Page.navigate", url="about:blank")
+        self.call("Page.navigate", url=url)
+        t0 = time.time()
+        while self.ev(f"document.body && document.body.dataset.rendered === '{key}'") is not True:
+            assert time.time() - t0 < 30, f"{key} did not render at {w}x{h}"
+            time.sleep(0.05)
+        time.sleep(0.3)
+        self.ev("window.scrollTo(0, 0)")
+        return self.ev(SO_MEASURE)
+
+    def close(self):
+        self.ws.close()
+        self.proc.terminate()
+        self.proc.wait(10)
+
+
+def test_symptom_origin_panel_geometry(live_server, monkeypatch):
+    from demo import server
+    base, tmp = live_server
+    old = subprocess.run(["git", "show", f"{BASELINE_REF}:demo/static/index.html"], cwd=server.REPO, capture_output=True)
+    if old.returncode != 0:
+        pytest.skip(f"baseline page {BASELINE_REF} not available in this checkout")
+    baseline_page = tmp / "baseline_index.html"
+    baseline_page.write_bytes(old.stdout)
+    with httpx.Client(base_url=base, timeout=60) as h:
+        views = {run: h.post("/demo/investigate", json={"run": run, "sync": True}).json() for run in ("S06-7", "S05-7", "S10-7")}
+    cdp = Cdp(tmp / "cdp_profile")
+    try:
+        got, was = {}, {}
+        for run, v in views.items():
+            for w, hgt in SO_VIEWPORTS:
+                got[run, w, hgt] = cdp.measure(f"{base}/demo/app#key={v['key']}", v["key"], w, hgt)
+        monkeypatch.setattr(server, "PAGE", baseline_page)          # same server, same records, the page before the panel
+        for run, v in views.items():
+            for w, hgt in SO_VIEWPORTS:
+                was[run, w, hgt] = cdp.measure(f"{base}/demo/app#key={v['key']}", v["key"], w, hgt)
+    finally:
+        cdp.close()
+    problems = []
+    for (run, w, hgt), m in got.items():
+        b = was[run, w, hgt]
+        if b["panel"] is not None:
+            problems.append(f"baseline page for {run} already has the panel")
+        if any(abs(m["hero"][k] - b["hero"][k]) > 0.5 for k in ("top", "left", "width", "height")):
+            problems.append(f"{run} {w}x{hgt}: hero moved or resized: {b['hero']} -> {m['hero']}")
+        if m["next"] != "symOrigin":
+            problems.append(f"{run}: the panel is not the hero's next sibling")
+        p = m["panel"]
+        if run == "S10-7":
+            if p["shown"] or p["height"] != 0:
+                problems.append(f"S10 {w}x{hgt}: panel present for an abstention")
+            continue
+        sym, d = views[run]["causal"]["symptoms"], views[run]["diagnosis"]
+        top = max(sym["error_count_ranking"], key=lambda r: r[1])
+        if not m["text"].startswith(f"Most ERROR/CRITICAL lines: {top[0]} ({top[1]}). Inferred origin: {d['root_cause_component']} ("):
+            problems.append(f"{run}: panel text {m['text']!r}")
+        if not p["shown"] or p["top"] < m["hero"]["bottom"]:
+            problems.append(f"{run} {w}x{hgt}: panel not shown below the hero ({p})")
+        if (w, hgt) == (1920, 950) and not (0 <= p["top"] and p["bottom"] <= hgt):
+            problems.append(f"{run} 1920x950: panel not fully visible ({p['top']:.0f}-{p['bottom']:.0f})")
+        if (w, hgt) == (1366, 650) and not (0 <= p["top"] < hgt):
+            problems.append(f"{run} 1366x650: panel top {p['top']:.0f} outside the viewport")
+        if w <= 1440 and m["lines"] != 1:
+            problems.append(f"{run} {w}x{hgt}: panel wraps to {m['lines']} lines")
     assert not problems, "\n".join(problems)
