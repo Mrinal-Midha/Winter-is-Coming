@@ -434,6 +434,8 @@ def causal_layers(analysis: dict, bundle: dict, diagnosis: dict) -> dict:
 def _view(source, key, run, status, client, alert, diagnosis, cache_hits, llm_calls, failure, verifier, analysis,
           bundle, extra=None, run_dir: Path | None = None, bundle_stats=None, prompt=None) -> dict:
     calls = call_summary(llm_calls)
+    if client == "mock":   # the mock client never opens a connection; its http_attempts are simulated
+        calls = {**calls, "http_requests_sent": 0, "simulated": True}
     v = {"key": key, "source": source, "run": run, "status": status, "client": client, "alert": alert,
          "extra_context_used": bool(alert), "execution": {"status": status, "client": client, "cache_hits": cache_hits,
                                                          **calls},

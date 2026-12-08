@@ -20,6 +20,7 @@ for (const [name, v] of Object.entries(samples)) {
     ranking: VL.rankingLine(v), timelineTitle: tl.title, timelineEids: tl.items.map(i => i.eid),
     rootEids: tl.items.filter(i => i.root).map(i => i.eid), action: act, details: VL.runDetails(v),
     calls: VL.callNumbers(v), outcome: VL.outcomeOf(v), failure: VL.failureFor(v), setLine: VL.setLine(v), labels: VL.labelsFor(v), abstainSummary: VL.abstainSummary(v),
+    hypChip: hero && hero.nHyp != null ? VL.hypCount(hero.nHyp) : null,
   };
 }
 process.stdout.write(JSON.stringify(out));

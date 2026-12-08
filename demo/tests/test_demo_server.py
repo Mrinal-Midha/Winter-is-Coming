@@ -157,7 +157,8 @@ def test_saved_view_recomputes_exactly_the_bundle_c_sent(env):
 def test_mock_run_execution_fields(env):
     v = start(make_app("mock"), "S06-7").json()
     assert v["status"] == "completed" and v["mode"]["label"] == "Mock client (no model)"
-    assert v["execution"]["calls_attempted"] == 1 and v["execution"]["http_requests_sent"] == 1
+    assert v["execution"]["calls_attempted"] == 1 and v["execution"]["http_requests_sent"] == 0   # mock: no network call
+    assert v["execution"]["simulated"] is True
     assert v["extra_context_used"] is False and v["alert"] is None and v["causal"]["topology"]["edges"]
 
 

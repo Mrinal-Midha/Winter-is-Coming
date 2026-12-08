@@ -296,7 +296,8 @@ def test_mock_labels_are_simulated_and_real_labels_are_unchanged(env, tmp_path):
     assert "Input / output tokens (simulated, not real)" in dict(m["details"]) and "Latency (simulated, not real)" in dict(m["details"])
     assert s["labels"]["eyebrow"] == "Likely originating component" and s["labels"]["likelihood"] == "Model-reported likelihood"
     assert s["labels"]["layer"] == "Inferred root cause" and dict(s["details"])["Model"] == "gemini-3.5-flash-lite"
-    assert "Input / output tokens" in dict(s["details"]) and "Model latency" in dict(s["details"])
+    assert "Input / output tokens" in dict(s["details"]) and "Original call latency (not this replay)" in dict(s["details"])
+    assert "Model latency" not in dict(s["details"])
 
 
 @needs_node
