@@ -275,8 +275,9 @@ def expected_panel(view: dict) -> str | None:
     if len(tops) != 1 or origin == tops[0] or not on or not on.get("eid"):
         return None
     oc = dict(rank).get(origin, 0)
-    text = (f"Most ERROR/CRITICAL log lines in captured incident telemetry: {tops[0]} ({top}). Model-inferred origin: "
-            f"{origin} ({oc}). First recorded {origin} anomaly: {on['onset']} UTC ({on['eid']}). Timing is evidence, not "
+    ln = lambda n: f"{n} line" if n == 1 else f"{n} lines"
+    text = (f"Most ERROR/CRITICAL log lines in captured incident telemetry: {tops[0]} ({ln(top)}). Model-inferred origin: "
+            f"{origin} ({ln(oc)}). First recorded {origin} anomaly: {on['onset']} UTC ({on['eid']}). Timing is evidence, not "
             f"proof of causation.")
     if oc == 0:
         text += (" 0 means no matching ERROR/CRITICAL log lines in the captured telemetry under this counting definition; "

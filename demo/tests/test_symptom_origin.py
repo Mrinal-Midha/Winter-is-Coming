@@ -13,15 +13,23 @@ from test_demo_server import DEMO_CACHE, make_app, start, env  # noqa: F401  (fi
 from test_frontend import NODE, PAGE, run_logic
 
 pytestmark = pytest.mark.skipif(NODE is None, reason="node not installed")
-TEMPLATE = ("Most ERROR/CRITICAL log lines in captured incident telemetry: {noisiest} ({count}). Model-inferred origin: "
-            "{origin} ({originCount}). First recorded {origin} anomaly: {onset} UTC ({eid}). Timing is evidence, not proof "
+TEMPLATE = ("Most ERROR/CRITICAL log lines in captured incident telemetry: {noisiest} ({count_lines}). Model-inferred origin: "
+            "{origin} ({origin_lines}). First recorded {origin} anomaly: {onset} UTC ({eid}). Timing is evidence, not proof "
             "of causation.")
 ZERO_NOTE = (" 0 means no matching ERROR/CRITICAL log lines in the captured telemetry under this counting definition; "
              "it does not mean the component was healthy.")
 
 
+def lines(n: int) -> str:
+    return f"{n} line" if n == 1 else f"{n} lines"
+
+
+def fill(val: dict) -> str:
+    return TEMPLATE.format(**val, count_lines=lines(val["count"]), origin_lines=lines(val["originCount"]))
+
+
 def expected(val: dict) -> str:
-    return TEMPLATE.format(**val) + (ZERO_NOTE if val["originCount"] == 0 else "")
+    return fill(val) + (ZERO_NOTE if val["originCount"] == 0 else "")
 
 
 def saved(run: str) -> dict:
@@ -43,14 +51,22 @@ def test_shown_for_s06_and_s05_with_exact_values(env, tmp_path):
     assert r["S05"][0] == {"noisiest": "gateway", "count": 44, "origin": "orders", "originCount": 22,
                            "onset": "19:46:12.273", "eid": "S:17873b4b600a"}
     for name, (val, text) in r.items():
-        assert text == TEMPLATE.format(**val) and ZERO_NOTE.strip() not in text, name
+        assert text == fill(val) and ZERO_NOTE.strip() not in text, name
 
 
 def test_origin_with_no_error_lines_shows_zero(env, tmp_path):
     val, text = so({"S02": saved("S02-7")}, tmp_path)["S02"]
     assert val["origin"] == "db" and val["originCount"] == 0 and val["noisiest"] == "inventory"
     assert text == expected(val)
-    assert "Model-inferred origin: db (0). First recorded db anomaly:" in text
+    assert "inventory (57 lines). Model-inferred origin: db (0 lines). First recorded db anomaly:" in text
+
+
+def test_a_count_of_one_is_singular(env, tmp_path):
+    val, text = so({"S03": saved("S03-7")}, tmp_path)["S03"]
+    assert (val["noisiest"], val["count"], val["origin"], val["originCount"]) == ("inventory", 63, "db", 1)
+    assert text == expected(val)
+    assert "inventory (63 lines). Model-inferred origin: db (1 line). First recorded db anomaly:" in text
+    assert "1 lines" not in text
 
 
 def test_zero_count_wording_does_not_imply_the_component_was_healthy(env, tmp_path):
@@ -162,8 +178,8 @@ def test_origin_is_the_diagnosis_component_not_the_ranking_order(env, tmp_path):
 
 def test_panel_wording_states_facts_only(env, tmp_path):
     text = so({"S06": saved("S06-7")}, tmp_path)["S06"][1]
-    assert text == ("Most ERROR/CRITICAL log lines in captured incident telemetry: gateway (54). Model-inferred origin: "
-                    "payments (2). First recorded payments anomaly: 19:47:38.044 UTC (L:payments:43). Timing is evidence, "
+    assert text == ("Most ERROR/CRITICAL log lines in captured incident telemetry: gateway (54 lines). Model-inferred origin: "
+                    "payments (2 lines). First recorded payments anomaly: 19:47:38.044 UTC (L:payments:43). Timing is evidence, "
                     "not proof of causation.")
     assert "ERROR/CRITICAL" in text and "ERROR log counts" not in text and "Model-inferred" in text
     low = text.lower()
