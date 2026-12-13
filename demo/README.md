@@ -33,6 +33,8 @@ Then open http://127.0.0.1:8010/demo/app (deep links: `#key=<incident key>` and 
 | `POST /demo/generate` | `{component, mechanism, sync?}`; runs `python -m env.run_scenario` unchanged on a spec kept in `DEMO_STATE_DIR/created_specs/`, moves the output out of `runs/` into `DEMO_STATE_DIR/created/`, registers it (`created-<12 hex>`). One at a time; about 2 minutes |
 | `GET /demo/generate/{id}` | generation status; when done, the new run name |
 | `GET /demo/incidents/{key}/records/{eid}` | the verbatim original line n of the right jsonl file, its timestamp, level or span status, service, where the diagnosis cites it, plus `collector.describe()` |
+| `POST /demo/incidents/{key}/review` | `{decision: confirm\|correct\|reject, reviewer, note?, correction?: {component, mechanism}}`; same rules as `pipeline/api.py`; 409 when there is no diagnosis (failed or running) |
+| `POST /demo/incidents/{key}/actions/{aid}/decision` | `{decision: approve\|block, reviewer, note?}`; only for a suggested step with a dry-run command; decided once (409 after); never executed |
 
 `POST /demo/investigate` also takes `confirm_live`. When this server could reach the model (real client and
 `DEMO_ALLOW_LIVE=1` with a key), a fresh incident (never cached) or a run with the cache off is refused with 409 unless
@@ -48,8 +50,8 @@ saved run's parameters) or the 12-hex id of an investigation started here.
 Allowed runs: `benchmark/S01-7` ... `benchmark/S10-7` (eval/dev_scenarios.json intersected with S01-S10) and fresh
 incident folders registered by the server itself (`register_created_incident`). Everything else is 404 server-side:
 S11-S22, reserve ids, fixtures, runs/, any path or traversal, unknown keys or eids, the old pipeline routes, and
-`/docs`, `/redoc`, `/openapi.json`. Suggested actions are shown on the page as dry runs only; there is no decision
-route and nothing is ever executed.
+`/docs`, `/redoc`, `/openapi.json`. Suggested actions are shown on the page as dry runs only. The review and
+decision routes below only record a person's decision; nothing is ever executed.
 
 ## Tests
 
@@ -58,6 +60,7 @@ python -m pytest demo/tests -q
 ```
 
 - `test_demo_server.py`: isolation (404s), routes, raw records, mode labels.
+- `test_human_control.py`: confirm / correct / reject and approve / block are recorded in `DEMO_STATE_DIR` (`reviews/`, `decisions.jsonl`), validated like `pipeline/api.py`, and never execute anything.
 - `test_p1.py`:
   - S05 and S10 (abstention).
   - Configuration vs provider failure wording; the provider error comes from the real GeminiClient on an

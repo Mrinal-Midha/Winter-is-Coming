@@ -1,0 +1,10 @@
+# Python 3.12. Exact versions the project was developed and tested with.
+#   python -m pip install -r requirements.txt
+# The Gemini client is plain REST over httpx: no Google SDK is needed.
+fastapi==0.116.2
+uvicorn==0.36.0
+pydantic==2.11.5
+httpx==0.28.1
+python-dotenv==1.0.1
+psutil==7.1.0
+pytest==9.2.0
