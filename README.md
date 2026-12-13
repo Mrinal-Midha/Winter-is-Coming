@@ -93,7 +93,7 @@ Requirements: Windows, macOS or Linux; **Python 3.12**; Git. Node.js is optional
 tests). A Gemini API key is optional: the demo's saved replays, the mock client and most tests need no key.
 
 ```powershell
-git clone <this repository> incident-investigator
+git clone https://github.com/Mrinal-Midha/Winter-is-Coming.git incident-investigator
 cd incident-investigator
 python -m venv .venv
 .venv\Scripts\activate          # macOS/Linux: source .venv/bin/activate
