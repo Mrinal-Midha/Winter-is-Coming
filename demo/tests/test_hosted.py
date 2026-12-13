@@ -77,7 +77,7 @@ def test_local_mode_still_requires_a_reviewer_name(env):
     c = make_app()
     assert c.post(f"/demo/incidents/{SAVED_S06}/review", json={"decision": "confirm"}).status_code == 422
     assert c.post(f"/demo/incidents/{SAVED_S06}/actions/a1/decision", json={"decision": "approve"}).status_code == 422
-    assert make_app().get("/demo/incidents").json()["server"]["hosted"] is False
+    assert make_app().get("/demo/incidents").json()["server"] == {"client": "mock", "live_calls_possible": False}
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")

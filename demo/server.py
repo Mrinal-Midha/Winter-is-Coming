@@ -685,8 +685,8 @@ def create_demo_app(settings_factory=demo_settings, client_factory=demo_client, 
                          "extra_context_used": bool(rec.get("alert"))})
         s = settings_factory()
         h = hosted()
-        return {"server": {"client": s.client, "live_calls_possible": live_calls_possible(s), "hosted": h,
-                           **({"hosted_note": HOSTED_NOTE} if h else {})},
+        return {"server": {"client": s.client, "live_calls_possible": live_calls_possible(s),
+                           **({"hosted": True, "hosted_note": HOSTED_NOTE} if h else {})},
                 "startable": [] if h else [{**r, "incident_set": incident_set(r["run"]),
                                             "injected_fault": injected_fault(r["run"])} for r in allowed_runs()],
                 "saved": [{"key": "saved-" + r["incident_id"], "run": r["run_id"], "status": r["status"],
