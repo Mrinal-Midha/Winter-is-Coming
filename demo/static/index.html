@@ -102,6 +102,22 @@ svg text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 .act{background:var(--panel2);border:1px dashed var(--line2);border-radius:10px;padding:12px 14px;margin-bottom:10px}
 .act .st{float:right;font-size:13px;color:var(--amber)}
 .act code{display:block;margin-top:6px;font:13px var(--mono);color:var(--muted)}
+.rv-form{display:flex;flex-direction:column;gap:8px}
+.rv-form input,.rv-form textarea,.rv-form select{background:var(--panel2);border:1px solid var(--line2);border-radius:8px;padding:7px 9px;font-size:14px;width:100%}
+.rv-form textarea{resize:vertical;min-height:38px}
+.rv-row{display:flex;gap:8px;flex-wrap:wrap}
+.rv-row label{flex:1;display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted);min-width:130px}
+.rv-btn{border-radius:8px;padding:7px 14px;font-weight:650;font-size:14px;border:1px solid}
+.rv-btn:disabled{opacity:.5;cursor:not-allowed}
+.rv-btn.ok{background:#0e2a22;color:var(--green);border-color:#1d4a3a}
+.rv-btn.fix{background:#2a2008;color:#ffcf6b;border-color:#5a4410}
+.rv-btn.no{background:#2a1218;color:#ff9aa5;border-color:#5a2430}
+.rv-state{border-radius:9px;padding:8px 11px;font-size:14px;margin-bottom:10px;border:1px solid var(--line2);background:var(--panel2)}
+.rv-state b{font-weight:650}
+.rv-err{color:#ff9aa5;font-size:13px}
+.rv-hist{list-style:none;font-size:13px;color:var(--muted)}
+.rv-hist li{padding:4px 0;border-bottom:1px solid var(--line)}
+.rv-hist li:last-child{border-bottom:0}
 .usage{display:grid;grid-template-columns:1fr 1fr;gap:12px 18px}
 .usage small{display:block;color:var(--muted);font-size:13px}
 .usage b{font-size:16px;font-weight:650;word-break:break-word}
@@ -197,11 +213,25 @@ details.tech summary{cursor:pointer;color:var(--cyan);font-size:14px;font-weight
     </section>
 
     <div class="c-side">
+      <section class="card" id="reviewCard" hidden>
+        <h3>Human review of the diagnosis <span class="chip">recorded only</span></h3>
+        <div id="reviewState"></div>
+        <div class="rv-form" id="reviewForm">
+          <div class="rv-row"><label>Reviewer name<input id="rvName" maxlength="80" autocomplete="off" placeholder="your name"></label></div>
+          <label style="font-size:13px;color:var(--muted);display:flex;flex-direction:column;gap:4px">Note (optional)<textarea id="rvNote" maxlength="1000" rows="2" placeholder="why you agree or disagree"></textarea></label>
+          <div class="rv-row" id="rvCorrect" hidden><label>Correct component<select id="rvComp"></select></label><label>Correct mechanism<select id="rvMech"></select></label></div>
+          <div class="rv-row" id="rvBtns"></div>
+          <p class="rv-err" id="rvErr" hidden></p>
+        </div>
+      </section>
       <section class="card" id="actCard">
         <h3>Suggested next step (dry run)</h3>
         <div id="act"></div>
         <p class="hint">Read-only. Suggested actions are shown as dry runs and are never executed.</p>
+        <p class="hint" id="actDecisionHint" hidden>Approve or Block only records your decision. This demo never runs the command, even when it is approved.</p>
       </section>
+      <section class="card" id="histCard" hidden><h3>Recorded decisions</h3><ul class="rv-hist" id="hist"></ul>
+        <p class="hint">Saved on this machine in the demo state folder. Nothing was executed.</p></section>
       <section class="card"><h3>Run details</h3><div class="usage" id="details"></div></section>
     </div>
   </div>
@@ -444,7 +474,41 @@ var VL = (function () {
   function needsLiveConfirm(server, run, useCache) {   // a fresh incident is never cached: with a key it is a live call
     return !!(server && server.live_calls_possible && (String(run || "").startsWith("created-") || !useCache));
   }
-  return { LABELS, stateOf, badgeFor, bannerFor, failureFor, contextNote, heroFor, layersFor, contrastLine, rankingLine,
+  // Human control: built only from the view's review fields (human_review, actions, decisions, reviewable).
+  const REVIEW_STATE = { confirmed: "Confirmed", corrected: "Corrected", rejected: "Rejected" };
+  function reviewPanel(view) {
+    if (!view || !view.reviewable || !hasDiagnosis(view) || stateOf(view) === "loading") return null;
+    const d = view.diagnosis, ab = !!d.abstain, sim = isMock(view);
+    const subject = ab ? "the abstention (no root cause named)" : `${d.root_cause_component} / ${d.mechanism}`;
+    const buttons = ab
+      ? [{ decision: "confirm", label: "Confirm abstention", cls: "ok" }, { decision: "correct", label: "Correct: name the cause", cls: "fix" },
+         { decision: "reject", label: "Reject", cls: "no" }]
+      : [{ decision: "confirm", label: "Confirm", cls: "ok" }, { decision: "correct", label: "Correct", cls: "fix" },
+         { decision: "reject", label: "Reject", cls: "no" }];
+    const hr = view.human_review && REVIEW_STATE[view.human_review.state] ? view.human_review : null;
+    let current = null;
+    if (hr) {
+      const fix = hr.correction ? ` to ${hr.correction.component} / ${hr.correction.mechanism}` : "";
+      current = `${REVIEW_STATE[hr.state]}${fix} by ${hr.reviewer} at ${hr.at}${hr.note ? ` · note: ${hr.note}` : ""}`;
+    }
+    return { subject: (sim ? "simulated answer: " : "") + subject, abstained: ab, buttons, current,
+      state: hr ? hr.state : "pending", options: view.review_options || { components: [], mechanisms: [] } };
+  }
+  function actionDecisions(view) {
+    if (!view || !Array.isArray(view.actions) || !view.reviewable) return [];
+    const ab = abstained(view);
+    return view.actions.map(a => ({ aid: a.aid, description: a.description || "", command: a.dry_run_command || "",
+      status: a.status || "proposed", canDecide: (a.status || "proposed") === "proposed",
+      decided: a.status === "approved" || a.status === "blocked"
+        ? `${a.status === "approved" ? "Approved" : "Blocked"} by ${a.decided_by} at ${a.decided_at} · not executed${a.note ? ` · note: ${a.note}` : ""}` : null,
+      context: ab ? "The diagnosis abstained, so this is a step to gather more evidence, not a fix." : null }));
+  }
+  function decisionLines(view) {
+    return ((view && view.decisions) || []).map(e => e.type === "review"
+      ? `${e.at} · ${e.reviewer} · review: ${e.decision}${e.correction ? ` → ${e.correction.component} / ${e.correction.mechanism}` : ""}${e.note ? ` · "${e.note}"` : ""}`
+      : `${e.at} · ${e.reviewer} · step ${e.aid}: ${e.decision} (not executed)${e.note ? ` · "${e.note}"` : ""}`);
+  }
+  return { reviewPanel, actionDecisions, decisionLines, LABELS, stateOf, badgeFor, bannerFor, failureFor, contextNote, heroFor, layersFor, contrastLine, rankingLine,
     timelineFor, actionFor, runDetails, callNumbers, hhmmss, sevClass, hasDiagnosis, abstained, outcomeOf, setLine,
     needsLiveConfirm, isMock, labelsFor, abstainSummary, hypCount, symptomOrigin, symptomOriginParts, symptomOriginText };
 })();
@@ -554,7 +618,7 @@ function render(v) {
   setBadge(v); setBanner(v);
   if (s === "loading") { show("loading"); return; }
   show("content");
-  renderHero(v); renderSymptomOrigin(v); renderUnc(v); renderGraph(v); renderTimeline(v); renderAction(v); renderDetails(v);
+  renderHero(v); renderSymptomOrigin(v); renderUnc(v); renderGraph(v); renderTimeline(v); renderReview(v); renderAction(v); renderHistory(v); renderDetails(v);
   document.body.dataset.rendered = v.key || "";
 }
 
@@ -710,11 +774,75 @@ function renderTimeline(v) {
   $("#contrast").hidden = !c; $("#contrast").textContent = c || "";
 }
 function renderAction(v) {
-  const a = VL.actionFor(v);
+  const a = VL.actionFor(v), acts = VL.actionDecisions(v);
   $("#actCard").hidden = !a;
+  $("#actDecisionHint").hidden = !acts.length;
   if (!a) return;
-  $("#act").innerHTML = `<div class="act"><span class="st">proposed · not executed</span><b style="font-size:15px">${esc(a.description)}</b>
+  if (!acts.length) {          // no command to decide on (or no review fields): show the step, no buttons
+    $("#act").innerHTML = `<div class="act"><span class="st">proposed · not executed</span><b style="font-size:15px">${esc(a.description)}</b>
     ${a.command ? `<code>dry run (shown, never run): ${esc(a.command)}</code>` : ""}</div>`;
+    return;
+  }
+  $("#act").innerHTML = acts.map(x => `<div class="act" data-aid="${esc(x.aid)}"><span class="st">${x.decided ? esc(x.status) + " · not executed" : "proposed · not executed"}</span>
+    <b style="font-size:15px">${esc(x.description)}</b>
+    ${x.command ? `<code>dry run (shown, never run): ${esc(x.command)}</code>` : ""}
+    ${x.context ? `<p class="hint">${esc(x.context)}</p>` : ""}
+    ${x.decided ? `<p class="rv-state" style="margin:8px 0 0">${esc(x.decided)}</p>`
+      : `<div class="rv-row" style="margin-top:9px"><button class="rv-btn ok" data-act="approve">Approve (record only)</button><button class="rv-btn no" data-act="block">Block</button></div>`}
+  </div>`).join("") + `<p class="rv-err" id="actErr" hidden></p>`;
+  $("#act").querySelectorAll("[data-act]").forEach(b => b.onclick = () => decideAction(b.closest("[data-aid]").dataset.aid, b.dataset.act));
+}
+function reviewerName() {
+  const n = $("#rvName").value.trim();
+  try { if (n) localStorage.setItem("demoReviewer", n); } catch (e) {}
+  return n;
+}
+let correcting = false;
+function renderReview(v) {
+  const r = VL.reviewPanel(v);
+  $("#reviewCard").hidden = !r;
+  if (!r) return;
+  if (!$("#rvName").value) { try { $("#rvName").value = localStorage.getItem("demoReviewer") || ""; } catch (e) {} }
+  const comp = $("#rvComp"), mech = $("#rvMech");
+  if (!comp.options.length) {
+    comp.innerHTML = r.options.components.map(x => `<option>${esc(x)}</option>`).join("");
+    mech.innerHTML = r.options.mechanisms.map(x => `<option>${esc(x)}</option>`).join("");
+  }
+  $("#reviewState").innerHTML = `<div class="rv-state">Reviewing: <b>${esc(r.subject)}</b><br>${r.current
+    ? `<span class="${r.state === "confirmed" ? "ok" : "warnc"}">${esc(r.current)}</span><br><span class="hint">You can review again; the latest review counts and every review is kept.</span>`
+    : `<span class="warnc">Not reviewed yet.</span>`}</div>`;
+  correcting = false; $("#rvCorrect").hidden = true; $("#rvErr").hidden = true;
+  $("#rvBtns").innerHTML = r.buttons.map(b => `<button class="rv-btn ${b.cls}" data-rv="${b.decision}">${esc(b.label)}</button>`).join("");
+  $("#rvBtns").querySelectorAll("[data-rv]").forEach(b => b.onclick = () => submitReview(b.dataset.rv, b));
+}
+function showErr(id, msg) { const el = $(id); if (el) { el.hidden = !msg; el.textContent = msg || ""; } }
+async function submitReview(decision, btn) {
+  const reviewer = reviewerName();
+  if (!reviewer) { showErr("#rvErr", "Enter your name first: every decision is recorded with the reviewer's name."); $("#rvName").focus(); return; }
+  if (decision === "correct" && !correcting) {    // first click opens the correction fields; second click submits
+    correcting = true; $("#rvCorrect").hidden = false; btn.textContent = "Save correction"; showErr("#rvErr", ""); return;
+  }
+  const body = { decision, reviewer, note: $("#rvNote").value.trim() };
+  if (decision === "correct") body.correction = { component: $("#rvComp").value, mechanism: $("#rvMech").value };
+  try {
+    await api("POST", `/demo/incidents/${encodeURIComponent(current.key)}/review`, body);
+    $("#rvNote").value = "";
+    await openIncident(current.key);
+  } catch (e) { showErr("#rvErr", "Not recorded: " + e.message); }
+}
+async function decideAction(aid, decision) {
+  const reviewer = reviewerName();
+  if (!reviewer) { showErr("#actErr", "Enter your name in the review box first: every decision is recorded with the reviewer's name."); $("#rvName").focus(); return; }
+  try {
+    await api("POST", `/demo/incidents/${encodeURIComponent(current.key)}/actions/${encodeURIComponent(aid)}/decision`,
+      { decision, reviewer, note: $("#rvNote").value.trim() });
+    await openIncident(current.key);
+  } catch (e) { showErr("#actErr", "Not recorded: " + e.message); }
+}
+function renderHistory(v) {
+  const lines = VL.decisionLines(v);
+  $("#histCard").hidden = !lines.length;
+  $("#hist").innerHTML = lines.slice().reverse().map(x => `<li>${esc(x)}</li>`).join("");
 }
 function renderDetails(v) {
   $("#details").innerHTML = VL.runDetails(v).map(([k, val]) => `<div><small>${esc(k)}</small><b>${esc(val)}</b></div>`).join("")

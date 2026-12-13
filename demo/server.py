@@ -22,12 +22,18 @@ Routes:
   GET  /demo/generator                       what a fresh synthetic incident can be made of (env.run_scenario)
   POST /demo/generate                        generate one fresh incident (component + mechanism), registered here
   GET  /demo/generate/{gen_id}               generation status; when done, the new run name (created-<12 hex>)
+  POST /demo/incidents/{key}/review          human review of the diagnosis: confirm | correct | reject
+  POST /demo/incidents/{key}/actions/{aid}/decision   approve | block the suggested dry-run step
 key = "saved-<incident_id>" for a stored dev result, or a 12-hex id of an investigation started here.
 
 Fresh incidents: env.run_scenario is run unchanged on a spec written to DEMO_STATE_DIR/created_specs (the fault is
 kept there and never sent to the model); its output folder is moved out of runs/ into DEMO_STATE_DIR/created and
 registered. A fresh incident is never in the response cache, so with a key its investigation is a live model call:
 the server refuses it unless the request carries confirm_live=true.
+
+Human control (review + approve/block): the same rules as pipeline/api.py (copied here, pipeline.api is not imported).
+A decision is only RECORDED, in DEMO_STATE_DIR/reviews/<key>.json and appended to DEMO_STATE_DIR/decisions.jsonl.
+Nothing is ever executed: an approved step stays a dry run that a person would have to run by hand.
 """
 from __future__ import annotations
 
@@ -43,16 +49,17 @@ import time
 import uuid
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from fastapi import BackgroundTasks, FastAPI, HTTPException
 from fastapi.responses import FileResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from env.config import SERVICES as ENV_SERVICES
 
 from pipeline.bundle import build_bundle
 from pipeline.collector import describe, fmt_ts, load_run, telemetry_dir
-from pipeline.config import STATE_DIR, Settings, load_topology
+from pipeline.config import MECHANISMS, STATE_DIR, Settings, load_topology
 from pipeline.gemini import GeminiClient
 from pipeline.graph import build_graph
 from pipeline.investigate import investigate, opaque_incident_id
@@ -72,6 +79,8 @@ SAVED_KEY_RE = re.compile(r"^saved-(inc-[0-9a-f]{10})$")
 CREATED_PREFIX = "created-"
 TELEMETRY_FILES = {"L": "logs.jsonl", "M": "metrics.jsonl", "S": "spans.jsonl"}
 APPROVE_BLOCK_NOTE = "records a local review decision only; nothing is executed"
+NOT_EXECUTED = "not executed: dry run only; a person must run it manually if still wanted"
+AID_RE = re.compile(r"^a[0-9]{1,3}$")
 PAGE = Path(__file__).resolve().parent / "static" / "index.html"
 BENCHMARK_PAGE = Path(__file__).resolve().parent / "static" / "benchmark.html"   # approved held-out figures, static
 
@@ -477,6 +486,59 @@ def live_view(rec: dict) -> dict:
                  run_dir=run_dir, bundle_stats=rec.get("bundle_stats"), prompt=rec.get("prompt"))
 
 
+# ---------------------------------------------------------------- human control (record only; nothing is executed)
+
+def proposed_actions(diagnosis: dict | None) -> list[dict]:
+    """The suggested step, exactly as investigate() builds rec["actions"]: one dry run, only if it has a command."""
+    pa = (diagnosis or {}).get("proposed_action") or {}
+    if not str(pa.get("dry_run_command") or "").strip():
+        return []
+    return [{"aid": "a1", "description": str(pa.get("description") or ""), "dry_run_command": str(pa["dry_run_command"]),
+             "requires_approval": True, "status": "proposed", "executed": False}]
+
+
+class ReviewStore:
+    """Human decisions per incident key: DEMO_STATE_DIR/reviews/<key>.json (+ an append-only decisions.jsonl).
+    The key is validated by the caller (saved-<id> or a live 12-hex id) before it is used as a file name."""
+
+    def __init__(self):
+        self.dir = state_dir() / "reviews"
+        self.lock = threading.Lock()
+
+    def get(self, key: str) -> dict:
+        p = self.dir / f"{key}.json"
+        return json.loads(p.read_text(encoding="utf-8")) if p.is_file() else {"human_review": None, "actions": {}, "decisions": []}
+
+    def save(self, key: str, data: dict, entry: dict):
+        self.dir.mkdir(parents=True, exist_ok=True)
+        (self.dir / f"{key}.json").write_text(json.dumps(data, indent=1, ensure_ascii=False), encoding="utf-8")
+        with (state_dir() / "decisions.jsonl").open("a", encoding="utf-8") as f:
+            f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+
+
+def review_overlay(rs: ReviewStore, key: str, diagnosis: dict | None, has_diagnosis: bool) -> dict:
+    """View fields for human control: the current review, the suggested step with any recorded decision, history."""
+    data = rs.get(key)
+    acts = []
+    for a in proposed_actions(diagnosis) if has_diagnosis else []:
+        acts.append({**a, **(data["actions"].get(a["aid"]) or {}), "executed": False})
+    return {"human_review": data["human_review"] if has_diagnosis else None, "actions": acts,
+            "decisions": data["decisions"], "reviewable": has_diagnosis}
+
+
+class ReviewRequest(BaseModel):
+    decision: Literal["confirm", "correct", "reject"]
+    reviewer: str = Field(min_length=1, max_length=80)
+    note: str = Field(default="", max_length=1000)
+    correction: dict | None = None       # for "correct": {component, mechanism}
+
+
+class ActionDecision(BaseModel):
+    decision: Literal["approve", "block"]
+    reviewer: str = Field(min_length=1, max_length=80)
+    note: str = Field(default="", max_length=1000)
+
+
 # ---------------------------------------------------------------- store and app
 
 class LiveStore:
@@ -537,7 +599,29 @@ def live_calls_possible(s: Settings) -> bool:
 def create_demo_app(settings_factory=demo_settings, client_factory=demo_client, generator=env_generator) -> FastAPI:
     app = FastAPI(title="Incident investigator demo backend", docs_url=None, redoc_url=None, openapi_url=None)
     store = LiveStore()
+    reviews = ReviewStore()
     gen_lock = threading.Lock()
+
+    def review_target(key: str) -> tuple[dict | None, bool, str | None]:
+        """key -> (diagnosis, has a reviewable diagnosis, run). 404 for unknown keys; never a path."""
+        m = SAVED_KEY_RE.match(key or "")
+        if m:
+            r = get_saved(m.group(1))
+            return r.get("diagnosis"), bool(r.get("diagnosis")) and r.get("status") != "failed", r.get("run_id")
+        rec = store.get(key)
+        ok = rec.get("status") not in ("running", "failed") and bool(rec.get("diagnosis"))
+        return rec.get("diagnosis"), ok, rec.get("demo_run")
+
+    def with_review(key: str, v: dict) -> dict:
+        diagnosis, ok, _ = review_target(key)
+        s = settings_factory()
+        v.update(review_overlay(reviews, key, diagnosis, ok))
+        v["review_options"] = {"components": list(load_topology(s.topology_path)["services"]),
+                               "mechanisms": list(MECHANISMS), "note": APPROVE_BLOCK_NOTE}
+        return v
+
+    def now() -> str:
+        return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
     def gen_job(g: dict):
         try:
@@ -612,7 +696,7 @@ def create_demo_app(settings_factory=demo_settings, client_factory=demo_client, 
                     "created_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())})
         if req.sync:
             job(iid, req.run, alert, req.use_cache)
-            return live_view(store.get(iid))
+            return with_review(iid, live_view(store.get(iid)))
         bg.add_task(job, iid, req.run, alert, req.use_cache)
         return {"key": iid, "status": "running"}
 
@@ -649,14 +733,74 @@ def create_demo_app(settings_factory=demo_settings, client_factory=demo_client, 
     def incident(key: str):
         m = SAVED_KEY_RE.match(key or "")
         if m:
-            return saved_view(get_saved(m.group(1)))
+            return with_review(key, saved_view(get_saved(m.group(1))))
         rec = store.get(key)
         if rec.get("status") == "running":
             return {"key": key, "source": "live", "run": rec.get("demo_run"), "status": "running",
                     "incident_set": incident_set(rec.get("demo_run")),
                     "alert": rec.get("alert"), "extra_context_used": bool(rec.get("alert")),
                     "mode": mode_of("live", "running", None, None, {})}
-        return live_view(rec)
+        return with_review(key, live_view(rec))
+
+    @app.post("/demo/incidents/{key}/review")
+    def review(key: str, req: ReviewRequest):
+        """Same rules as pipeline/api.py review(): records human_review; nothing is executed."""
+        diagnosis, ok, run = review_target(key)
+        if not ok:
+            raise HTTPException(409, "investigation has no diagnosis to review yet")
+        reviewer = req.reviewer.strip()
+        if not reviewer:
+            raise HTTPException(422, "reviewer name is required")
+        if req.decision == "correct":
+            c = req.correction or {}
+            services = load_topology(settings_factory().topology_path)["services"]
+            if c.get("component") not in services:
+                raise HTTPException(422, f"correct needs correction.component in {services}")
+            if c.get("mechanism") not in MECHANISMS:
+                raise HTTPException(422, f"correct needs correction.mechanism in {MECHANISMS}")
+        state = {"confirm": "confirmed", "correct": "corrected", "reject": "rejected"}[req.decision]
+        at = now()
+        hr = {"state": state, "reviewer": reviewer, "note": req.note.strip(), "at": at,
+              "of": {"abstain": bool((diagnosis or {}).get("abstain")),
+                     "component": (diagnosis or {}).get("root_cause_component"),
+                     "mechanism": (diagnosis or {}).get("mechanism")}}
+        if req.decision == "correct":
+            hr["correction"] = {"component": req.correction["component"], "mechanism": req.correction["mechanism"]}
+        entry = {"at": at, "incident": key, "run_id": run, "type": "review", "decision": req.decision,
+                 "reviewer": reviewer, "note": hr["note"], **({"correction": hr["correction"]} if "correction" in hr else {})}
+        with reviews.lock:
+            data = reviews.get(key)
+            data["human_review"] = hr
+            data["decisions"].append(entry)
+            reviews.save(key, data, entry)
+        return {"human_review": hr, "executed": False, "note": APPROVE_BLOCK_NOTE}
+
+    @app.post("/demo/incidents/{key}/actions/{aid}/decision")
+    def action_decision(key: str, aid: str, req: ActionDecision):
+        """Same rules as pipeline/api.py action_decision(): approve | block, once; NEVER executed."""
+        diagnosis, ok, run = review_target(key)
+        act = next((a for a in proposed_actions(diagnosis) if a["aid"] == aid), None) if ok and AID_RE.match(aid or "") else None
+        if act is None:
+            raise HTTPException(404, "not found")
+        reviewer = req.reviewer.strip()
+        if not reviewer:
+            raise HTTPException(422, "reviewer name is required")
+        with reviews.lock:
+            data = reviews.get(key)
+            prev = data["actions"].get(aid)
+            if prev:
+                raise HTTPException(409, f"action {aid} already {prev['status']}")
+            at = now()
+            dec = {"status": "approved" if req.decision == "approve" else "blocked", "executed": False,
+                   "decided_by": reviewer, "decided_at": at, "note": req.note.strip()}
+            if req.decision == "approve":
+                dec["execution"] = NOT_EXECUTED
+            entry = {"at": at, "incident": key, "run_id": run, "type": "action", "aid": aid, "decision": req.decision,
+                     "reviewer": reviewer, "note": dec["note"], "dry_run_command": act["dry_run_command"], "executed": False}
+            data["actions"][aid] = dec
+            data["decisions"].append(entry)
+            reviews.save(key, data, entry)
+        return {**act, **dec}
 
     @app.get("/demo/incidents/{key}/records/{eid}")
     def record(key: str, eid: str):
