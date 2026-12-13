@@ -111,3 +111,8 @@ def test_page_has_the_hosted_note_wiring():
     html = PAGE.read_text(encoding="utf-8")
     for must in ("hostedBanner", "hosted_note", "withLocalDecisions", "sessionStorage", "body.hosted"):
         assert must in html, must
+
+
+def test_hosted_page_does_not_claim_reviews_are_kept():
+    html = PAGE.read_text(encoding="utf-8")
+    assert 'isHosted() ? "" : `<br><span class="hint">You can review again; the latest review counts and every review is kept.</span>`' in html

@@ -843,7 +843,7 @@ function renderReview(v) {
     mech.innerHTML = r.options.mechanisms.map(x => `<option>${esc(x)}</option>`).join("");
   }
   $("#reviewState").innerHTML = `<div class="rv-state">Reviewing: <b>${esc(r.subject)}</b><br>${r.current
-    ? `<span class="${r.state === "confirmed" ? "ok" : "warnc"}">${esc(r.current)}</span><br><span class="hint">You can review again; the latest review counts and every review is kept.</span>`
+    ? `<span class="${r.state === "confirmed" ? "ok" : "warnc"}">${esc(r.current)}</span>${isHosted() ? "" : `<br><span class="hint">You can review again; the latest review counts and every review is kept.</span>`}`
     : `<span class="warnc">Not reviewed yet.</span>`}</div>`;
   correcting = false; $("#rvCorrect").hidden = true; $("#rvErr").hidden = true;
   $("#rvBtns").innerHTML = r.buttons.map(b => `<button class="rv-btn ${b.cls}" data-rv="${b.decision}">${esc(b.label)}</button>`).join("");
