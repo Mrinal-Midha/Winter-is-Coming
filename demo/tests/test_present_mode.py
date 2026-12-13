@@ -18,7 +18,7 @@ from test_demo_server import DEMO_CACHE, env  # noqa: F401  (fixture reuse)
 pytestmark = [pytest.mark.skipif(BROWSER is None, reason="no Chrome/Edge"),
               pytest.mark.skipif(len(list(DEMO_CACHE.glob("*.json"))) < 10, reason="local dev cache not present")]
 
-BASE_REF = "b5d4874"                  # main before presenter mode: the default page must lay out exactly as it did
+BASE_REF = "1bc9cee"                  # main before presenter mode (round2-demo-final-6, with human control): the default page must lay out exactly as it did
 RUNS = ("S06-7", "S05-7", "S10-7")
 VIEWPORTS = [(1920, 1080), (1366, 768)]
 
