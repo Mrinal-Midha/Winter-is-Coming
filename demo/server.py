@@ -80,6 +80,15 @@ CREATED_PREFIX = "created-"
 TELEMETRY_FILES = {"L": "logs.jsonl", "M": "metrics.jsonl", "S": "spans.jsonl"}
 APPROVE_BLOCK_NOTE = "records a local review decision only; nothing is executed"
 NOT_EXECUTED = "not executed: dry run only; a person must run it manually if still wanted"
+HOSTED_NOTE = "Hosted copy: saved results only. Run locally for live investigation."
+HOSTED_REVIEWER = "this browser"
+
+
+def hosted() -> bool:
+    """DEMO_HOSTED=1: public hosted copy. Saved replays only: investigate and generate are refused, no key is ever used,
+    and review / approve / block are validated but NOT stored (all visitors would share the state) and carry no
+    visitor-typed name or note; the page keeps them in the visitor's own browser tab only."""
+    return os.environ.get("DEMO_HOSTED") == "1"
 AID_RE = re.compile(r"^a[0-9]{1,3}$")
 PAGE = Path(__file__).resolve().parent / "static" / "index.html"
 BENCHMARK_PAGE = Path(__file__).resolve().parent / "static" / "benchmark.html"   # approved held-out figures, static
@@ -528,14 +537,14 @@ def review_overlay(rs: ReviewStore, key: str, diagnosis: dict | None, has_diagno
 
 class ReviewRequest(BaseModel):
     decision: Literal["confirm", "correct", "reject"]
-    reviewer: str = Field(min_length=1, max_length=80)
+    reviewer: str = Field(default="", max_length=80)     # required (checked in the route) except when hosted
     note: str = Field(default="", max_length=1000)
     correction: dict | None = None       # for "correct": {component, mechanism}
 
 
 class ActionDecision(BaseModel):
     decision: Literal["approve", "block"]
-    reviewer: str = Field(min_length=1, max_length=80)
+    reviewer: str = Field(default="", max_length=80)     # required (checked in the route) except when hosted
     note: str = Field(default="", max_length=1000)
 
 
@@ -582,7 +591,7 @@ def demo_settings() -> Settings:
     s = Settings.load()
     if not s.model:
         s.model = os.environ.get("DEMO_MODEL", DEFAULT_MODEL)
-    if os.environ.get("DEMO_ALLOW_LIVE") != "1":
+    if os.environ.get("DEMO_ALLOW_LIVE") != "1" or hosted():
         s.api_key = None
     return s
 
@@ -593,7 +602,7 @@ def demo_client(s: Settings):
 
 def live_calls_possible(s: Settings) -> bool:
     """True only when this server could send a request to the model: the real client with a key."""
-    return s.client == "gemini" and bool(s.api_key)
+    return s.client == "gemini" and bool(s.api_key) and not hosted()
 
 
 def create_demo_app(settings_factory=demo_settings, client_factory=demo_client, generator=env_generator) -> FastAPI:
@@ -675,15 +684,19 @@ def create_demo_app(settings_factory=demo_settings, client_factory=demo_client, 
                          "mode": v["mode"]["label"] if v else "Running", "created_at": rec.get("created_at"),
                          "extra_context_used": bool(rec.get("alert"))})
         s = settings_factory()
-        return {"server": {"client": s.client, "live_calls_possible": live_calls_possible(s)},
-                "startable": [{**r, "incident_set": incident_set(r["run"]), "injected_fault": injected_fault(r["run"])}
-                              for r in allowed_runs()],
+        h = hosted()
+        return {"server": {"client": s.client, "live_calls_possible": live_calls_possible(s), "hosted": h,
+                           **({"hosted_note": HOSTED_NOTE} if h else {})},
+                "startable": [] if h else [{**r, "incident_set": incident_set(r["run"]),
+                                            "injected_fault": injected_fault(r["run"])} for r in allowed_runs()],
                 "saved": [{"key": "saved-" + r["incident_id"], "run": r["run_id"], "status": r["status"],
                            "mode": "Saved investigation replay", "timestamp": r.get("timestamp")} for r in saved_results()],
                 "live": live}
 
     @app.post("/demo/investigate", status_code=202)
     def start(req: InvestigateRequest, bg: BackgroundTasks):
+        if hosted():
+            raise HTTPException(403, HOSTED_NOTE)
         resolve_allowed(req.run)                     # 404 for anything outside the allowlist
         s = settings_factory()
         # a fresh incident is never in the cache, and use_cache=false skips it: with a key either is a live call
@@ -710,6 +723,8 @@ def create_demo_app(settings_factory=demo_settings, client_factory=demo_client, 
 
     @app.post("/demo/generate", status_code=202)
     def generate(req: GenerateRequest, bg: BackgroundTasks):
+        if hosted():
+            raise HTTPException(403, HOSTED_NOTE)
         params = generator_params(req.component, req.mechanism)     # 404 for anything the generator does not offer
         if not gen_lock.acquire(blocking=False):
             raise HTTPException(409, "a fresh incident is already being generated")
@@ -748,7 +763,7 @@ def create_demo_app(settings_factory=demo_settings, client_factory=demo_client, 
         diagnosis, ok, run = review_target(key)
         if not ok:
             raise HTTPException(409, "investigation has no diagnosis to review yet")
-        reviewer = req.reviewer.strip()
+        reviewer = HOSTED_REVIEWER if hosted() else req.reviewer.strip()
         if not reviewer:
             raise HTTPException(422, "reviewer name is required")
         if req.decision == "correct":
@@ -760,7 +775,7 @@ def create_demo_app(settings_factory=demo_settings, client_factory=demo_client, 
                 raise HTTPException(422, f"correct needs correction.mechanism in {MECHANISMS}")
         state = {"confirm": "confirmed", "correct": "corrected", "reject": "rejected"}[req.decision]
         at = now()
-        hr = {"state": state, "reviewer": reviewer, "note": req.note.strip(), "at": at,
+        hr = {"state": state, "reviewer": reviewer, "note": "" if hosted() else req.note.strip(), "at": at,
               "of": {"abstain": bool((diagnosis or {}).get("abstain")),
                      "component": (diagnosis or {}).get("root_cause_component"),
                      "mechanism": (diagnosis or {}).get("mechanism")}}
@@ -768,6 +783,8 @@ def create_demo_app(settings_factory=demo_settings, client_factory=demo_client, 
             hr["correction"] = {"component": req.correction["component"], "mechanism": req.correction["mechanism"]}
         entry = {"at": at, "incident": key, "run_id": run, "type": "review", "decision": req.decision,
                  "reviewer": reviewer, "note": hr["note"], **({"correction": hr["correction"]} if "correction" in hr else {})}
+        if hosted():                          # shown in the visitor's own tab only; nothing is stored on the server
+            return {"human_review": hr, "entry": entry, "executed": False, "stored": False, "note": HOSTED_NOTE}
         with reviews.lock:
             data = reviews.get(key)
             data["human_review"] = hr
@@ -782,9 +799,18 @@ def create_demo_app(settings_factory=demo_settings, client_factory=demo_client, 
         act = next((a for a in proposed_actions(diagnosis) if a["aid"] == aid), None) if ok and AID_RE.match(aid or "") else None
         if act is None:
             raise HTTPException(404, "not found")
-        reviewer = req.reviewer.strip()
+        reviewer = HOSTED_REVIEWER if hosted() else req.reviewer.strip()
         if not reviewer:
             raise HTTPException(422, "reviewer name is required")
+        if hosted():                          # validated, never stored, never executed
+            at = now()
+            dec = {"status": "approved" if req.decision == "approve" else "blocked", "executed": False,
+                   "decided_by": reviewer, "decided_at": at, "note": ""}
+            if req.decision == "approve":
+                dec["execution"] = NOT_EXECUTED
+            entry = {"at": at, "incident": key, "run_id": run, "type": "action", "aid": aid, "decision": req.decision,
+                     "reviewer": reviewer, "note": "", "dry_run_command": act["dry_run_command"], "executed": False}
+            return {**act, **dec, "entry": entry, "stored": False}
         with reviews.lock:
             data = reviews.get(key)
             prev = data["actions"].get(aid)

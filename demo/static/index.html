@@ -118,6 +118,8 @@ svg text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 .rv-hist{list-style:none;font-size:13px;color:var(--muted)}
 .rv-hist li{padding:4px 0;border-bottom:1px solid var(--line)}
 .rv-hist li:last-child{border-bottom:0}
+body.hosted .picker,body.hosted #cacheChk,body.hosted #go,body.hosted #genOpen,
+body.hosted .rv-form > .rv-row:first-child,body.hosted .rv-form > label{display:none !important}
 .usage{display:grid;grid-template-columns:1fr 1fr;gap:12px 18px}
 .usage small{display:block;color:var(--muted);font-size:13px}
 .usage b{font-size:16px;font-weight:650;word-break:break-word}
@@ -162,7 +164,7 @@ body.present .why,body.present .ev .m,body.present .dialog p{color:#dbe3f1}
 <header>
   <div class="logo"><i></i>Winter Is Coming <small>Incident Investigator</small></div>
   <div class="picker"><label for="run">Incident</label><select id="run" aria-label="Incident to investigate"></select></div>
-  <label class="chk" title="Off: the run skips the local response cache. Without a key this server never calls the model, so the run fails."><input type="checkbox" id="cache" checked> Use response cache</label>
+  <label class="chk" id="cacheChk" title="Off: the run skips the local response cache. Without a key this server never calls the model, so the run fails."><input type="checkbox" id="cache" checked> Use response cache</label>
   <span class="chip ro"><span class="dot"></span>Read-only · nothing is executed</span>
   <span class="spacer"></span>
   <span id="badge" class="badge" hidden><span class="dot"></span><span id="badgeText"></span></span>
@@ -180,6 +182,7 @@ body.present .why,body.present .ev .m,body.present .dialog p{color:#dbe3f1}
 </nav>
 
 <main>
+  <div id="hostedBanner" class="banner" hidden style="color:#cfe3ff;background:#0f1b2c;border-color:#1b4a60"></div>
   <div id="banner" class="banner" hidden></div>
   <div id="ctxBanner" class="banner" hidden style="color:#ffcf6b;background:#2a2008;border-color:#5a4410"></div>
   <div id="setLine" class="setline" hidden></div>
@@ -229,6 +232,7 @@ body.present .why,body.present .ev .m,body.present .dialog p{color:#dbe3f1}
           <div class="rv-row" id="rvCorrect" hidden><label>Correct component<select id="rvComp"></select></label><label>Correct mechanism<select id="rvMech"></select></label></div>
           <div class="rv-row" id="rvBtns"></div>
           <p class="rv-err" id="rvErr" hidden></p>
+          <p class="hint" id="hostedReviewHint" hidden>Hosted copy: your decision is shown in this browser tab only. It is not saved, no name or note is collected, and nothing is executed.</p>
         </div>
       </section>
       <section class="card" id="actCard">
@@ -515,7 +519,16 @@ var VL = (function () {
       ? `${e.at} · ${e.reviewer} · review: ${e.decision}${e.correction ? ` → ${e.correction.component} / ${e.correction.mechanism}` : ""}${e.note ? ` · "${e.note}"` : ""}`
       : `${e.at} · ${e.reviewer} · step ${e.aid}: ${e.decision} (not executed)${e.note ? ` · "${e.note}"` : ""}`);
   }
-  return { reviewPanel, actionDecisions, decisionLines, LABELS, stateOf, badgeFor, bannerFor, failureFor, contextNote, heroFor, layersFor, contrastLine, rankingLine,
+  // Hosted copy: decisions live only in the visitor's tab. Overlay them on the server view (which has none stored).
+  function withLocalDecisions(view, local) {
+    if (!view || !local) return view;
+    const v = Object.assign({}, view);
+    if (local.human_review) v.human_review = local.human_review;
+    v.actions = (view.actions || []).map(a => local.actions && local.actions[a.aid] ? Object.assign({}, a, local.actions[a.aid]) : a);
+    v.decisions = (view.decisions || []).concat(local.decisions || []);
+    return v;
+  }
+  return { withLocalDecisions, reviewPanel, actionDecisions, decisionLines, LABELS, stateOf, badgeFor, bannerFor, failureFor, contextNote, heroFor, layersFor, contrastLine, rankingLine,
     timelineFor, actionFor, runDetails, callNumbers, hhmmss, sevClass, hasDiagnosis, abstained, outcomeOf, setLine,
     needsLiveConfirm, isMock, labelsFor, abstainSummary, hypCount, symptomOrigin, symptomOriginParts, symptomOriginText };
 })();
@@ -548,6 +561,7 @@ async function loadIncidents() {
     || `<small class="hint" style="padding:0 10px">none</small>`;
   $("#liveList").innerHTML = data.live.map(l => `<button class="item ${current && current.key === l.key ? "on" : ""}" data-key="${esc(l.key)}"><b>${esc(l.run)}</b><small>${String(l.run || "").startsWith("created-") ? "fresh · " : ""}${esc(l.mode)}</small></button>`).join("")
     || `<small class="hint" style="padding:0 10px;display:block">No investigations yet.</small>`;
+  return data;
 }
 document.addEventListener("click", e => {
   const it = e.target.closest(".item"); if (it) { openIncident(it.dataset.key); return; }
@@ -620,7 +634,20 @@ function showError(msg) {
   const el = $("#banner"); el.hidden = false; el.textContent = "Could not load: " + msg;
   el.style.cssText = "color:#ff9aa5;background:#2a1218;border-color:#5a2430";
 }
+function isHosted() { return !!(serverInfo && serverInfo.hosted); }
+function localFor(key) {
+  try { return JSON.parse(sessionStorage.getItem("demoLocal:" + key) || "null"); } catch (e) { return null; }
+}
+function saveLocal(key, loc) { try { sessionStorage.setItem("demoLocal:" + key, JSON.stringify(loc)); } catch (e) {} }
+function applyHosted() {
+  if (!isHosted()) return;
+  document.body.classList.add("hosted");
+  const b = $("#hostedBanner"); b.hidden = false; b.textContent = serverInfo.hosted_note || "";
+  $("#hostedReviewHint").hidden = false;
+  $("#empty").querySelector(".emptybox").innerHTML = "<b>Open a saved replay</b>Choose a saved replay on the left.";
+}
 function render(v) {
+  if (isHosted() && v && v.key) v = VL.withLocalDecisions(v, localFor(v.key));
   const s = VL.stateOf(v);
   setBadge(v); setBanner(v);
   if (s === "loading") { show("loading"); return; }
@@ -824,25 +851,34 @@ function renderReview(v) {
 }
 function showErr(id, msg) { const el = $(id); if (el) { el.hidden = !msg; el.textContent = msg || ""; } }
 async function submitReview(decision, btn) {
-  const reviewer = reviewerName();
-  if (!reviewer) { showErr("#rvErr", "Enter your name first: every decision is recorded with the reviewer's name."); $("#rvName").focus(); return; }
+  const reviewer = isHosted() ? "" : reviewerName();
+  if (!reviewer && !isHosted()) { showErr("#rvErr", "Enter your name first: every decision is recorded with the reviewer's name."); $("#rvName").focus(); return; }
   if (decision === "correct" && !correcting) {    // first click opens the correction fields; second click submits
     correcting = true; $("#rvCorrect").hidden = false; btn.textContent = "Save correction"; showErr("#rvErr", ""); return;
   }
-  const body = { decision, reviewer, note: $("#rvNote").value.trim() };
+  const body = isHosted() ? { decision } : { decision, reviewer, note: $("#rvNote").value.trim() };
   if (decision === "correct") body.correction = { component: $("#rvComp").value, mechanism: $("#rvMech").value };
   try {
-    await api("POST", `/demo/incidents/${encodeURIComponent(current.key)}/review`, body);
+    const res = await api("POST", `/demo/incidents/${encodeURIComponent(current.key)}/review`, body);
     $("#rvNote").value = "";
+    if (isHosted()) {
+      const loc = localFor(current.key) || { actions: {}, decisions: [] };
+      loc.human_review = res.human_review; loc.decisions.push(res.entry); saveLocal(current.key, loc);
+    }
     await openIncident(current.key);
   } catch (e) { showErr("#rvErr", "Not recorded: " + e.message); }
 }
 async function decideAction(aid, decision) {
-  const reviewer = reviewerName();
-  if (!reviewer) { showErr("#actErr", "Enter your name in the review box first: every decision is recorded with the reviewer's name."); $("#rvName").focus(); return; }
+  const reviewer = isHosted() ? "" : reviewerName();
+  if (!reviewer && !isHosted()) { showErr("#actErr", "Enter your name in the review box first: every decision is recorded with the reviewer's name."); $("#rvName").focus(); return; }
   try {
-    await api("POST", `/demo/incidents/${encodeURIComponent(current.key)}/actions/${encodeURIComponent(aid)}/decision`,
-      { decision, reviewer, note: $("#rvNote").value.trim() });
+    const res = await api("POST", `/demo/incidents/${encodeURIComponent(current.key)}/actions/${encodeURIComponent(aid)}/decision`,
+      isHosted() ? { decision } : { decision, reviewer, note: $("#rvNote").value.trim() });
+    if (isHosted()) {
+      const loc = localFor(current.key) || { actions: {}, decisions: [] };
+      loc.actions[aid] = { status: res.status, executed: false, decided_by: res.decided_by, decided_at: res.decided_at, note: "" };
+      loc.decisions.push(res.entry); saveLocal(current.key, loc);
+    }
     await openIncident(current.key);
   } catch (e) { showErr("#actErr", "Not recorded: " + e.message); }
 }
@@ -918,9 +954,13 @@ $("#genGo").onclick = generate;
 
 // ---------------------------------------------------------------- start: optional deep link #key=...&record=...
 (async function init() {
-  await loadIncidents().catch(e => showError(e.message));
+  const data = await loadIncidents().catch(e => { showError(e.message); return null; });
+  applyHosted();
   const p = new URLSearchParams(location.hash.slice(1));
-  if (p.get("key")) { await openIncident(p.get("key")); if (p.get("record") && current && VL.stateOf(current) !== "loading") openRecord(p.get("record")); }
+  if (!p.get("key") && isHosted() && data && data.saved.length) {      // hosted: open a saved replay straight away
+    const first = data.saved.find(x => x.run === "S06-7") || data.saved[0];
+    await openIncident(first.key);
+  } else if (p.get("key")) { await openIncident(p.get("key")); if (p.get("record") && current && VL.stateOf(current) !== "loading") openRecord(p.get("record")); }
   else show("empty");
 })();
 </script>

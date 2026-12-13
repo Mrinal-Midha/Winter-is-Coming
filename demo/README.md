@@ -76,3 +76,16 @@ Judges' script: `demo/REHEARSAL.md`.
 
 `demo/tests/test_frontend.py` runs the page's view logic (the `view-logic` script block) under Node against real
 server responses for each state (Cached, Replay, Failed, Loading, Empty, Mock); it needs `node` on the PATH.
+
+## Hosted mode (`DEMO_HOSTED=1`)
+
+For a public hosted copy (for example a free web service started with
+`python -m uvicorn demo.server:app --host 0.0.0.0 --port $PORT`):
+
+- **Saved replays only.** `POST /demo/investigate` and `POST /demo/generate` return 403 with "Hosted copy: saved
+  results only. Run locally for live investigation." The page hides those controls and shows the same note.
+- **No key is ever used,** even if one is set.
+- **Visitor decisions are not stored.** All visitors would share the server state, so review, approve and block are
+  validated by the server but never stored. They carry no name or note typed by a visitor. The page keeps them in the
+  visitor's own browser tab (sessionStorage) only.
+- **Without `DEMO_HOSTED` nothing changes.**
