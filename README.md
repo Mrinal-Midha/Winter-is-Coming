@@ -2,6 +2,8 @@
 
 **Team Winter Is Coming** · Track: Niveus Solutions, "AI Incident Investigation for Cloud-Native Systems"
 
+Live demo (saved results only, first load can take about a minute): https://winter-is-coming-eu6r.onrender.com/demo/app
+
 A bounded incident investigator for a small microservices system. You give it an incident window. It then:
 
 1. computes the dependency graph, the first anomaly per service and a time-aware ranking from logs, metrics and
